@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def test_microscope_snapshot_and_http_endpoints(tmp_path: Path) -> None:
     t.start()
     try:
         html = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5.0).read().decode()
-        assert "Сасорі — Жива консоль і Мікроскоп" in html
+        assert "Сасорі — Playground і Жива консоль" in html
         assert "slug.py" in snap["puppet_code"]  # type: ignore[operator]
         api = json.loads(
             urllib.request.urlopen(f"http://127.0.0.1:{port}/api/snapshot", timeout=5.0)
@@ -90,11 +91,54 @@ def test_microscope_interactive_chat_dream_and_sim_day(tmp_path: Path) -> None:
         assert res3["mode"] == "reply"
         assert "Чернівці" in res3["reply"]
 
-        # 4. Simulated virtual day (+24h)
+        # 4. Synthetic long-term goal + sim-tick + sim-day + sim-week
+        req_g = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/goal",
+            data=json.dumps({"goal": "Перевіряти навички в puppets/", "why": "Тест"}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_g = json.loads(urllib.request.urlopen(req_g, timeout=5.0).read().decode())
+        assert res_g["ok"] is True
+
+        (run_dir / "puppets" / "double.py").write_text(
+            "import json, sys\nd = json.loads(sys.stdin.read() or '{}')\nprint(json.dumps({'ok': True, 'val': len(d.get('numbers', []))}))\n",
+            encoding="utf-8",
+        )
+
+        req_t = urllib.request.Request(f"http://127.0.0.1:{port}/api/sim-tick", data=b"{}", method="POST")
+        res_t = json.loads(urllib.request.urlopen(req_t, timeout=5.0).read().decode())
+        assert res_t["virtual_hour"] == 10
+        assert res_t["intents"][0]["status"] == "done"
+
         req4 = urllib.request.Request(f"http://127.0.0.1:{port}/api/sim-day", data=b"{}", method="POST")
         res4 = json.loads(urllib.request.urlopen(req4, timeout=5.0).read().decode())
-        assert res4["day"] == 1
+        assert res4["day"] == 2
         assert res4["episodes_added"] == 2
+
+        req_w = urllib.request.Request(f"http://127.0.0.1:{port}/api/sim-week", data=b"{}", method="POST")
+        res_w = json.loads(urllib.request.urlopen(req_w, timeout=5.0).read().decode())
+        assert res_w["virtual_day"] == 9
+
+        # 5. Run puppet safely & block path traversal
+        req_p = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/run-puppet",
+            data=json.dumps({"name": "double.py", "payload": {"numbers": [1, 2]}}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_p = json.loads(urllib.request.urlopen(req_p, timeout=5.0).read().decode())
+        assert res_p["result"]["val"] == 2
+
+        req_bad = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/run-puppet",
+            data=json.dumps({"name": "../secret.py", "payload": {}}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(req_bad, timeout=5.0)
+        assert exc_info.value.code == 400
     finally:
         srv.shutdown()
         srv.server_close()
