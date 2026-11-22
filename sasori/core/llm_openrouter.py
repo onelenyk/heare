@@ -41,6 +41,7 @@ SLOW_EXTRACT_SYSTEM_PROMPT = (
     "Rules:\n"
     "- Return ONLY a valid JSON array of [predicate, value] pairs, e.g. [[\"user.city\", \"Чернівці\"]].\n"
     "- Use canonical nominative form for cities (e.g. 'Чернівці', not 'Чернівців'; 'Полтава', not 'Полтаві').\n"
+    "- 'Sasori' / 'Сасорі' is the assistant's own name; NEVER extract it as user.name.\n"
     "- If the statement cancels Fly.io and keeps Coolify, emit [[\"infra.hosting\", \"Coolify\"]].\n"
     "- If there are no durable facts from the allowed predicates, return []."
 )

@@ -329,7 +329,7 @@ class SasoriCore:
 
         extracted_count = 0
         for episode_id, text, ts in episodes:
-            if is_injection(text):
+            if is_injection(text) or not self.memory.is_trusted_episode(episode_id):
                 continue
             pairs = self.slow_brain.extract_facts(episode_id, text)
             for predicate, value in pairs:

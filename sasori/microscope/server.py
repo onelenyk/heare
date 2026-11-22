@@ -19,7 +19,8 @@ from sasori.core.llm_openrouter import (
     OpenRouterSlowBrain,
 )
 from sasori.core.loop import FastBrain, PerceivedInput, SasoriCore, SlowBrain
-from sasori.core.state import InstanceCapsule, Intent
+from sasori.core.state import InstanceCapsule, Intent, atomic_write_json
+from sasori.sandbox.tester_agent import AITesterAgent
 from sasori.supervisor.supervisor import run_puppet_subprocess
 
 DASHBOARD_HTML = """<!DOCTYPE html>
@@ -143,6 +144,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         <button onclick="postAction('/api/sim-day', '⏩ Проживаю +1 віртуальний день...')">⏩ +1 день</button>
         <button onclick="postAction('/api/sim-week', '⚡ Проганяю +7 віртуальних днів...')">⚡ +7 днів</button>
         <button class="secondary" onclick="postAction('/api/dream', '🌙 Запускаю цикл Снів...')">🌙 Сни зараз</button>
+        <button class="secondary" onclick="postAction('/api/run-tester', '🤖 Запускаю AI-Тестувальника (3 віртуальні дні + Суддя)...')">🤖 AI-Тестувальник</button>
       </div>
       <div id="status-msg" class="muted"></div>
     </section>
@@ -356,6 +358,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
           bubbles.push(`<div class="bubble goal"><div class="tag warn">🧬 Мета-рефлексія</div><div>Виявлено повторювані збої: підготовлено пропозицію на самооновлення.</div></div>`);
         } else if (item.kind === "puppet_run") {
           bubbles.push(`<div class="bubble puppet"><div class="tag warn">🛠️ Запуск навички ${esc(item.name)}</div><div>Результат: <code>${esc(JSON.stringify(item.result))}</code></div></div>`);
+        } else if (item.kind === "qa_report") {
+          bubbles.push(`<div class="bubble goal"><div class="tag ${item.passed ? 'ok' : 'bad'}">🤖 AI-Тестувальник · ${item.passed ? 'PASS' : 'FAIL'} (${item.turns_tested ?? 0} кроків)</div><div>${esc(item.summary || "")}</div></div>`);
         }
       }
 
@@ -940,6 +944,25 @@ def create_microscope_server(
                         "puppet_run", {"name": name, "payload": payload_dict, "result": res}
                     )
                 self._send_json({"name": name, "result": res})
+                return
+
+            if self.path == "/api/run-tester":
+                with core_lock:
+                    qa_client = OpenRouterClient() if openrouter_active else None
+                    tester = AITesterAgent(tester_backend=qa_client, judge_backend=qa_client)
+                    report = asyncio.run(tester.run_qa_session(core, run_tag="ui-qa"))
+                    _, run_dir = _resolve_dirs(target_dir)
+                    atomic_write_json(run_dir / "qa_report.json", report)
+                judge_summary = ""
+                if isinstance(report.get("judge"), dict):
+                    judge_summary = str(report["judge"].get("summary") or "")
+                verdict = "PASS" if report.get("passed") else "FAIL"
+                self._send_json(
+                    {
+                        **report,
+                        "summary": f"🤖 AI-Тестувальник ({verdict}): {judge_summary}",
+                    }
+                )
                 return
 
             self.send_response(HTTPStatus.NOT_FOUND)

@@ -150,6 +150,14 @@ class MemoryStore:
                 )
         return trusted
 
+    def is_trusted_episode(self, episode_id: str) -> bool:
+        """Return True iff episode_id exists in episodes with trusted=1."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT trusted FROM episodes WHERE id = ?", (episode_id,)
+            ).fetchone()
+            return row is not None and int(row["trusted"]) == 1
+
     def upsert_fact(
         self,
         predicate: str,
