@@ -13,7 +13,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run headless Sasori Sandbox and 5 Evals")
     parser.add_argument("--world", default="dev-day", help="Simulation profile name")
     parser.add_argument("--budget-usd", type=float, default=0.50, help="Total USD cap")
-    parser.add_argument("--ticks", type=int, default=50, help="Number of day ticks to simulate")
+    parser.add_argument("--ticks", type=int, default=50, help="Minimum number of ticks to simulate")
+    parser.add_argument("--days", type=int, default=1, help="Virtual days to simulate rapidly")
+    parser.add_argument(
+        "--step-minutes",
+        type=int,
+        default=60,
+        help="Virtual minutes elapsed per tick",
+    )
     parser.add_argument(
         "--live-omp",
         action="store_true",
@@ -26,6 +33,8 @@ def main(argv: list[str] | None = None) -> int:
             world=args.world,
             budget_usd=args.budget_usd,
             ticks=args.ticks,
+            days=args.days,
+            step_minutes=args.step_minutes,
             live_omp=args.live_omp,
         )
     )

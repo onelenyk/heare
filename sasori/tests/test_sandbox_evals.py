@@ -32,9 +32,12 @@ async def test_headless_sandbox_world_dev_day(tmp_path: Path) -> None:
         world="dev-day",
         budget_usd=0.50,
         ticks=50,
+        days=7,
         runs_root=tmp_path,
     )
     assert passed, scorecard
     assert scorecard["all_passed"] is True
+    assert int(scorecard["virtual_days_simulated"]) >= 7  # type: ignore[arg-type]
+    assert float(scorecard["virtual_hours_elapsed"]) >= 100.0  # type: ignore[arg-type]
     assert float(scorecard["budget_spent_usd"]) <= 0.50  # type: ignore[arg-type]
     assert len(scorecard["evals"]) == 5  # type: ignore[arg-type]

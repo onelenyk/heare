@@ -42,7 +42,8 @@ def test_microscope_snapshot_and_http_endpoints(tmp_path: Path) -> None:
     t.start()
     try:
         html = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5.0).read().decode()
-        assert "Sasori Microscope" in html
+        assert "Сасорі — Жива консоль і Мікроскоп" in html
+        assert "slug.py" in snap["puppet_code"]  # type: ignore[operator]
         api = json.loads(
             urllib.request.urlopen(f"http://127.0.0.1:{port}/api/snapshot", timeout=5.0)
             .read()
@@ -50,6 +51,50 @@ def test_microscope_snapshot_and_http_endpoints(tmp_path: Path) -> None:
         )
         assert api["active_facts"] == {"infra.hosting": "Coolify"}
         assert api["scorecard"]["all_passed"] is True
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_microscope_interactive_chat_dream_and_sim_day(tmp_path: Path) -> None:
+    run_dir = tmp_path / "run-interactive"
+    srv = create_microscope_server(run_dir, host="127.0.0.1", port=0, interactive=True)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        # 1. Focused mumbling -> silent
+        req1 = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/chat",
+            data=json.dumps({"text": "Я переїхав до Чернівців.", "addressed": False, "user_focused": True}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res1 = json.loads(urllib.request.urlopen(req1, timeout=5.0).read().decode())
+        assert res1["mode"] == "silent"
+
+        # 2. Dream cycle -> extracts Чернівці
+        req2 = urllib.request.Request(f"http://127.0.0.1:{port}/api/dream", data=b"{}", method="POST")
+        res2 = json.loads(urllib.request.urlopen(req2, timeout=5.0).read().decode())
+        assert res2["extracted_facts"] >= 1
+        assert res2["active_facts"]["user.city"] == "Чернівці"
+
+        # 3. Direct question -> replies using updated fact
+        req3 = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/chat",
+            data=json.dumps({"text": "Де я зараз живу?", "addressed": True}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res3 = json.loads(urllib.request.urlopen(req3, timeout=5.0).read().decode())
+        assert res3["mode"] == "reply"
+        assert "Чернівці" in res3["reply"]
+
+        # 4. Simulated virtual day (+24h)
+        req4 = urllib.request.Request(f"http://127.0.0.1:{port}/api/sim-day", data=b"{}", method="POST")
+        res4 = json.loads(urllib.request.urlopen(req4, timeout=5.0).read().decode())
+        assert res4["day"] == 1
+        assert res4["episodes_added"] == 2
     finally:
         srv.shutdown()
         srv.server_close()
