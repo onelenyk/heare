@@ -65,6 +65,16 @@
 
 ---
 
+## 3.5. Живий OpenRouter roundtrip (`research/spike_r1_live_openrouter.py`)
+
+* **Модель:** `openrouter/google/gemini-2.5-flash-lite` (під лімітом `--max-cost 0.05`, із `"loadMode": "essential"` для `core_memory_search`).
+* **Латентність:** старт до `ready` — **`786.1 мс`**; повний живий цикл (`prompt` → виклик `host_tool_call` → відповідь `host_tool_result` → фінальна відповідь моделі `"Coolify"`) — **`3941.4 мс`**.
+* **Спостережені типи фреймів:** `ready`, `response`, `agent_start`, `turn_start`, `message_start`, `message_update`, `tool_execution_start`, `host_tool_call`, `tool_execution_end`, `message_end`, `turn_end`, `agent_end`, `advisor_cost_changed`, `available_commands_update`.
+* **Формат `host_tool_call` / `host_tool_result`:** запит містить `id`, `toolCallId`, `toolName`, `arguments`; відповідь від Python має формат `{"type": "host_tool_result", "id": req["id"], "result": {"content": [{"type": "text", "text": "..."}]}}`.
+* **Завершення:** `SIGTERM` на групу процесів, **`0` сиротілих процесів**.
+
+---
+
 ## 4. Наступний крок (M0 усередині `sasori-lab`)
 
 Готові переходити до **M0 (Ядро + Headless Пісочниця + `OmpMotor`)** у цьому ж контейнері:
