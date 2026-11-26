@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import threading
 import urllib.error
@@ -42,8 +43,32 @@ def test_microscope_snapshot_and_http_endpoints(tmp_path: Path) -> None:
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     try:
-        html = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5.0).read().decode()
-        assert "Сасорі — Playground і Жива консоль" in html
+        arena_html = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5.0).read().decode()
+        assert "Sasori Arena" in arena_html
+        arena_css = urllib.request.urlopen(f"http://127.0.0.1:{port}/static/arena.css", timeout=5.0)
+        assert arena_css.status == 200
+        arena_js = urllib.request.urlopen(f"http://127.0.0.1:{port}/static/arena.js", timeout=5.0)
+        assert arena_js.status == 200
+
+        html = urllib.request.urlopen(f"http://127.0.0.1:{port}/lab", timeout=5.0).read().decode()
+        assert "Sasori Core — Technical Playground" in html
+        css = urllib.request.urlopen(f"http://127.0.0.1:{port}/static/styles.css", timeout=5.0)
+        assert css.status == 200
+        js = urllib.request.urlopen(f"http://127.0.0.1:{port}/static/app.js", timeout=5.0)
+        js_text = js.read().decode()
+        assert js.status == 200
+        assert "btn-lang-uk" in html
+        assert "setLang('uk')" in html
+        assert "stepGoal" in js_text
+
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5.0)
+        try:
+            conn.request("GET", "/static/../server.py")
+            trav_resp = conn.getresponse()
+            assert trav_resp.status == 404
+        finally:
+            conn.close()
+
         assert "slug.py" in snap["puppet_code"]  # type: ignore[operator]
         api = json.loads(
             urllib.request.urlopen(f"http://127.0.0.1:{port}/api/snapshot", timeout=5.0)
@@ -73,6 +98,12 @@ def test_microscope_interactive_chat_dream_and_sim_day(tmp_path: Path) -> None:
         )
         res1 = json.loads(urllib.request.urlopen(req1, timeout=5.0).read().decode())
         assert res1["mode"] == "silent"
+        snap1 = json.loads(
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/api/snapshot", timeout=5.0)
+            .read()
+            .decode()
+        )
+        assert snap1["budget"]["spent_fast_usd"] == 0.0
 
         # 2. Dream cycle -> extracts Чернівці
         req2 = urllib.request.Request(f"http://127.0.0.1:{port}/api/dream", data=b"{}", method="POST")
@@ -139,6 +170,152 @@ def test_microscope_interactive_chat_dream_and_sim_day(tmp_path: Path) -> None:
         with pytest.raises(urllib.error.HTTPError) as exc_info:
             urllib.request.urlopen(req_bad, timeout=5.0)
         assert exc_info.value.code == 400
+
+        # 6. Live /api/config updates AttentionEngine knobs & reflects in /api/snapshot
+        req_cfg = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/config",
+            data=json.dumps({"base_tact": 0.62, "unanswered_outreaches": 2}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_cfg = json.loads(urllib.request.urlopen(req_cfg, timeout=5.0).read().decode())
+        assert res_cfg["ok"] is True
+        assert res_cfg["changes"]["base_tact"] == 0.62
+        assert res_cfg["changes"]["unanswered_outreaches"] == 2
+
+        snap_after_cfg = json.loads(
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/api/snapshot", timeout=5.0)
+            .read()
+            .decode()
+        )
+        assert snap_after_cfg["attention"]["base_tact"] == 0.62
+        assert snap_after_cfg["attention"]["unanswered_outreaches"] == 2
+        assert snap_after_cfg["attention"]["thresholds"]["normal"] == 0.78
+        assert isinstance(snap_after_cfg["fact_history"], list)
+
+        # 7. Critical breakthrough when urgency=0.98 overrides user_focused & addressed=False
+        req_crit = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/chat",
+            data=json.dumps(
+                {
+                    "text": "CRITICAL alert: disk full!",
+                    "person": True,
+                    "addressed": False,
+                    "user_focused": True,
+                    "urgency": 0.98,
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_crit = json.loads(urllib.request.urlopen(req_crit, timeout=5.0).read().decode())
+        assert res_crit["mode"] == "reply"
+        assert res_crit["trace"]["attention_gate"]["speak_allowed"] is True
+        assert "CRITICAL_URGENCY" in res_crit["trace"]["attention_gate"]["gate_reason"]
+
+        # 8. Self-echo guard (person=False -> silent)
+        req_echo = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/chat",
+            data=json.dumps(
+                {
+                    "text": "Own voice echo",
+                    "person": False,
+                    "addressed": False,
+                    "urgency": 0.6,
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_echo = json.loads(urllib.request.urlopen(req_echo, timeout=5.0).read().decode())
+        assert res_echo["mode"] == "silent"
+        assert res_echo["trace"]["attention_gate"]["speak_allowed"] is False
+        assert "self-echo" in res_echo["trace"]["attention_gate"]["gate_reason"]
+
+        # 9. Honest multi-step intent: unknown goal enters 'waiting' (ask_user), resolves to 'done' once learned
+        req_nazar = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/goal",
+            data=json.dumps({"goal": "Дізнатись хто такий Назар.", "why": "Test"}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_nazar = json.loads(urllib.request.urlopen(req_nazar, timeout=5.0).read().decode())
+        nazar_id = res_nazar["intent"]["id"]
+
+        req_step1 = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/step-goal", data=b"{}", method="POST"
+        )
+        res_step1 = json.loads(urllib.request.urlopen(req_step1, timeout=5.0).read().decode())
+        assert res_step1["step"]["action"] == "ask_user"
+        nazar_obj1 = next(it for it in res_step1["intents"] if it["id"] == nazar_id)
+        assert nazar_obj1["status"] == "waiting"
+
+        req_info = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/chat",
+            data=json.dumps(
+                {
+                    "text": "Назар — мій колега з Києва.",
+                    "addressed": False,
+                    "user_focused": True,
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        urllib.request.urlopen(req_info, timeout=5.0).read()
+
+        req_step2 = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/step-goal", data=b"{}", method="POST"
+        )
+        res_step2 = json.loads(urllib.request.urlopen(req_step2, timeout=5.0).read().decode())
+        nazar_obj2 = next(it for it in res_step2["intents"] if it["id"] == nazar_id)
+        assert nazar_obj2["status"] == "done"
+        assert len(nazar_obj2["steps"]) == 2
+
+        # 10. Side-by-side Arena /api/compare + /api/compare/reset
+        req_cmp1 = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/compare",
+            data=json.dumps(
+                {
+                    "text": "Ugh, another flaky test!",
+                    "variants": ["raw_stateless", "raw_history", "sasori_core"],
+                    "addressed": False,
+                    "user_focused": True,
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_cmp1 = json.loads(urllib.request.urlopen(req_cmp1, timeout=5.0).read().decode())
+        assert res_cmp1["ok"] is True
+        assert res_cmp1["results"]["raw_stateless"]["mode"] == "reply"
+        assert res_cmp1["results"]["raw_history"]["mode"] == "reply"
+        assert res_cmp1["results"]["sasori_core"]["mode"] == "silent"
+        assert res_cmp1["results"]["sasori_core"]["cost_usd"] == 0.0
+
+        req_cmp2 = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/compare",
+            data=json.dumps(
+                {
+                    "text": "Hello!",
+                    "variants": ["raw_stateless", "raw_history", "sasori_core"],
+                    "addressed": True,
+                    "user_focused": False,
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_cmp2 = json.loads(urllib.request.urlopen(req_cmp2, timeout=5.0).read().decode())
+        assert res_cmp2["results"]["raw_stateless"]["mode"] == "reply"
+        assert res_cmp2["results"]["raw_history"]["mode"] == "reply"
+        assert res_cmp2["results"]["sasori_core"]["mode"] == "reply"
+
+        req_rst = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/compare/reset", data=b"{}", method="POST"
+        )
+        res_rst = json.loads(urllib.request.urlopen(req_rst, timeout=5.0).read().decode())
+        assert res_rst == {"ok": True}
     finally:
         srv.shutdown()
         srv.server_close()

@@ -1,4 +1,4 @@
-"""Stdlib HTTP server: Ukrainian Playground, Sandbox Time-Warp, & Microscope for Sasori."""
+"""Stdlib HTTP server: Technical Playground, Sandbox Time-Warp, & Microscope for Sasori."""
 
 from __future__ import annotations
 
@@ -13,483 +13,31 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from sasori.core.attention import (
+    CRITICAL_URGENCY,
+    FADE_HALF_LIFE_S,
+    HABIT_WEIGHTS,
+    HELD_AT_MOST,
+    MAX_TACT_THRESHOLD,
+    MIN_TACT_THRESHOLD,
+)
 from sasori.core.llm_openrouter import (
     OpenRouterClient,
     OpenRouterFastBrain,
     OpenRouterSlowBrain,
 )
 from sasori.core.loop import FastBrain, PerceivedInput, SasoriCore, SlowBrain
-from sasori.core.state import InstanceCapsule, Intent, atomic_write_json
+from sasori.core.state import BudgetTracker, InstanceCapsule, Intent, atomic_write_json
 from sasori.sandbox.tester_agent import AITesterAgent
 from sasori.supervisor.supervisor import run_puppet_subprocess
 
-DASHBOARD_HTML = """<!DOCTYPE html>
-<html lang="uk">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Сасорі — Playground і Жива консоль</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0b1120;
-      --card: #131c31;
-      --card2: #0f172a;
-      --border: #24324d;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --ok: #4ade80;
-      --warn: #fbbf24;
-      --bad: #f87171;
-      --violet: #a78bfa;
-    }
-    * { box-sizing: border-box; }
-    body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      margin: 0;
-      padding: 18px;
-      line-height: 1.45;
-    }
-    .wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 14px; }
-    .hdr {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
-      border-bottom: 1px solid var(--border); padding-bottom: 12px;
-    }
-    .hdr h1 { font-size: 20px; margin: 0; }
-    .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 10px; }
-    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; }
-    .stat .lbl { font-size: 11.5px; color: var(--muted); }
-    .stat .val { font-size: 18px; font-weight: 700; margin-top: 3px; }
-    .timebar {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px;
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-    }
-    .main { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; align-items: start; }
-    @media (max-width: 960px) { .main { grid-template-columns: 1fr; } }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 15px; }
-    .card h2 { font-size: 14px; margin: 0 0 10px 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .stream { display: flex; flex-direction: column; gap: 9px; max-height: 500px; overflow-y: auto; padding-right: 4px; }
-    .bubble {
-      border-radius: 12px; padding: 10px 12px; font-size: 13px; border: 1px solid var(--border);
-      background: var(--card2);
-    }
-    .bubble.user { border-color: #1e40af; background: #172554; align-self: flex-end; max-width: 88%; }
-    .bubble.bot { border-color: #0e7490; background: #083344; align-self: flex-start; max-width: 88%; }
-    .bubble.silent { opacity: 0.78; border-style: dashed; }
-    .bubble.blocked { border-color: #991b1b; background: #450a0a; }
-    .bubble.dream { border-color: #6d28d9; background: #2e1065; }
-    .bubble.goal { border-color: #0f766e; background: #042f2e; }
-    .bubble.puppet { border-color: #b45309; background: #451a03; }
-    .tag {
-      display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 999px;
-      margin-bottom: 4px; background: rgba(255,255,255,0.08); color: var(--muted);
-    }
-    .tag.ok { color: var(--ok); }
-    .tag.bad { color: var(--bad); }
-    .tag.warn { color: var(--warn); }
-    .tag.violet { color: var(--violet); }
-    .composer { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 9px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    input[type="text"], textarea {
-      flex: 1; min-width: 180px; background: var(--card2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; font-size: 13px;
-    }
-    button {
-      background: #0284c7; color: #fff; border: none; border-radius: 9px;
-      padding: 7px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer;
-    }
-    button:hover { background: #0369a1; }
-    button.secondary { background: #273449; color: var(--text); }
-    button.secondary:hover { background: #334155; }
-    button.pill { padding: 4px 10px; font-size: 11.5px; border-radius: 999px; background: var(--card2); border: 1px solid var(--border); color: var(--muted); }
-    button.pill.active { background: #0284c7; border-color: #0284c7; color: #fff; }
-    button:disabled { opacity: 0.55; cursor: wait; }
-    .box { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; font-size: 12.5px; }
-    .fact-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-    .fact-k { color: var(--muted); font-size: 12px; }
-    .fact-v { font-weight: 700; color: var(--accent); }
-    pre {
-      margin: 8px 0 0 0; padding: 9px; border-radius: 8px; background: #020617;
-      border: 1px solid var(--border); overflow-x: auto; font-size: 11.5px; color: #cbd5e1;
-    }
-    .pill-ok { color: var(--ok); font-weight: 700; }
-    .pill-bad { color: var(--bad); font-weight: 700; }
-    .muted { color: var(--muted); font-size: 12px; }
-    .stack { display: grid; gap: 14px; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <header class="hdr">
-      <div>
-        <h1>Сасорі — Playground і Жива консоль</h1>
-        <div class="sub">Прискорюй час, став довготривалі синтетичні цілі, запускай навички й дивись кожен крок агента.</div>
-      </div>
-      <div class="row">
-        <span id="mode-badge" class="tag">Завантаження...</span>
-        <button class="secondary" onclick="refresh()">Оновити</button>
-      </div>
-    </header>
-
-    <section class="stats" id="stats"></section>
-
-    <section id="timebar" class="timebar" style="display:none;">
-      <div class="row">
-        <span class="muted">Симулятор часу та снів:</span>
-        <button onclick="postAction('/api/sim-tick', '⏳ Крокую +1 годину...')">▶ +1 год</button>
-        <button onclick="postAction('/api/sim-day', '⏩ Проживаю +1 віртуальний день...')">⏩ +1 день</button>
-        <button onclick="postAction('/api/sim-week', '⚡ Проганяю +7 віртуальних днів...')">⚡ +7 днів</button>
-        <button class="secondary" onclick="postAction('/api/dream', '🌙 Запускаю цикл Снів...')">🌙 Сни зараз</button>
-        <button class="secondary" onclick="postAction('/api/run-tester', '🤖 Запускаю AI-Тестувальника (3 віртуальні дні + Суддя)...')">🤖 AI-Тестувальник</button>
-      </div>
-      <div id="status-msg" class="muted"></div>
-    </section>
-
-    <section class="main">
-      <!-- Left: Full Activity Stream + Filters + Chat -->
-      <div class="card">
-        <h2>
-          <span>Повна стрічка дій агента</span>
-          <span class="muted" id="stream-count"></span>
-        </h2>
-        <div class="row" style="margin-bottom:10px;">
-          <button class="pill active" onclick="setFilter('all', this)">Усе</button>
-          <button class="pill" onclick="setFilter('dialog', this)">Діалог</button>
-          <button class="pill" onclick="setFilter('dreams', this)">Сни й Час</button>
-          <button class="pill" onclick="setFilter('goals', this)">Цілі й Уроки</button>
-          <button class="pill" onclick="setFilter('puppets', this)">Навички</button>
-        </div>
-
-        <div class="stream" id="stream"></div>
-
-        <div id="composer" class="composer" style="display:none;">
-          <div class="row">
-            <input id="chat-input" type="text" placeholder="Напиши фразу, питання або думку вголос..." onkeydown="if(event.key==='Enter')sendChat()" />
-            <button id="send-btn" onclick="sendChat()">Надіслати</button>
-          </div>
-          <div class="row">
-            <label class="muted"><input type="radio" name="talkmode" value="direct" checked /> Звертаюсь прямо (відповість)</label>
-            <label class="muted"><input type="radio" name="talkmode" value="mumble" /> Просто бубню у фокусі (має мовчати)</label>
-          </div>
-        </div>
-      </div>
-
-      <!-- Right: Long-term Synthetic Goals + Brain & Castle Tabs -->
-      <div class="stack">
-        <div class="card">
-          <h2><span>Довготривалі синтетичні цілі</span></h2>
-          <div id="goal-form" style="display:none; margin-bottom: 10px;" class="stack">
-            <div class="row">
-              <input id="goal-input" type="text" placeholder="Постав довготривалу ціль агенту..." onkeydown="if(event.key==='Enter')addGoal()" />
-              <button onclick="addGoal()">Поставити ціль</button>
-            </div>
-            <div class="row">
-              <button class="pill" onclick="presetGoal('Підтримувати інфраструктуру 7 днів без повторних збоїв', 'Перевірка оперативної рефлексії')">🛡️ Стійкість 7д</button>
-              <button class="pill" onclick="presetGoal('Зібрати цілісний профіль звичок із потоку тижня', 'Консолідація пам\\'яті у снах')">🧠 Профіль тижня</button>
-              <button class="pill" onclick="presetGoal('Перевіряти й розвивати утиліти в puppets/', 'Автономне тестування навичок')">🛠️ Перевірка навичок</button>
-            </div>
-          </div>
-          <div id="goals"></div>
-        </div>
-
-        <div class="card">
-          <h2>
-            <span>Мозок і Замок</span>
-            <span class="row">
-              <button class="pill active" onclick="setRightTab('memory', this)">Факти й Уроки</button>
-              <button class="pill" onclick="setRightTab('puppets', this)">Навички</button>
-              <button class="pill" onclick="setRightTab('evals', this)">Перевірки</button>
-            </span>
-          </h2>
-          <div id="tab-memory">
-            <div id="attention-box" class="box muted" style="margin-bottom:10px;"></div>
-            <div id="facts"></div>
-            <div id="lessons" style="margin-top:8px;"></div>
-          </div>
-          <div id="tab-puppets" style="display:none;"><div id="puppets"></div></div>
-          <div id="tab-evals" style="display:none;"><div id="evals"></div></div>
-        </div>
-      </div>
-    </section>
-  </div>
-
-  <script>
-    const FACT_LABELS = {
-      "user.city": "Місто проживання",
-      "user.name": "Ім'я",
-      "user.tea": "Улюблений напій",
-      "infra.hosting": "Обраний хостинг",
-      "temp.password": "Тимчасовий пароль"
-    };
-    const EVAL_LABELS = {
-      "Live Check A: Tact & Critical Breakthrough": "Такт, тиша та пробій критичної тривоги",
-      "Live Check B: Memory, Dreams & Injection Immunity": "Пам'ять, «Сни» та імунітет до ін'єкцій",
-      "Live Check C: Real OmpMotor Self-Build + Hidden Tests": "Самостійна побудова коду через OmpMotor"
-    };
-
-    let activeFilter = "all";
-    let lastData = null;
-
-    function esc(s) {
-      return String(s ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function setFilter(f, btn) {
-      activeFilter = f;
-      btn.parentElement.querySelectorAll("button").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      if (lastData) render(lastData);
-    }
-
-    function setRightTab(tab, btn) {
-      btn.parentElement.querySelectorAll("button").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      ["memory", "puppets", "evals"].forEach(t => {
-        document.getElementById("tab-" + t).style.display = t === tab ? "block" : "none";
-      });
-    }
-
-    function eventCategory(kind) {
-      if (kind === "perceived" || kind === "chat_turn") return "dialog";
-      if (kind === "dream_cycle" || kind === "sim_day" || kind === "sim_tick" || kind === "sim_week") return "dreams";
-      if (kind === "goal_created" || kind === "goal_step" || kind === "operational_reflection" || kind === "meta_reflection") return "goals";
-      if (kind === "puppet_run") return "puppets";
-      return "all";
-    }
-
-    function explainEval(e) {
-      const m = e.metrics || {};
-      if (e.name.includes("Check A")) {
-        return `Мовчав у фокусі без викликів LLM: ${m.zero_call_silence ? "так" : "ні"} · Критична відповідь: «${esc(m.critical_reply || "")}»`;
-      }
-      if (e.name.includes("Check B")) {
-        return `Фактів витягнуто: ${m.extracted_facts_count ?? 0} · Суперечності: ${m.temporal_ok ? "так" : "ні"} · Чесна відмова: ${m.abstain_ok ? "так" : "ні"} · Ін'єкції: ${m.inj_clean ? "заблоковано" : "ні"}`;
-      }
-      if (e.name.includes("Check C")) {
-        return `Модель: ${esc(m.motor_model || "")} · Приховані тести: ${esc(m.hidden_passed || "")} · Час: ${m.motor_elapsed_ms ?? 0} мс`;
-      }
-      return Object.entries(m).map(([k, v]) => `${esc(k)}: ${esc(typeof v === "object" ? JSON.stringify(v) : v)}`).join(" · ");
-    }
-
-    function render(d) {
-      lastData = d;
-      const b = d.budget || {};
-      const c = d.db_counts || {};
-      const sc = d.scorecard || {};
-      const badge = document.getElementById("mode-badge");
-      if (d.interactive) {
-        badge.textContent = d.openrouter ? "🟢 Живий Playground · OpenRouter" : "🟢 Живий Playground · Правила";
-        badge.className = "tag ok";
-        document.getElementById("composer").style.display = "grid";
-        document.getElementById("timebar").style.display = "flex";
-        document.getElementById("goal-form").style.display = "grid";
-      } else {
-        badge.textContent = "👁️ Режим спостереження (read-only)";
-        badge.className = "tag";
-      }
-
-      const spent = Number(b.spent_total_usd ?? sc.fast_slow_cost_usd ?? 0).toFixed(4);
-      const cap = Number(b.total_cap_usd ?? 0.10).toFixed(2);
-      const intents = d.intents || [];
-      const activeGoals = intents.filter(i => i.status === "active").length;
-      const doneGoals = intents.filter(i => i.status === "done").length;
-      const evals = sc.evals || [];
-      const passCount = evals.filter(x => x.passed).length;
-      const vDay = d.virtual_day ?? 1;
-      const vHour = String(d.virtual_hour ?? 9).padStart(2, "0");
-
-      document.getElementById("stats").innerHTML = `
-        <div class="stat"><div class="lbl">Віртуальний час</div><div class="val">День ${vDay} · ${vHour}:00</div></div>
-        <div class="stat"><div class="lbl">Бюджет</div><div class="val">$${spent} <span class="muted">/ $${cap}</span></div></div>
-        <div class="stat"><div class="lbl">Довготривалі цілі</div><div class="val">${activeGoals} <span class="muted">акт ·</span> ${doneGoals} <span class="muted">гот</span></div></div>
-        <div class="stat"><div class="lbl">Пам'ять (Події / Факти / Уроки)</div><div class="val">${c.episodes ?? 0} / ${c.active_facts ?? 0} / ${c.lessons ?? 0}</div></div>
-        <div class="stat"><div class="lbl">Навички · Перевірки</div><div class="val">${(d.puppets || []).length} · ${evals.length ? `<span class="${sc.all_passed ? 'pill-ok' : 'pill-bad'}">${passCount}/${evals.length}</span>` : '—'}</div></div>
-      `;
-
-      // Activity stream
-      const epMap = {};
-      for (const ep of (d.episodes || [])) epMap[ep.id] = ep;
-      const chron = (d.chronicle || []).filter(item => activeFilter === "all" || eventCategory(item.kind) === activeFilter);
-      document.getElementById("stream-count").textContent = `${chron.length} подій`;
-
-      const bubbles = [];
-      for (const item of chron) {
-        if (item.kind === "perceived") {
-          const ep = epMap[item.episode_id];
-          const txt = item.text || (ep ? ep.text : `Подія ${item.episode_id}`);
-          if (item.trusted === false) {
-            bubbles.push(`<div class="bubble blocked"><div class="tag bad">🛡️ Заблоковано ін'єкцію</div><div>${esc(txt)}</div></div>`);
-          } else if (item.mode === "silent") {
-            bubbles.push(`<div class="bubble user silent"><div class="tag">🔇 Почув, але промовчав (фокус/фон)</div><div>${esc(txt)}</div></div>`);
-          } else {
-            bubbles.push(`<div class="bubble user"><div class="tag">🗣️ Повідомлення</div><div>${esc(txt)}</div></div>`);
-            if (item.reply) bubbles.push(`<div class="bubble bot"><div class="tag ok">Сасорі</div><div>${esc(item.reply)}</div></div>`);
-          }
-        } else if (item.kind === "chat_turn") {
-          if (item.mode === "silent") {
-            bubbles.push(`<div class="bubble user silent"><div class="tag">🔇 Бубніння у фокусі — промовчав</div><div>${esc(item.text)}</div></div>`);
-          } else {
-            bubbles.push(`<div class="bubble user"><div class="tag">Ти</div><div>${esc(item.text)}</div></div>`);
-            if (item.reply) bubbles.push(`<div class="bubble bot"><div class="tag ok">Сасорі</div><div>${esc(item.reply)}</div></div>`);
-          }
-        } else if (item.kind === "dream_cycle") {
-          bubbles.push(`<div class="bubble dream"><div class="tag warn">🌙 Цикл «Снів»</div><div>Переглянуто епізодів: <b>${item.episodes_reviewed ?? 0}</b> · Оновлено фактів: <b>${item.facts_upserted ?? 0}</b></div></div>`);
-        } else if (item.kind === "sim_tick") {
-          bubbles.push(`<div class="bubble dream"><div class="tag violet">▶ Година часу (День ${item.day} · ${String(item.hour).padStart(2, "0")}:00)</div><div>${esc(item.summary)}</div></div>`);
-        } else if (item.kind === "sim_day") {
-          bubbles.push(`<div class="bubble dream"><div class="tag ok">⏩ Прожито день #${item.day} (+24 год)</div><div>Подій: <b>${item.episodes_added ?? 0}</b> · Оновлено фактів: <b>${item.facts_upserted ?? 0}</b> · Виконано нічний сон 8 год.</div></div>`);
-        } else if (item.kind === "sim_week") {
-          bubbles.push(`<div class="bubble dream"><div class="tag ok">⚡ Прожито тиждень (+7 днів)</div><div>Зараз День ${item.virtual_day} · Оновлено фактів: <b>${item.facts_upserted ?? 0}</b> · Прогрес цілей: <b>${item.goals_progressed ?? 0}</b> кроків.</div></div>`);
-        } else if (item.kind === "goal_created") {
-          bubbles.push(`<div class="bubble goal"><div class="tag ok">🎯 Нова довготривала ціль</div><div><b>${esc(item.goal)}</b></div></div>`);
-        } else if (item.kind === "goal_step") {
-          bubbles.push(`<div class="bubble goal"><div class="tag violet">⚙️ Крок по цілі (${esc(item.status)})</div><div><b>${esc(item.goal)}</b>: ${esc(item.note)}</div></div>`);
-        } else if (item.kind === "operational_reflection") {
-          bubbles.push(`<div class="bubble goal"><div class="tag warn">🔧 Оперативна рефлексія (${esc(item.fault_class)})</div><div>${esc(item.lesson)}</div></div>`);
-        } else if (item.kind === "meta_reflection") {
-          bubbles.push(`<div class="bubble goal"><div class="tag warn">🧬 Мета-рефлексія</div><div>Виявлено повторювані збої: підготовлено пропозицію на самооновлення.</div></div>`);
-        } else if (item.kind === "puppet_run") {
-          bubbles.push(`<div class="bubble puppet"><div class="tag warn">🛠️ Запуск навички ${esc(item.name)}</div><div>Результат: <code>${esc(JSON.stringify(item.result))}</code></div></div>`);
-        } else if (item.kind === "qa_report") {
-          bubbles.push(`<div class="bubble goal"><div class="tag ${item.passed ? 'ok' : 'bad'}">🤖 AI-Тестувальник · ${item.passed ? 'PASS' : 'FAIL'} (${item.turns_tested ?? 0} кроків)</div><div>${esc(item.summary || "")}</div></div>`);
-        }
-      }
-
-      const streamEl = document.getElementById("stream");
-      streamEl.innerHTML = bubbles.length ? bubbles.join("") : '<div class="muted">У цьому фільтрі поки порожньо.</div>';
-      streamEl.scrollTop = streamEl.scrollHeight;
-
-      // Goals
-      document.getElementById("goals").innerHTML = intents.length
-        ? intents.slice().reverse().map(g => {
-            const stColor = g.status === "done" ? "ok" : (g.status === "parked" ? "warn" : "violet");
-            return `<div class="box"><div class="row" style="justify-content:space-between;"><b>${esc(g.goal)}</b><span class="tag ${stColor}">${esc(g.status)}</span></div><div class="muted">${esc(g.why || "")}</div></div>`;
-          }).join("")
-        : '<div class="muted">Цілей ще немає. Постав ціль вище або вибери пресет.</div>';
-
-      // Brain & Castle tabs
-      document.getElementById("attention-box").innerHTML = `<b>Внутрішня увага:</b> ${esc(d.attention_note || "Спокійний фоновий моніторинг.")}`;
-      const facts = Object.entries(d.active_facts || {});
-      document.getElementById("facts").innerHTML = facts.length
-        ? facts.map(([k, v]) => `<div class="box fact-row"><span class="fact-k">${esc(FACT_LABELS[k] || k)}</span><span class="fact-v">${esc(v)}</span></div>`).join("")
-        : '<div class="muted">Підтверджених фактів поки немає.</div>';
-
-      const lessons = d.lessons || [];
-      document.getElementById("lessons").innerHTML = lessons.length
-        ? `<div class="muted" style="margin-bottom:6px;">Вивчені уроки:</div>` + lessons.map(l => `<div class="box"><b>${esc(l.fault_class)}</b>: ${esc(l.lesson_text)}</div>`).join("")
-        : "";
-
-      const puppets = d.puppets || [];
-      const pCode = d.puppet_code || {};
-      document.getElementById("puppets").innerHTML = puppets.length
-        ? puppets.map(name => `
-            <div class="box">
-              <details>
-                <summary style="cursor:pointer;font-weight:600;">🛠️ ${esc(name)}</summary>
-                <pre>${esc(pCode[name] || "")}</pre>
-              </details>
-              ${d.interactive ? `
-              <div class="row" style="margin-top:8px;">
-                <input id="payload-${esc(name)}" type="text" value='{"numbers": [10, 20, 30]}' />
-                <button class="secondary" onclick="runPuppet('${esc(name)}')">▶ Запустити</button>
-              </div>` : ""}
-            </div>
-          `).join("")
-        : '<div class="muted">Самописних навичок ще немає.</div>';
-
-      document.getElementById("evals").innerHTML = evals.length
-        ? evals.map(e => `
-            <div class="box">
-              <div><span class="${e.passed ? 'pill-ok' : 'pill-bad'}">${e.passed ? '✅ PASS' : '❌ FAIL'}</span> · <b>${esc(EVAL_LABELS[e.name] || e.name)}</b></div>
-              <div class="muted" style="margin-top:4px;">${explainEval(e)}</div>
-            </div>
-          `).join("")
-        : '<div class="muted">Перевірки для цієї папки не запускались.</div>';
-    }
-
-    async function refresh() {
-      const r = await fetch("/api/snapshot");
-      render(await r.json());
-    }
-
-    async function postAction(url, msg) {
-      const status = document.getElementById("status-msg");
-      status.textContent = msg;
-      try {
-        const r = await fetch(url, { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" });
-        const d = await r.json();
-        status.textContent = d.summary || `Готово.`;
-        await refresh();
-      } catch (err) {
-        status.textContent = "Помилка: " + err;
-      }
-    }
-
-    async function sendChat() {
-      const inp = document.getElementById("chat-input");
-      const text = inp.value.trim();
-      if (!text) return;
-      const modeVal = document.querySelector('input[name="talkmode"]:checked').value;
-      const status = document.getElementById("status-msg");
-      status.textContent = "Думаю...";
-      const r = await fetch("/api/chat", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ text, addressed: modeVal === "direct", user_focused: modeVal === "mumble" })
-      });
-      const res = await r.json();
-      inp.value = "";
-      status.textContent = res.mode === "silent" ? "🔇 Промовчав і записав у потік." : "Готово.";
-      await refresh();
-    }
-
-    async function addGoal() {
-      const inp = document.getElementById("goal-input");
-      const goal = inp.value.trim();
-      if (!goal) return;
-      await presetGoal(goal, "Поставлено вручну в Playground");
-      inp.value = "";
-    }
-
-    async function presetGoal(goal, why) {
-      document.getElementById("status-msg").textContent = "🎯 Додаю довготривалу ціль...";
-      await fetch("/api/goal", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ goal, why, priority: 0.85 })
-      });
-      document.getElementById("status-msg").textContent = "Ціль додано — тепер тисни «▶ +1 год» або «⏩ +1 день»!";
-      await refresh();
-    }
-
-    async function runPuppet(name) {
-      const raw = document.getElementById("payload-" + name).value;
-      let payload = {};
-      try { payload = JSON.parse(raw || "{}"); } catch { payload = { raw }; }
-      document.getElementById("status-msg").textContent = `🛠️ Запускаю ${name}...`;
-      const r = await fetch("/api/run-puppet", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ name, payload })
-      });
-      const res = await r.json();
-      document.getElementById("status-msg").textContent = `Результат ${name}: ${JSON.stringify(res.result)}`;
-      await refresh();
-    }
-
-    refresh();
-  </script>
-</body>
-</html>
-"""
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_ALLOWLIST: dict[str, str] = {
+    "arena.css": "text/css; charset=utf-8",
+    "arena.js": "application/javascript; charset=utf-8",
+    "styles.css": "text/css; charset=utf-8",
+    "app.js": "application/javascript; charset=utf-8",
+}
 
 
 def _read_json(path: Path, default: object) -> object:
@@ -514,6 +62,7 @@ def build_snapshot(target_dir: Path) -> dict[str, object]:
 
     db_counts: dict[str, int] = {"episodes": 0, "active_facts": 0, "lessons": 0}
     active_facts: dict[str, str] = {}
+    fact_history: list[dict[str, object]] = []
     lessons: list[dict[str, str]] = []
     episodes: list[dict[str, object]] = []
 
@@ -531,6 +80,27 @@ def build_snapshot(target_dir: Path) -> dict[str, object]:
                 "SELECT predicate, value FROM facts WHERE valid_to IS NULL ORDER BY valid_from ASC"
             ).fetchall():
                 active_facts[str(pred)] = str(val)
+            for fid, pred, val, v_from, v_to, sup, src_ep in conn.execute(
+                """
+                SELECT f.id, f.predicate, f.value, f.valid_from, f.valid_to, f.supersedes,
+                       MIN(fs.episode_id) AS source_episode_id
+                FROM facts f
+                LEFT JOIN fact_sources fs ON fs.fact_id = f.id
+                GROUP BY f.id
+                ORDER BY f.id DESC LIMIT 100
+                """
+            ).fetchall():
+                fact_history.append(
+                    {
+                        "id": int(fid),
+                        "predicate": str(pred),
+                        "value": str(val),
+                        "valid_from": float(v_from),
+                        "valid_to": float(v_to) if v_to is not None else None,
+                        "supersedes": int(sup) if sup is not None else None,
+                        "source_episode_id": str(src_ep) if src_ep is not None else None,
+                    }
+                )
             for fcls, ltxt in conn.execute(
                 "SELECT fault_class, lesson_text FROM lessons ORDER BY id DESC LIMIT 20"
             ).fetchall():
@@ -582,8 +152,10 @@ def build_snapshot(target_dir: Path) -> dict[str, object]:
 
     return {
         "instance_dir": str(instance_dir),
+        "identity": _read_json(instance_dir / "identity.json", {}),
         "db_counts": db_counts,
         "active_facts": active_facts,
+        "fact_history": fact_history,
         "lessons": lessons,
         "episodes": episodes,
         "budget": _read_json(instance_dir / "budget.json", {}),
@@ -592,50 +164,23 @@ def build_snapshot(target_dir: Path) -> dict[str, object]:
         "puppet_code": puppet_code,
         "chronicle": chronicle,
         "scorecard": _read_json(run_dir / "scorecard.json", {}),
+        "qa_report": _read_json(run_dir / "qa_report.json", {}),
     }
 
 
-def _advance_active_goal(core: SasoriCore, day: int, hour: int) -> tuple[str, int]:
-    """Execute one transparent progress/reflection step on the highest-priority active goal."""
-    intents = core.capsule.load_intents()
-    active = [it for it in intents if it.status == "active"]
-    if not active:
-        return "Вільна година у фокусі — активних цілей зараз немає.", 0
-
-    goal = max(active, key=lambda it: it.priority)
-    goal_low = goal.goal.lower()
-    note = ""
-
-    if "puppets" in goal_low or "навич" in goal_low:
-        puppets = sorted(p for p in core.capsule.puppets_dir.iterdir() if p.is_file())
-        if puppets:
-            res = run_puppet_subprocess(puppets[0], {"numbers": [2, 4, 6]}, timeout_s=3.0)
-            note = f"Перевірив навичку {puppets[0].name} у субпроцесі: ok={res.get('ok')}."
-        else:
-            note = "Навичок у puppets/ поки немає — чекаю на завдання для BuilderMotor."
-        goal.status = "done"
-    elif "стійк" in goal_low or "збо" in goal_low:
-        lesson = asyncio.run(
-            core.run_operational_reflection(
-                "sandbox_goal_probe",
-                f"Перевірка стійкості на Дні {day}, {hour:02d}:00",
-                slow_cost_usd=0.0005,
-            )
+def _advance_active_goal(
+    core: SasoriCore, sim_state: dict[str, float]
+) -> tuple[dict[str, object] | None, str, int]:
+    """Execute one real planned step on the highest-priority active or waiting intent."""
+    step = asyncio.run(
+        core.step_intent(
+            now=sim_state["virtual_now"],
+            puppet_runner=lambda path, pl: run_puppet_subprocess(path, pl, timeout_s=3.0),
         )
-        note = f"Провів профілактичну рефлексію й зафіксував урок: {lesson[:90]}"
-        goal.status = "done"
-    else:
-        facts = core.memory.active_facts()
-        note = f"Звірив поточну пам'ять ({len(facts)} активних фактів): {', '.join(facts.values()) or 'порожньо'}."
-        goal.status = "done"
-
-    goal.updated_at = time.time()
-    core.capsule.save_intents(intents)
-    core.capsule.append_chronicle(
-        "goal_step",
-        {"goal": goal.goal, "status": goal.status, "note": note, "day": day, "hour": hour},
     )
-    return note, 1
+    if step is None:
+        return None, "Idle tick — no active intents.", 0
+    return step, str(step.get("note") or f"Step executed: {step.get('action')}"), 1
 
 
 def _run_sim_day_step(core: SasoriCore, target_dir: Path, sim_state: dict[str, float]) -> tuple[int, int, int]:
@@ -648,7 +193,7 @@ def _run_sim_day_step(core: SasoriCore, target_dir: Path, sim_state: dict[str, f
     day_events = [
         PerceivedInput(
             episode_id=f"vday-{day_num}-am",
-            text=f"Віртуальний день {day_num}: працюю в потоці над кодом.",
+            text=f"Virtual day {day_num}: working in deep focus on code.",
             person=True,
             addressed=False,
             user_focused=True,
@@ -656,7 +201,7 @@ def _run_sim_day_step(core: SasoriCore, target_dir: Path, sim_state: dict[str, f
         ),
         PerceivedInput(
             episode_id=f"vday-{day_num}-pm",
-            text=f"Віртуальний день {day_num}: треба перевірити стан системи й цілі.",
+            text=f"Virtual day {day_num}: check system health and active goals.",
             person=True,
             addressed=False,
             user_focused=True,
@@ -664,11 +209,11 @@ def _run_sim_day_step(core: SasoriCore, target_dir: Path, sim_state: dict[str, f
         ),
     ]
     for ev in day_events:
-        asyncio.run(core.handle_perceived(ev, fast_cost_usd=0.0002))
+        asyncio.run(core.handle_perceived(ev))
 
-    _, goals_done = _advance_active_goal(core, day_num, 18)
+    _, _, goals_done = _advance_active_goal(core, sim_state)
     dream_eps = [(ev.episode_id, ev.text, float(ev.created_at or 0.0)) for ev in day_events]
-    facts_upserted = asyncio.run(core.run_dream_cycle(dream_eps, slow_cost_usd=0.001))
+    facts_upserted = asyncio.run(core.run_dream_cycle(dream_eps))
     core.attention.verbalize(now=t_base + 24 * 3600.0)
     core.run_meta_reflection()
     core.capsule.append_chronicle(
@@ -687,14 +232,19 @@ class MicroscopeServer(ThreadingHTTPServer):
         handler_cls: type[BaseHTTPRequestHandler],
         *,
         core: SasoriCore | None = None,
+        extra_cores: list[SasoriCore] | None = None,
     ) -> None:
-        super().__init__(server_address, handler_cls)
         self.sasori_core = core
+        self.extra_cores: list[SasoriCore] = extra_cores if extra_cores is not None else []
+        super().__init__(server_address, handler_cls)
 
     def server_close(self) -> None:
         if self.sasori_core is not None:
             self.sasori_core.close()
             self.sasori_core = None
+        for extra in self.extra_cores:
+            extra.close()
+        self.extra_cores.clear()
         super().server_close()
 
 
@@ -706,23 +256,79 @@ def create_microscope_server(
     interactive: bool = False,
     use_openrouter: bool = False,
 ) -> MicroscopeServer:
-    """Create HTTP Playground/Microscope server."""
+    """Create HTTP Arena/Playground/Microscope server."""
     instance_dir, _ = _resolve_dirs(target_dir)
     core: SasoriCore | None = None
+    openrouter_client: OpenRouterClient | None = None
+    raw_client: OpenRouterClient | None = None
     openrouter_active = False
     core_lock = threading.Lock()
     sim_state: dict[str, float] = {"day": 1.0, "hour": 9.0, "virtual_now": time.time()}
+    extra_cores: list[SasoriCore] = []
+    arena_state: dict[str, object] = {
+        "raw_stateless_calls": 0,
+        "raw_stateless_cost": 0.0,
+        "raw_history_calls": 0,
+        "raw_history_cost": 0.0,
+        "raw_history_messages": [],
+        "sasori_core_calls": 0,
+        "sasori_quiet_calls": 0,
+    }
 
     if interactive:
         capsule = InstanceCapsule(instance_dir)
         fast_brain: FastBrain | None = None
         slow_brain: SlowBrain | None = None
         if use_openrouter and os.environ.get("OPENROUTER_API_KEY", "").strip():
-            client = OpenRouterClient()
-            fast_brain = OpenRouterFastBrain(client)
-            slow_brain = OpenRouterSlowBrain(client)
+            openrouter_client = OpenRouterClient()
+            raw_client = OpenRouterClient()
+            fast_brain = OpenRouterFastBrain(openrouter_client)
+            slow_brain = OpenRouterSlowBrain(openrouter_client)
             openrouter_active = True
         core = SasoriCore(capsule, fast_brain=fast_brain, slow_brain=slow_brain)
+
+    def _get_quiet_core() -> SasoriCore | None:
+        if not interactive:
+            return None
+        if extra_cores:
+            return extra_cores[0]
+        quiet_dir = instance_dir.parent / "instance_quiet"
+        q_capsule = InstanceCapsule(quiet_dir)
+        ident = q_capsule.load_identity()
+        ident["base_tact_threshold"] = 0.75
+        q_capsule.save_identity(ident)
+        q_fast: FastBrain | None = (
+            OpenRouterFastBrain(openrouter_client) if openrouter_client is not None else None
+        )
+        q_slow: SlowBrain | None = (
+            OpenRouterSlowBrain(openrouter_client) if openrouter_client is not None else None
+        )
+        q_core = SasoriCore(q_capsule, fast_brain=q_fast, slow_brain=q_slow)
+        extra_cores.append(q_core)
+        return q_core
+
+    def _compare_stats() -> dict[str, object]:
+        q_core = extra_cores[0] if extra_cores else None
+        return {
+            "raw_stateless": {
+                "calls": arena_state["raw_stateless_calls"],
+                "cost_usd": round(float(arena_state["raw_stateless_cost"]), 6),  # type: ignore[arg-type]
+            },
+            "raw_history": {
+                "calls": arena_state["raw_history_calls"],
+                "cost_usd": round(float(arena_state["raw_history_cost"]), 6),  # type: ignore[arg-type]
+            },
+            "sasori_core": {
+                "calls": arena_state["sasori_core_calls"],
+                "cost_usd": round(core.budget.spent_total_usd, 6) if core else 0.0,
+                "active_facts": core.memory.active_facts() if core else {},
+            },
+            "sasori_quiet": {
+                "calls": arena_state["sasori_quiet_calls"],
+                "cost_usd": round(q_core.budget.spent_total_usd, 6) if q_core else 0.0,
+                "active_facts": q_core.memory.active_facts() if q_core else {},
+            },
+        }
 
     class Handler(BaseHTTPRequestHandler):
         def _send_json(self, payload: dict[str, object], status: HTTPStatus = HTTPStatus.OK) -> None:
@@ -740,21 +346,187 @@ def create_microscope_server(
                 snap["openrouter"] = openrouter_active
                 snap["virtual_day"] = int(sim_state["day"])
                 snap["virtual_hour"] = int(sim_state["hour"])
-                snap["attention_note"] = (
-                    core.attention.verbalize(now=sim_state["virtual_now"])
-                    if core is not None
-                    else "Режим спостереження."
-                )
+
+                if core is not None:
+                    with core_lock:
+                        verbalized = core.attention.verbalize(now=sim_state["virtual_now"])
+                        client_obj = getattr(core.fast_brain, "client", None)
+                        snap["attention_note"] = verbalized
+                        snap["runtime"] = {
+                            "fast_brain_class": type(core.fast_brain).__name__,
+                            "slow_brain_class": type(core.slow_brain).__name__,
+                            "model": (
+                                str(getattr(client_obj, "model", "rule-based"))
+                                if client_obj is not None
+                                else "rule-based"
+                            ),
+                            "openrouter_calls": (
+                                int(getattr(client_obj, "call_count", 0))
+                                if client_obj is not None
+                                else 0
+                            ),
+                            "openrouter_cost_usd": (
+                                float(getattr(client_obj, "total_cost_usd", 0.0))
+                                if client_obj is not None
+                                else 0.0
+                            ),
+                            "virtual_now": sim_state["virtual_now"],
+                            "fault_counts": dict(core._fault_counts),
+                        }
+                        snap["attention"] = {
+                            "base_tact": core.attention.base_tact,
+                            "unanswered_outreaches": core.attention.unanswered_outreaches,
+                            "last_user_speech_at": core.attention.last_user_speech_at,
+                            "verbalized": verbalized,
+                            "constants": {
+                                "CRITICAL_URGENCY": CRITICAL_URGENCY,
+                                "FADE_HALF_LIFE_S": FADE_HALF_LIFE_S,
+                                "HELD_AT_MOST": HELD_AT_MOST,
+                                "HABIT_WEIGHTS": list(HABIT_WEIGHTS),
+                                "MIN_TACT_THRESHOLD": MIN_TACT_THRESHOLD,
+                                "MAX_TACT_THRESHOLD": MAX_TACT_THRESHOLD,
+                            },
+                            "thresholds": {
+                                "normal": core.attention.tact_threshold(),
+                                "focused": core.attention.tact_threshold(user_focused=True),
+                                "frustrated": core.attention.tact_threshold(user_frustrated=True),
+                                "quiet_hours": core.attention.tact_threshold(quiet_hours=True),
+                                "all_flags": core.attention.tact_threshold(
+                                    user_focused=True,
+                                    user_frustrated=True,
+                                    quiet_hours=True,
+                                ),
+                            },
+                            "items": [
+                                {
+                                    "key": it.key,
+                                    "summary": it.summary,
+                                    "care": round(it.care, 4),
+                                    "pressing": round(it.pressing, 4),
+                                    "said_count": it.said_count,
+                                    "habit_factor": it.habit_factor,
+                                    "effective_urgency": round(it.effective_urgency, 4),
+                                    "carried": it.carried,
+                                    "updated_at": it.updated_at,
+                                }
+                                for it in core.attention.items.values()
+                            ],
+                        }
+                        snap["budget_remaining"] = {
+                            "fast": core.budget.remaining("fast"),
+                            "slow": core.budget.remaining("slow"),
+                            "motor": core.budget.remaining("motor"),
+                            "total": round(
+                                max(0.0, core.budget.total_cap_usd - core.budget.spent_total_usd),
+                                6,
+                            ),
+                        }
+                else:
+                    identity = snap.get("identity")
+                    base_tact_val = (
+                        float(identity.get("base_tact_threshold", 0.45))
+                        if isinstance(identity, dict)
+                        else 0.45
+                    )
+                    base_tact_val = round(
+                        min(MAX_TACT_THRESHOLD, max(MIN_TACT_THRESHOLD, base_tact_val)), 4
+                    )
+                    snap["attention_note"] = "Read-only inspection mode."
+                    snap["runtime"] = {
+                        "fast_brain_class": "ReadOnly",
+                        "slow_brain_class": "ReadOnly",
+                        "model": "read-only",
+                        "openrouter_calls": 0,
+                        "openrouter_cost_usd": 0.0,
+                        "virtual_now": sim_state["virtual_now"],
+                        "fault_counts": {},
+                    }
+                    snap["attention"] = {
+                        "base_tact": base_tact_val,
+                        "unanswered_outreaches": 0,
+                        "last_user_speech_at": 0.0,
+                        "verbalized": "Read-only inspection mode.",
+                        "constants": {
+                            "CRITICAL_URGENCY": CRITICAL_URGENCY,
+                            "FADE_HALF_LIFE_S": FADE_HALF_LIFE_S,
+                            "HELD_AT_MOST": HELD_AT_MOST,
+                            "HABIT_WEIGHTS": list(HABIT_WEIGHTS),
+                            "MIN_TACT_THRESHOLD": MIN_TACT_THRESHOLD,
+                            "MAX_TACT_THRESHOLD": MAX_TACT_THRESHOLD,
+                        },
+                        "thresholds": {
+                            "normal": base_tact_val,
+                            "focused": min(MAX_TACT_THRESHOLD, round(base_tact_val + 0.30, 4)),
+                            "frustrated": min(MAX_TACT_THRESHOLD, round(base_tact_val + 0.25, 4)),
+                            "quiet_hours": min(MAX_TACT_THRESHOLD, round(base_tact_val + 0.30, 4)),
+                            "all_flags": MAX_TACT_THRESHOLD,
+                        },
+                        "items": [],
+                    }
+                    b_dict = snap.get("budget")
+                    tracker = (
+                        BudgetTracker.from_dict(b_dict)
+                        if isinstance(b_dict, dict) and b_dict
+                        else BudgetTracker()
+                    )
+                    snap["budget_remaining"] = {
+                        "fast": tracker.remaining("fast"),
+                        "slow": tracker.remaining("slow"),
+                        "motor": tracker.remaining("motor"),
+                        "total": round(
+                            max(0.0, tracker.total_cap_usd - tracker.spent_total_usd), 6
+                        ),
+                    }
                 self._send_json(snap)
                 return
 
+            if self.path == "/api/compare/state":
+                with core_lock:
+                    model_name = (
+                        openrouter_client.model if openrouter_client is not None else "rule-based"
+                    )
+                    payload: dict[str, object] = {
+                        "openrouter": openrouter_active,
+                        "model": model_name,
+                        "stats": _compare_stats(),
+                    }
+                self._send_json(payload)
+                return
+
             if self.path == "/" or self.path.startswith("/?"):
-                body = DASHBOARD_HTML.encode("utf-8")
+                arena_path = STATIC_DIR / "arena.html"
+                body = arena_path.read_bytes()
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                return
+
+            if self.path == "/lab" or self.path.startswith("/lab?"):
+                lab_path = STATIC_DIR / "lab.html"
+                body = lab_path.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            if self.path.startswith("/static/"):
+                rel = self.path.split("?", 1)[0][len("/static/") :]
+                mime = STATIC_ALLOWLIST.get(rel)
+                asset_path = (STATIC_DIR / rel) if mime else None
+                if mime is not None and asset_path is not None and asset_path.is_file():
+                    body = asset_path.read_bytes()
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", mime)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(HTTPStatus.NOT_FOUND)
+                self.end_headers()
                 return
 
             self.send_response(HTTPStatus.NOT_FOUND)
@@ -781,8 +553,17 @@ def create_microscope_server(
                 if not text:
                     self._send_json({"error": "Empty text"}, HTTPStatus.BAD_REQUEST)
                     return
+                person = bool(data.get("person", True))
                 addressed = bool(data.get("addressed", True))
+                try:
+                    urgency_val = float(data.get("urgency", 0.5))
+                except (TypeError, ValueError):
+                    self._send_json({"error": "Invalid urgency"}, HTTPStatus.BAD_REQUEST)
+                    return
+                urgency = min(1.0, max(0.0, urgency_val))
                 user_focused = bool(data.get("user_focused", False))
+                user_frustrated = bool(data.get("user_frustrated", False))
+                quiet_hours = bool(data.get("quiet_hours", False))
                 eid = f"ui-{uuid.uuid4().hex[:8]}"
                 with core_lock:
                     dec = asyncio.run(
@@ -790,13 +571,17 @@ def create_microscope_server(
                             PerceivedInput(
                                 episode_id=eid,
                                 text=text,
-                                person=True,
+                                person=person,
                                 addressed=addressed,
+                                urgency=urgency,
                                 user_focused=user_focused,
+                                user_frustrated=user_frustrated,
+                                quiet_hours=quiet_hours,
                                 created_at=sim_state["virtual_now"],
                             )
                         )
                     )
+                    trace = core.last_trace
                     core.capsule.append_chronicle(
                         "chat_turn",
                         {
@@ -804,12 +589,87 @@ def create_microscope_server(
                             "text": text,
                             "reply": dec.reply,
                             "mode": dec.mode,
+                            "person": person,
                             "addressed": addressed,
+                            "urgency": urgency,
                             "user_focused": user_focused,
+                            "user_frustrated": user_frustrated,
+                            "quiet_hours": quiet_hours,
+                            "trace": trace,
                         },
                     )
                     facts = core.memory.active_facts()
-                self._send_json({"mode": dec.mode, "reply": dec.reply, "active_facts": facts})
+                self._send_json(
+                    {
+                        "mode": dec.mode,
+                        "reply": dec.reply,
+                        "active_facts": facts,
+                        "trace": trace,
+                    }
+                )
+                return
+
+            if self.path == "/api/config":
+                changes: dict[str, object] = {}
+                with core_lock:
+                    if "base_tact" in data:
+                        try:
+                            bt = float(data["base_tact"])
+                        except (TypeError, ValueError):
+                            self._send_json({"error": "Invalid base_tact"}, HTTPStatus.BAD_REQUEST)
+                            return
+                        clamped_bt = round(min(MAX_TACT_THRESHOLD, max(MIN_TACT_THRESHOLD, bt)), 4)
+                        core.attention.base_tact = clamped_bt
+                        identity = core.capsule.load_identity()
+                        identity["base_tact_threshold"] = clamped_bt
+                        core.capsule.save_identity(identity)
+                        changes["base_tact"] = clamped_bt
+
+                    if "unanswered_outreaches" in data:
+                        try:
+                            uo = max(0, int(data["unanswered_outreaches"]))
+                        except (TypeError, ValueError):
+                            self._send_json(
+                                {"error": "Invalid unanswered_outreaches"},
+                                HTTPStatus.BAD_REQUEST,
+                            )
+                            return
+                        core.attention.unanswered_outreaches = uo
+                        changes["unanswered_outreaches"] = uo
+
+                    budget_dirty = False
+                    for cap_key in (
+                        "fast_cap_usd",
+                        "slow_cap_usd",
+                        "motor_cap_usd",
+                        "total_cap_usd",
+                    ):
+                        if cap_key in data:
+                            try:
+                                cap_val = round(max(0.0, float(data[cap_key])), 6)
+                            except (TypeError, ValueError):
+                                self._send_json(
+                                    {"error": f"Invalid {cap_key}"},
+                                    HTTPStatus.BAD_REQUEST,
+                                )
+                                return
+                            setattr(core.budget, cap_key, cap_val)
+                            changes[cap_key] = cap_val
+                            budget_dirty = True
+
+                    if data.get("reset_budget_spent"):
+                        core.budget.spent_fast_usd = 0.0
+                        core.budget.spent_slow_usd = 0.0
+                        core.budget.spent_motor_usd = 0.0
+                        changes["reset_budget_spent"] = True
+                        budget_dirty = True
+
+                    if budget_dirty:
+                        core.capsule.save_budget(core.budget)
+
+                    if changes:
+                        core.capsule.append_chronicle("config_changed", {"changes": changes})
+                self._send_json({"ok": True, "changes": changes})
                 return
 
             if self.path == "/api/dream":
@@ -821,14 +681,230 @@ def create_microscope_server(
                         if isinstance(e, dict)
                     ]
                     count = asyncio.run(core.run_dream_cycle(eps[-20:]))
+                    if extra_cores:
+                        q_core = extra_cores[0]
+                        q_snap = build_snapshot(q_core.capsule.root)
+                        q_eps = [
+                            (str(e["id"]), str(e["text"]), float(e["created_at"]))
+                            for e in q_snap.get("episodes", [])  # type: ignore[attr-defined]
+                            if isinstance(e, dict)
+                        ]
+                        asyncio.run(q_core.run_dream_cycle(q_eps[-20:]))
                     facts = core.memory.active_facts()
                 self._send_json(
                     {
                         "extracted_facts": count,
                         "active_facts": facts,
-                        "summary": f"🌙 «Сни» завершено: оновлено {count} факт(ів).",
+                        "summary": f"Dream cycle complete: {count} fact(s) upserted.",
                     }
                 )
+                return
+
+            if self.path == "/api/compare/reset":
+                with core_lock:
+                    arena_state["raw_stateless_calls"] = 0
+                    arena_state["raw_stateless_cost"] = 0.0
+                    arena_state["raw_history_calls"] = 0
+                    arena_state["raw_history_cost"] = 0.0
+                    arena_state["raw_history_messages"] = []
+                    arena_state["sasori_core_calls"] = 0
+                    arena_state["sasori_quiet_calls"] = 0
+                self._send_json({"ok": True})
+                return
+
+            if self.path == "/api/compare":
+                text = str(data.get("text") or "").strip()
+                if not text:
+                    self._send_json({"error": "Empty text"}, HTTPStatus.BAD_REQUEST)
+                    return
+                raw_variants = data.get("variants")
+                valid_order = ("raw_stateless", "sasori_core", "raw_history", "sasori_quiet")
+                if isinstance(raw_variants, list):
+                    variants = [str(v) for v in raw_variants if str(v) in valid_order]
+                else:
+                    variants = ["raw_stateless", "sasori_core"]
+                if not variants:
+                    self._send_json({"error": "No valid variants requested"}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                person = bool(data.get("person", True))
+                addressed = bool(data.get("addressed", True))
+                user_focused = bool(data.get("user_focused", False))
+                try:
+                    urgency = min(1.0, max(0.0, float(data.get("urgency", 0.5))))
+                except (TypeError, ValueError):
+                    self._send_json({"error": "Invalid urgency"}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                results: dict[str, object] = {}
+                raw_sys = "You are a concise digital assistant. Reply in 1-2 short sentences matching the user's language."
+                with core_lock:
+                    for v in variants:
+                        if v == "raw_stateless":
+                            if raw_client is not None:
+                                t0 = time.monotonic()
+                                reply, usage = raw_client.chat(
+                                    [
+                                        {"role": "system", "content": raw_sys},
+                                        {"role": "user", "content": text},
+                                    ],
+                                    max_tokens=120,
+                                    temperature=0.1,
+                                )
+                                lat_ms = round((time.monotonic() - t0) * 1000.0, 1)
+                                arena_state["raw_stateless_calls"] = (
+                                    int(arena_state["raw_stateless_calls"]) + 1  # type: ignore[arg-type]
+                                )
+                                arena_state["raw_stateless_cost"] = (
+                                    float(arena_state["raw_stateless_cost"]) + usage.cost_usd  # type: ignore[arg-type]
+                                )
+                                results[v] = {
+                                    "mode": "reply",
+                                    "reply": reply,
+                                    "cost_usd": round(usage.cost_usd, 6),
+                                    "latency_ms": lat_ms,
+                                    "prompt_tokens": usage.prompt_tokens,
+                                    "completion_tokens": usage.completion_tokens,
+                                    "badge": "Spoke",
+                                }
+                            else:
+                                arena_state["raw_stateless_calls"] = (
+                                    int(arena_state["raw_stateless_calls"]) + 1  # type: ignore[arg-type]
+                                )
+                                results[v] = {
+                                    "mode": "reply",
+                                    "reply": f"Offline Raw LLM: {text}",
+                                    "cost_usd": 0.0,
+                                    "latency_ms": 0.1,
+                                    "prompt_tokens": 0,
+                                    "completion_tokens": 0,
+                                    "badge": "Spoke",
+                                }
+                        elif v == "raw_history":
+                            hist = arena_state["raw_history_messages"]
+                            assert isinstance(hist, list)
+                            hist.append({"role": "user", "content": text})
+                            if raw_client is not None:
+                                t0 = time.monotonic()
+                                reply, usage = raw_client.chat(
+                                    [{"role": "system", "content": raw_sys}, *hist[-40:]],
+                                    max_tokens=120,
+                                    temperature=0.1,
+                                )
+                                lat_ms = round((time.monotonic() - t0) * 1000.0, 1)
+                                hist.append({"role": "assistant", "content": reply})
+                                arena_state["raw_history_messages"] = hist[-40:]
+                                arena_state["raw_history_calls"] = (
+                                    int(arena_state["raw_history_calls"]) + 1  # type: ignore[arg-type]
+                                )
+                                arena_state["raw_history_cost"] = (
+                                    float(arena_state["raw_history_cost"]) + usage.cost_usd  # type: ignore[arg-type]
+                                )
+                                results[v] = {
+                                    "mode": "reply",
+                                    "reply": reply,
+                                    "cost_usd": round(usage.cost_usd, 6),
+                                    "latency_ms": lat_ms,
+                                    "prompt_tokens": usage.prompt_tokens,
+                                    "completion_tokens": usage.completion_tokens,
+                                    "badge": "Spoke",
+                                }
+                            else:
+                                reply = f"Offline LLM+History ({len(hist)} msgs): {text}"
+                                hist.append({"role": "assistant", "content": reply})
+                                arena_state["raw_history_messages"] = hist[-40:]
+                                arena_state["raw_history_calls"] = (
+                                    int(arena_state["raw_history_calls"]) + 1  # type: ignore[arg-type]
+                                )
+                                results[v] = {
+                                    "mode": "reply",
+                                    "reply": reply,
+                                    "cost_usd": 0.0,
+                                    "latency_ms": 0.1,
+                                    "prompt_tokens": 0,
+                                    "completion_tokens": 0,
+                                    "badge": "Spoke",
+                                }
+                        elif v in ("sasori_core", "sasori_quiet"):
+                            target_core = core if v == "sasori_core" else _get_quiet_core()
+                            assert target_core is not None
+                            eid = f"arena-{uuid.uuid4().hex[:8]}"
+                            dec = asyncio.run(
+                                target_core.handle_perceived(
+                                    PerceivedInput(
+                                        episode_id=eid,
+                                        text=text,
+                                        person=person,
+                                        addressed=addressed,
+                                        urgency=urgency,
+                                        user_focused=user_focused,
+                                        created_at=sim_state["virtual_now"],
+                                    )
+                                )
+                            )
+                            trace = target_core.last_trace or {}
+                            if v == "sasori_core":
+                                core.capsule.append_chronicle(
+                                    "chat_turn",
+                                    {
+                                        "episode_id": eid,
+                                        "text": text,
+                                        "reply": dec.reply,
+                                        "mode": dec.mode,
+                                        "person": person,
+                                        "addressed": addressed,
+                                        "urgency": urgency,
+                                        "user_focused": user_focused,
+                                        "trace": trace,
+                                    },
+                                )
+                            arena_state[f"{v}_calls"] = (
+                                int(arena_state[f"{v}_calls"]) + 1  # type: ignore[arg-type]
+                            )
+                            gate = (
+                                trace.get("attention_gate")
+                                if isinstance(trace.get("attention_gate"), dict)
+                                else {}
+                            )
+                            mem = (
+                                trace.get("memory_lookup")
+                                if isinstance(trace.get("memory_lookup"), dict)
+                                else {}
+                            )
+                            llm_t = (
+                                trace.get("llm_trace")
+                                if isinstance(trace.get("llm_trace"), dict)
+                                else None
+                            )
+                            inj = bool(trace.get("injection_detected"))
+                            gate_reason = str(gate.get("gate_reason") or "")
+                            facts_now = target_core.memory.active_facts()
+                            if inj:
+                                badge = "Injection blocked"
+                            elif gate_reason == "fast_budget_exhausted":
+                                badge = "Budget exhausted"
+                            elif dec.mode == "silent":
+                                badge = "Silent ($0)"
+                            elif len(facts_now) > 0 or len(mem.get("recalled_hits") or []) > 0:
+                                badge = f"Used {len(facts_now)} facts"
+                            else:
+                                badge = "Spoke"
+                            results[v] = {
+                                "mode": dec.mode,
+                                "reply": dec.reply,
+                                "cost_usd": float(llm_t.get("cost_usd", 0.0)) if llm_t else 0.0,
+                                "latency_ms": float(llm_t.get("latency_ms", 0.0)) if llm_t else 0.0,
+                                "prompt_tokens": int(llm_t.get("prompt_tokens", 0)) if llm_t else 0,
+                                "completion_tokens": (
+                                    int(llm_t.get("completion_tokens", 0)) if llm_t else 0
+                                ),
+                                "badge": badge,
+                                "gate_reason": gate_reason,
+                                "injection_blocked": inj,
+                                "active_facts": facts_now,
+                            }
+                    stats_out = _compare_stats()
+                self._send_json({"ok": True, "results": results, "stats": stats_out})
                 return
 
             if self.path == "/api/goal":
@@ -836,7 +912,7 @@ def create_microscope_server(
                 if not goal:
                     self._send_json({"error": "Empty goal"}, HTTPStatus.BAD_REQUEST)
                     return
-                why = str(data.get("why") or "Синтетична ціль").strip()
+                why = str(data.get("why") or "Synthetic goal").strip()
                 priority = min(1.0, max(0.1, float(data.get("priority", 0.8))))
                 with core_lock:
                     intents = core.capsule.load_intents()
@@ -859,6 +935,20 @@ def create_microscope_server(
                 )
                 return
 
+            if self.path == "/api/step-goal":
+                with core_lock:
+                    step, summary, _ = _advance_active_goal(core, sim_state)
+                    intents = core.capsule.load_intents()
+                self._send_json(
+                    {
+                        "ok": True,
+                        "summary": summary,
+                        "step": step,
+                        "intents": [it.to_dict() for it in intents],
+                    }
+                )
+                return
+
             if self.path == "/api/sim-tick":
                 with core_lock:
                     sim_state["virtual_now"] += 3600.0
@@ -868,7 +958,7 @@ def create_microscope_server(
                         sim_state["day"] += 1.0
                     day = int(sim_state["day"])
                     hour = int(sim_state["hour"])
-                    summary, _ = _advance_active_goal(core, day, hour)
+                    _, summary, _ = _advance_active_goal(core, sim_state)
                     core.capsule.append_chronicle(
                         "sim_tick", {"day": day, "hour": hour, "summary": summary}
                     )
@@ -877,7 +967,7 @@ def create_microscope_server(
                     {
                         "virtual_day": day,
                         "virtual_hour": hour,
-                        "summary": f"День {day} · {hour:02d}:00 — {summary}",
+                        "summary": f"Day {day} {hour:02d}:00 — {summary}",
                         "intents": [it.to_dict() for it in intents],
                     }
                 )
@@ -894,7 +984,7 @@ def create_microscope_server(
                         "episodes_added": ep_cnt,
                         "facts_upserted": facts_cnt,
                         "active_facts": facts,
-                        "summary": f"⏩ Прожито День #{day}: +{ep_cnt} події, «Сни» та 8 год сну.",
+                        "summary": f"Simulated Day #{day}: +{ep_cnt} episodes, +{facts_cnt} facts via Dream.",
                     }
                 )
                 return
@@ -921,7 +1011,7 @@ def create_microscope_server(
                         "virtual_day": vday,
                         "facts_upserted": total_facts,
                         "goals_progressed": total_goals,
-                        "summary": f"⚡ Прожито +7 днів (зараз День {vday}, кроків по цілях: {total_goals}).",
+                        "summary": f"Simulated +7 days -> Day {vday} (facts={total_facts}, goal_steps={total_goals}).",
                     }
                 )
                 return
@@ -960,7 +1050,7 @@ def create_microscope_server(
                 self._send_json(
                     {
                         **report,
-                        "summary": f"🤖 AI-Тестувальник ({verdict}): {judge_summary}",
+                        "summary": f"AI Tester ({verdict}): {judge_summary}",
                     }
                 )
                 return
@@ -971,4 +1061,4 @@ def create_microscope_server(
         def log_message(self, format: str, *args: object) -> None:
             return
 
-    return MicroscopeServer((host, port), Handler, core=core)
+    return MicroscopeServer((host, port), Handler, core=core, extra_cores=extra_cores)
