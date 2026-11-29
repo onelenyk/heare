@@ -679,6 +679,11 @@ class LangGraphAgentRunner:
             if is_habitat and (spec.source == "puppet" or spec.name == "create_puppet"):
                 continue
             _register_tool(spec.name, spec.description, spec.args_hint)
+        _register_tool(
+            "delegate",
+            "Delegate a subtask to an isolated sub-agent that works on a workspace copy and returns its result",
+            "subtask description",
+        )
         for name, description, args_hint in mcp_tools:
             _register_tool(name, description, args_hint)
         return lc_tools
@@ -1095,7 +1100,11 @@ class LangGraphAgentRunner:
 
         if self.mcp_adapters and not ctx.mcp_tool_map:
             await self._discover_mcp_tools(ctx)
-        allowed_names = {t.name for t in ctx.agent.all_tools(ctx.env)} | set(ctx.mcp_tool_map.keys())
+        allowed_names = (
+            {t.name for t in ctx.agent.all_tools(ctx.env)}
+            | set(ctx.mcp_tool_map.keys())
+            | {"delegate"}
+        )
         block_msg = ""
         reason = ""
 
@@ -1179,6 +1188,38 @@ class LangGraphAgentRunner:
             return "retry_plan"
         return "blocked"
 
+    async def _execute_delegate(
+        self, ctx: _StepContext, arg: str
+    ) -> tuple[bool, str]:
+        """Run one delegated subtask on an isolated sub-agent and format the result."""
+        from sasori.runtime.delegation import format_subagent_result, run_subagent
+
+        subtask = arg.strip()
+        if not subtask:
+            return False, "delegate requires a subtask description (arg)."
+
+        raw_ws = getattr(ctx.env, "workspace_dir", None)
+        if raw_ws is None:
+            raw_ws = getattr(getattr(ctx.env, "dev_env", None), "workspace_dir", None)
+        workspace_dir = raw_ws if isinstance(raw_ws, Path) else Path("/tmp/sasori-delegate-ws")
+        # Scratch for sub-agent capsules sits beside the session, never in the workspace.
+        scratch_root = (workspace_dir.parent / ".delegate") if isinstance(raw_ws, Path) else Path("/tmp/sasori-delegate-scratch")
+
+        try:
+            result = await run_subagent(
+                parent=ctx.agent,
+                graph_runner=self,
+                subtask=subtask,
+                workspace_dir=workspace_dir,
+                scratch_root=scratch_root,
+                max_steps=self.runtime_config.max_delegate_steps,
+            )
+        except Exception as exc:  # pragma: no cover - defensive boundary
+            logger.exception("delegate failed subtask=%r", subtask[:120])
+            return False, f"delegate error: {type(exc).__name__}: {str(exc)[:200]}"
+
+        return result.ok, format_subagent_result(result)
+
     async def _sandbox_exec_node(
         self, state: SasoriGraphState, config: RunnableConfig
     ) -> dict[str, object]:
@@ -1206,7 +1247,9 @@ class LangGraphAgentRunner:
         if self.mcp_adapters and not ctx.mcp_tool_map:
             await self._discover_mcp_tools(ctx)
         mcp_adapter = ctx.mcp_tool_map.get(action)
-        if mcp_adapter is not None:
+        if action == "delegate":
+            ok, result = await self._execute_delegate(ctx, arg)
+        elif mcp_adapter is not None:
             aexecute_fn = getattr(mcp_adapter, "aexecute", None)
             if callable(aexecute_fn):
                 ok, result = await aexecute_fn(action, arg)
@@ -1321,11 +1364,21 @@ class LangGraphAgentRunner:
             )
             await asyncio.to_thread(agent.context_graph.prune_synapses)
             sleep_key = f"sleep_consolidation_t{tick_now}"
+            sleep_episode = f"sleep_{tick_now}"
+            # A fact may only derive from a trusted episode: record the episode
+            # first, then derive the fact from it.
+            await asyncio.to_thread(
+                agent.core.memory.ingest_episode,
+                sleep_episode,
+                stillness_note,
+                person=False,
+                addressed=False,
+            )
             await asyncio.to_thread(
                 agent.core.memory.upsert_fact,
                 sleep_key,
                 stillness_note,
-                episode_id=f"sleep_{tick_now}",
+                episode_id=sleep_episode,
             )
             life_eng = getattr(ctx.env, "life", None)
             if life_eng is not None and hasattr(life_eng, "state"):

@@ -46,6 +46,7 @@ class RuntimeConfig:
     cors_origins: tuple[str, ...] = ("*",)
     max_agents_per_session: int = 6
     max_train_episodes: int = 20
+    max_delegate_steps: int = 8
 
     @classmethod
     def from_env(cls) -> RuntimeConfig:
