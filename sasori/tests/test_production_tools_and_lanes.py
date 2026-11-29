@@ -53,7 +53,9 @@ def test_habitat_tool_binding_is_o1_without_puppet_bloat(tmp_path: Path) -> None
     assert "create_puppet" not in names
     assert not any(n.startswith("puppet") for n in names)
     assert "delegate" in names
-    assert len(lc_tools) <= 16
+    assert "shared_write" in names
+    assert "shared_read" in names
+    assert len(lc_tools) <= 18
     agent.close()
 
 

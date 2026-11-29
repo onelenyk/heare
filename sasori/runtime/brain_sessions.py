@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sasori.core.llm_openrouter import OpenRouterClient
+from sasori.core.ports import LocalJsonStateStore
 from sasori.core.proactive import ProactiveAgent
 from sasori.sandbox.dev_sandbox import DevSandboxEnv
 from sasori.sandbox.digital_habitat import DigitalHabitatEnv
@@ -245,6 +246,9 @@ class BrainSessionManager:
         self.openrouter_active = openrouter_active
         self._sessions: dict[str, BrainSession] = {}
         self._client: OpenRouterClient | None = None
+        # One shared store for every session and their delegated sub-agents:
+        # shared_write/shared_read are the team's single source of truth.
+        self.shared_store = LocalJsonStateStore(root_dir / "shared")
         if openrouter_active and os.environ.get("OPENROUTER_API_KEY", "").strip():
             self._client = OpenRouterClient()
 
@@ -301,6 +305,7 @@ class BrainSessionManager:
             persona=persona,
             personal_goal="",
             client=self._client,
+            state_store=self.shared_store,
         )
         session = BrainSession(
             session_id=sid,

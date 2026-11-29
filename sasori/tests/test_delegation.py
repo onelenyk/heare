@@ -118,3 +118,29 @@ def test_delegate_requires_subtask_description() -> None:
 
     asyncio.run(_go())
     agent.close()
+
+
+def test_shared_state_sync_between_two_agents(tmp_path: Path) -> None:
+    """Agents sharing one StateStorePort see each other's shared_write via shared_read."""
+    from sasori.core.ports import LocalJsonStateStore
+
+    store = LocalJsonStateStore(tmp_path / "team-state")
+    a = ProactiveAgent("Sasori-A", tmp_path / "a", state_store=store)
+    b = ProactiveAgent("Sasori-B", tmp_path / "b", state_store=store)
+    try:
+        ok, msg = a._run_native_tool("shared_write", "goal::ship it")
+        assert ok is True
+        assert "goal" in msg
+
+        ok2, msg2 = b._run_native_tool("shared_read", "goal")
+        assert ok2 is True
+        assert "ship it" in msg2
+
+        # Sanitization: unsafe keys are normalized, not rejected.
+        ok3, msg3 = a._run_native_tool("shared_write", "evil/../key::v")
+        assert ok3 is True
+        ok4, msg4 = b._run_native_tool("shared_read", "")
+        assert ok4 is True
+    finally:
+        a.close()
+        b.close()

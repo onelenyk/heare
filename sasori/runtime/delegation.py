@@ -96,6 +96,7 @@ async def run_subagent(
         persona=parent.persona,
         personal_goal=subtask,
         client=parent.client,
+        state_store=parent.state_store,
     )
     before = _snapshot(isolated_ws)
     last_result = ""

@@ -17,7 +17,12 @@ from sasori.core.config import AgentConfig, PlaybookConfig
 from sasori.core.context_graph import ContextGraph
 from sasori.core.llm_openrouter import OpenRouterClient
 from sasori.core.loop import PerceivedInput, SasoriCore
-from sasori.core.ports import NoOpTelemetry, StateStorePort, TelemetryPort
+from sasori.core.ports import (
+    LocalJsonStateStore,
+    NoOpTelemetry,
+    StateStorePort,
+    TelemetryPort,
+)
 from sasori.core.soul import SoulEngine
 from sasori.core.state import InstanceCapsule, atomic_write_json, read_json_safe
 from sasori.core.umwelt import UmweltEngine
@@ -666,6 +671,21 @@ class ProactiveAgent:
                 args_hint="MODE::commitment::rationale::resolve",
                 source="native",
             ),
+            ToolSpec(
+                name="shared_write",
+                description=(
+                    "Write a value into the shared team state, visible to other agents "
+                    "(orchestrator and sub-agents) through shared_read"
+                ),
+                args_hint="key::value",
+                source="native",
+            ),
+            ToolSpec(
+                name="shared_read",
+                description="Read a value from the shared team state written by any agent",
+                args_hint="key",
+                source="native",
+            ),
         ]
         if self.capsule.puppets_dir.is_dir():
             for p in sorted(self.capsule.puppets_dir.iterdir()):
@@ -799,7 +819,33 @@ class ProactiveAgent:
                 return proc.returncode == 0, out[:600]
             except (OSError, subprocess.SubprocessError) as exc:
                 return False, f"Puppet execution error: {exc}"
+        if action == "shared_write":
+            key, sep, val = arg.partition("::")
+            key = key.strip()
+            if not sep or not key:
+                return False, "Usage: shared_write key::value"
+            key_safe = re.sub(r"[^a-zA-Z0-9_.-]", "_", key).strip("._") or "entry"
+            store = self._shared_store()
+            data = store.load_json("shared_state", {})
+            data[key_safe] = val.strip()
+            store.save_json("shared_state", data)
+            return True, f"shared[{key_safe}] = {val.strip()[:200]}"
+        if action == "shared_read":
+            key = (arg or "").strip()
+            store = self._shared_store()
+            data = store.load_json("shared_state", {})
+            if key:
+                key_safe = re.sub(r"[^a-zA-Z0-9_.-]", "_", key).strip("._") or "entry"
+                val = data.get(key_safe)
+                return True, f"shared[{key_safe}] = {val}" if val is not None else f"shared[{key_safe}] = (missing)"
+            return True, json.dumps(data, ensure_ascii=False)
         return None
+
+    def _shared_store(self) -> StateStorePort:
+        """The team state store, or a local fallback inside this agent's capsule."""
+        if self.state_store is not None:
+            return self.state_store
+        return LocalJsonStateStore(self.capsule.root / "shared")
 
     def _plan_with_llm(
         self,
