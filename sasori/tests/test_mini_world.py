@@ -44,7 +44,15 @@ def test_playbook_trustbook_and_self_config_rollback(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_multiplayer_coop_and_rivals_with_fog_of_war(tmp_path: Path) -> None:
     # 1. Co-op team builds shared house in Fog of War + auto_train leaves artifacts
-    runner = AutonomousWorldRunner(tmp_path / "coop", use_openrouter=False, mode="coop", num_agents=2, fog_of_war=True)
+    # A fixed seed makes the world deterministic, so the 95-step budget is stable.
+    runner = AutonomousWorldRunner(
+        tmp_path / "coop",
+        use_openrouter=False,
+        mode="coop",
+        num_agents=2,
+        fog_of_war=True,
+        seed=20241129,
+    )
     try:
         # Native tools + puppets are preserved alongside environment tools
         puppet_path = runner.agents[0].capsule.puppets_dir / "helper.py"
@@ -64,7 +72,7 @@ async def test_multiplayer_coop_and_rivals_with_fog_of_war(tmp_path: Path) -> No
         assert len(runner.agents[0].playbook.rules) >= 1
 
         # 2. Rivals competitive mode: one agent wins first
-        runner.reset(mode="rivals", num_agents=2, fog_of_war=True)
+        runner.reset(mode="rivals", num_agents=2, fog_of_war=True, seed=20241129)
         for _ in range(110):
             res = await runner.step()
             if res["done"]:
@@ -73,7 +81,7 @@ async def test_multiplayer_coop_and_rivals_with_fog_of_war(tmp_path: Path) -> No
         assert runner.world.winner in ("Alpha", "Beta")
 
         # 3. Free Life mode: no external goal, agents generate self_goal from IntrinsicDrives
-        runner.reset(mode="free_life", num_agents=2, fog_of_war=True)
+        runner.reset(mode="free_life", num_agents=2, fog_of_war=True, seed=20241129)
         for _ in range(15):
             await runner.step()
         snap = runner.snapshot()
@@ -88,7 +96,7 @@ async def test_multiplayer_coop_and_rivals_with_fog_of_war(tmp_path: Path) -> No
         }
 
         # 4. Anti-loop: move_to current tile is rejected cleanly
-        runner.reset(mode="free_life", num_agents=2, fog_of_war=True)
+        runner.reset(mode="free_life", num_agents=2, fog_of_war=True, seed=20241129)
         ok_same, msg_same = runner.world.execute("Alpha", "move_to", "camp")
         assert ok_same is False
         assert "Already at camp" in msg_same

@@ -1035,6 +1035,7 @@ class AutonomousWorldRunner:
         fog_of_war: bool = True,
         main_goal: str | None = None,
         agent_configs: list[dict[str, str]] | None = None,
+        seed: int | None = None,
     ) -> None:
         self.world_dir = world_dir
         self.client: OpenRouterClient | None = None
@@ -1047,6 +1048,7 @@ class AutonomousWorldRunner:
             fog_of_war=fog_of_war,
             main_goal=main_goal,
             agent_configs=agent_configs,
+            seed=seed,
         )
         self.agents: list[ProactiveAgent] = []
         self._init_agents()
