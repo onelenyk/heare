@@ -181,17 +181,25 @@ def test_persona_catalog_distinct_and_default_fallback() -> None:
 
 
 def test_seed_sessions_carry_distinct_personas(tmp_path: Path) -> None:
-    """The five startup sessions each have their own persona exposed via /api/brain/sessions."""
+    """One session seeds at startup; more are created on demand with a persona."""
     from sasori.runtime.fastapi_app import SEED_SESSIONS
 
-    assert len(SEED_SESSIONS) == 5
-    personas = set(SEED_SESSIONS.values())
-    assert len(personas) == 5  # all distinct
+    assert len(SEED_SESSIONS) == 1
+    assert SEED_SESSIONS.get("default") == "pragmatic"
 
     app = create_fastapi_app(tmp_path, use_openrouter=False)
     with TestClient(app) as client:
         r = client.get("/api/brain/sessions")
         assert r.status_code == 200
         by_id = {s["session_id"]: s.get("persona") for s in r.json()["sessions"]}
-        for sid, persona in SEED_SESSIONS.items():
-            assert by_id.get(sid) == persona, f"{sid} should be {persona}, got {by_id.get(sid)}"
+        assert by_id.get("default") == "pragmatic"
+
+        # A new session created with a persona carries it.
+        r2 = client.post(
+            "/api/brain/sessions",
+            json={"session_id": "s1", "persona": "hacker"},
+        )
+        assert r2.status_code == 200
+        r3 = client.get("/api/brain/sessions")
+        by_id2 = {s["session_id"]: s.get("persona") for s in r3.json()["sessions"]}
+        assert by_id2.get("s1") == "hacker"

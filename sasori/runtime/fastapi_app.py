@@ -56,16 +56,11 @@ class _CompositeTelemetry:
             sink.emit(event_type, payload)
 
 
-# Five sessions that exist from startup: the console and external clients can
-# address them by id without creating anything first. Each carries its own
-# persona so distinct scenarios can be tested side by side. A sixth, "default",
-# is still created lazily by /api/brain/state for backward compatibility.
+# One session exists from startup so the console opens straight into a live
+# brain. More sessions (any persona) are created on demand via
+# POST /api/brain/sessions with a session_id and persona.
 SEED_SESSIONS: dict[str, str] = {
-    "s1": "hacker",
-    "s2": "poet",
-    "s3": "scientist",
-    "s4": "guardian",
-    "s5": "skeptic",
+    "default": "pragmatic",
 }
 
 
@@ -114,12 +109,14 @@ def _get_brain_session(
     session_id: str | None = None,
     tenant_id: str | None = None,
     mode: str = "free_life",
+    persona: str = "pragmatic",
 ) -> BrainSession:
     try:
         session = brain_manager.get_or_create(
             session_id=session_id or "default",
             tenant_id=tenant_id or "default",
             mode=mode,
+            persona=persona,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -472,7 +469,8 @@ def create_fastapi_app(
         sid = str(data.get("session_id") or "").strip() or "default"
         tid = str(data.get("tenant_id") or "").strip() or "default"
         mode = _parse_brain_mode(data.get("mode"), default="free_life")
-        session = _get_brain_session(brain_manager, sid, tid, mode=mode)
+        persona = str(data.get("persona") or "").strip() or "pragmatic"
+        session = _get_brain_session(brain_manager, sid, tid, mode=mode, persona=persona)
         snap = await session.snapshot(
             graph_runner,
             profile=profile_cfg.profile,
