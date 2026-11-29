@@ -127,6 +127,32 @@ class BrainSession:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
+    def seed_repo(self) -> int:
+        """Copy this project's own source tree into the session workspace.
+
+        The agent then works on a private copy of its own code — the real
+        sasori/ checkout is never touched. Returns the number of files copied.
+        """
+        import shutil as _shutil
+
+        import sasori as _sasori
+
+        src = Path(_sasori.__file__).resolve().parent
+        dst = self.env.workspace_dir
+        if dst.exists():
+            _shutil.rmtree(dst)
+        dst.mkdir(parents=True, exist_ok=True)
+        copied = 0
+        for p in sorted(src.rglob("*.py")):
+            if "__pycache__" in p.parts or p.name.startswith("."):
+                continue
+            rel = p.relative_to(src)
+            target = dst / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            _shutil.copy2(p, target)
+            copied += 1
+        return copied
+
     def record_life_step(self, res: dict[str, object]) -> None:
         """Record native tool actions on LifeWorldEnv if not already recorded by env.step."""
         if not isinstance(self.env, LifeWorldEnv):

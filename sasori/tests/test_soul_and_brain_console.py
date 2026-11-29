@@ -180,6 +180,26 @@ def test_persona_catalog_distinct_and_default_fallback() -> None:
     assert "hacker" in PERSONAS and "poet" in PERSONAS
 
 
+def test_seed_repo_copies_source_into_session_workspace(tmp_path: Path) -> None:
+    """seed_repo copies the project source into the session workspace without touching the real tree."""
+    app = create_fastapi_app(tmp_path, use_openrouter=False)
+    with TestClient(app) as client:
+        r = client.post("/api/brain/seed-repo", json={"session_id": "default"})
+        assert r.status_code == 200
+        data = r.json()
+        assert data["ok"] is True
+        assert data["copied"] > 50  # the source tree is substantial
+
+        ws = tmp_path / "brain_sessions" / "default" / "default" / "workspace"
+        assert (ws / "core" / "proactive.py").is_file()
+        assert (ws / "runtime" / "graph.py").is_file()
+        # The real source tree is untouched.
+        import sasori as _sasori
+
+        real = Path(_sasori.__file__).resolve().parent
+        assert (real / "core" / "proactive.py").is_file()
+
+
 def test_seed_sessions_carry_distinct_personas(tmp_path: Path) -> None:
     """One session seeds at startup; more are created on demand with a persona."""
     from sasori.runtime.fastapi_app import SEED_SESSIONS

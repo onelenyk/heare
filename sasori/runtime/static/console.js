@@ -53,6 +53,7 @@
     "/pause": { method: "POST", path: "/api/brain/heartbeat", body: { action: "pause" }, note: "Heartbeat пауза" },
     "/habitat": { method: "POST", path: "/api/brain/reset", body: { mode: "habitat" }, note: "Режим Digital Habitat" },
     "/reset": { method: "POST", path: "/api/brain/reset", body: {}, note: "Скинути стан сесії" },
+    "/repo": { method: "POST", path: "/api/brain/seed-repo", body: {}, note: "Скопіювати власний код у workspace" },
   };
 
   function esc(val) {

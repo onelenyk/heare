@@ -494,6 +494,18 @@ def create_fastapi_app(
             llm_enabled=state.openrouter_active,
         )
 
+    @api_router.post("/brain/seed-repo")
+    async def brain_seed_repo(data: dict[str, object] = _JSON_BODY) -> dict[str, object]:
+        brain_manager, graph_runner = _require_brain(state)
+        sid = str(data.get("session_id") or "").strip() or "default"
+        session = _get_brain_session(brain_manager, sid)
+        async with session.lock:
+            copied = session.seed_repo()
+            snap = await _build_brain_state_unlocked(
+                state, profile_cfg.profile, session, graph_runner
+            )
+        return {"ok": True, "copied": copied, **snap}
+
     @api_router.post("/brain/perceive")
     async def brain_perceive(data: dict[str, object] = _JSON_BODY) -> dict[str, object]:
         brain_manager, graph_runner = _require_brain(state)
