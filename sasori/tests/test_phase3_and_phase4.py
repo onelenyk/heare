@@ -96,8 +96,6 @@ def test_arq_worker_settings_and_compose_yaml() -> None:
 
     root = Path(__file__).resolve().parents[2]
     compose_path = root / "docker" / "sasori-cluster.compose.yml"
-    if not compose_path.exists():
-        compose_path = Path(__file__).resolve().parents[1] / "runtime" / "sasori-cluster.compose.yml"
     assert compose_path.exists()
 
     compose_text = compose_path.read_text(encoding="utf-8")

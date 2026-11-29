@@ -115,7 +115,7 @@ def test_prometheus_metrics_and_json_logging_endpoints(tmp_path: Path) -> None:
 
 
 def test_dockerfiles_have_healthcheck_and_pinned_deps_and_ci_exists() -> None:
-    """Dockerfiles include HEALTHCHECK and pinned dependencies, and sasori-ci.yml exists."""
+    """Dockerfiles reference requirements.txt and keep HEALTHCHECK; sasori-ci.yml exists."""
     repo_root = Path(__file__).resolve().parents[2]
     docker_dir = repo_root / "docker"
     if not docker_dir.is_dir():
@@ -126,7 +126,11 @@ def test_dockerfiles_have_healthcheck_and_pinned_deps_and_ci_exists() -> None:
         assert dockerfile.is_file(), f"Missing {dockerfile}"
         content = dockerfile.read_text(encoding="utf-8")
         assert "HEALTHCHECK" in content, f"{filename} missing HEALTHCHECK"
-        assert "==" in content, f"{filename} missing pinned dependencies (==)"
+        assert "requirements.txt" in content, f"{filename} must install from requirements.txt"
+
+    req = repo_root / "sasori" / "requirements.txt"
+    assert req.is_file(), "Missing sasori/requirements.txt"
+    assert "==" in req.read_text(encoding="utf-8"), "requirements.txt missing pinned dependencies (==)"
 
     ci_workflow = repo_root / ".github" / "workflows" / "sasori-ci.yml"
     assert ci_workflow.is_file(), f"Missing {ci_workflow}"

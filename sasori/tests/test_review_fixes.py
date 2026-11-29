@@ -98,8 +98,6 @@ def test_cluster_compose_references_existing_dockerfile() -> None:
     """Cluster compose file references sasori.Dockerfile."""
     root = Path(__file__).resolve().parents[2]
     compose_path = root / "docker" / "sasori-cluster.compose.yml"
-    if not compose_path.exists():
-        compose_path = Path(__file__).resolve().parents[1] / "runtime" / "sasori-cluster.compose.yml"
     assert compose_path.exists()
 
     compose_text = compose_path.read_text(encoding="utf-8")

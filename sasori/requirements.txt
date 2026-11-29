@@ -1,0 +1,19 @@
+# Sasori runtime dependencies — the single pinned source of truth.
+# Read by docker/sasori.Dockerfile, docker/sasori-sandbox.Dockerfile,
+# .github/workflows/sasori-ci.yml, and `uv pip install -r sasori/requirements.txt`.
+# Test/CI-only tools (pytest, ruff) stay out: they are not runtime deps.
+fastapi==0.165.0
+uvicorn==0.54.0
+langgraph==1.2.24
+langgraph-checkpoint-sqlite==3.1.3
+langchain-core==1.8.5
+langchain-openai==1.8.5
+aiosqlite==0.22.1
+mcp==2.3.0
+redis==5.3.1
+arq==0.28.0
+psycopg[binary]==3.3.9
+psycopg-pool==3.3.3
+langfuse==5.2.0
+prometheus-client==0.26.0
+httpx==0.29.0

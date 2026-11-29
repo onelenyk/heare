@@ -1,0 +1,24 @@
+# One build context for every Dockerfile in this repo (heare and sasori both
+# build from the repo root). Keep the things any image COPYs — packages/,
+# docker/, sasori/ — and keep the rest out of the context.
+.git
+.venv
+.idea
+.claude
+.opencode
+.omc
+.playwright-mcp
+.sisyphus
+.superset
+.mypy_cache
+.pytest_cache
+.ruff_cache
+**/__pycache__
+**/*.pyc
+dist
+reports
+notes
+site
+apps
+firmware
+research
