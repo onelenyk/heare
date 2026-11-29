@@ -75,6 +75,46 @@ def test_umwelt_interoception_volition_gate_and_commit_will(tmp_path: Path) -> N
     assert umw.will.hibernation_requested is True
 
 
+def test_broken_tests_raise_stabilize_pressure_and_open_choice(tmp_path: Path) -> None:
+    """A self-inflicted break (failing tests) must feel like pressure, not a command.
+
+    Chain: tests unhealthy -> coherence falls -> STABILIZE pressure rises above
+    resolve -> Volition Gate opens, handing the agent a conscious choice rather
+    than a forced mode. This is the "pain as an impulse, not an order" contract.
+    """
+    umw = UmweltEngine("agent-self", tmp_path / "umwelt.json")
+    umw.commit_will("BUILD", "Ship a feature", rationale="test", resolve=0.55)
+
+    # The agent broke something: tests now failing.
+    umw.update_interoception(
+        budget_ratio=1.0,
+        channel_ok=True,
+        tests_healthy=False,
+        dirty_files_count=1,
+        known_files_count=10,
+        total_files_count=10,
+    )
+    # Coherence reflects the break.
+    assert umw.interoception.coherence < 1.0
+
+    pressures = umw.mode_pressures()
+    assert pressures["STABILIZE"] > 0.0
+
+    # The break raises pressure past resolve only after the agent has held its
+    # current course for a few outcomes (each real step records an outcome and
+    # advances ticks_held). Then — and only then — the choice opens.
+    for _ in range(3):
+        umw.record_outcome(action="run_tests", ok=False, novelty=False, task_family="")
+        umw.evaluate_volition_gate()
+    assert umw.will.volition_gate_open is True
+    # The choice opens; the mode is NOT forced — the agent still decides.
+    assert umw.will.mode == "BUILD"
+
+    # The agent may consciously choose to stabilize.
+    umw.commit_will("STABILIZE", "Repair my break", rationale="felt the drop", resolve=0.6)
+    assert umw.will.mode == "STABILIZE"
+
+
 def test_proactive_agent_set_will_native_tool_and_routing(tmp_path: Path) -> None:
     agent = ProactiveAgent("volition-agent", tmp_path / "cap")
     tool_names = {t.name for t in agent.native_tools()}
