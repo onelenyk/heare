@@ -200,7 +200,12 @@ class DevSandboxEnv:
             ToolSpec("search_code", "Search for a substring across sandbox files", "query", "env"),
             ToolSpec("write_patch", "Replace exact substring in a file", "path::old_text=>new_text", "env"),
             ToolSpec("write_file", "Create or overwrite a file in the sandbox", "path::content", "env"),
-            ToolSpec("run_tests", "Run pytest in the sandbox workspace", "", "env"),
+            ToolSpec(
+                "run_tests",
+                "Run pytest in the sandbox workspace; pass a relative test file or path to run only that target (faster than the whole suite)",
+                "optional_test_file",
+                "env",
+            ),
         ]
 
     def _visible_files(self) -> list[str]:
