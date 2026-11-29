@@ -6,7 +6,11 @@ from pathlib import Path
 
 from sasori.core.proactive import ProactiveAgent
 from sasori.core.umwelt import UNIVERSAL_MODES, SkillCompetence, UmweltEngine
-from sasori.runtime.graph import _classify_task_family, _select_budget_lane
+from sasori.runtime.graph import (
+    _classify_task_family,
+    _count_invalid_py_files,
+    _select_budget_lane,
+)
 from sasori.sandbox.life_world import LifeWorldEnv
 
 
@@ -113,6 +117,54 @@ def test_broken_tests_raise_stabilize_pressure_and_open_choice(tmp_path: Path) -
     # The agent may consciously choose to stabilize.
     umw.commit_will("STABILIZE", "Repair my break", rationale="felt the drop", resolve=0.6)
     assert umw.will.mode == "STABILIZE"
+
+
+def test_count_invalid_py_files_detects_broken_helper(tmp_path: Path) -> None:
+    """The counter finds a non-test .py that no longer compiles — the broken.py case."""
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "notes.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+    (ws / "broken.py").write_text("def invalid_syntax(:\n    pass\n", encoding="utf-8")
+    (ws / "test_notes.py").write_text("from notes import f\n\ndef test_f():\n    assert f() == 1\n", encoding="utf-8")
+
+    assert _count_invalid_py_files(ws) == 1  # only broken.py
+
+    # Fix it → zero invalid.
+    (ws / "broken.py").write_text("def ok():\n    return 2\n", encoding="utf-8")
+    assert _count_invalid_py_files(ws) == 0
+
+
+def test_invalid_py_files_lower_coherence_even_when_tests_green(tmp_path: Path) -> None:
+    """Ground truth: a non-test .py that no longer compiles hurts coherence.
+
+    tests_healthy can stay True (pytest only collects test_*.py), so the old
+    signal missed a broken helper file. invalid_files_count is the world-check
+    that keeps coherence honest — the agent feels the break it caused.
+    """
+    umw = UmweltEngine("agent-honest", tmp_path / "umwelt.json")
+    umw.update_interoception(
+        budget_ratio=1.0,
+        channel_ok=True,
+        tests_healthy=True,  # pytest green — but the world is not
+        dirty_files_count=0,
+        known_files_count=10,
+        total_files_count=10,
+        invalid_files_count=1,  # broken.py exists and no longer compiles
+    )
+    assert umw.interoception.coherence < 1.0
+
+    # With a clean world, coherence stays full even with other noise at zero.
+    umw2 = UmweltEngine("agent-clean", tmp_path / "umwelt2.json")
+    umw2.update_interoception(
+        budget_ratio=1.0,
+        channel_ok=True,
+        tests_healthy=True,
+        dirty_files_count=0,
+        known_files_count=10,
+        total_files_count=10,
+        invalid_files_count=0,
+    )
+    assert umw2.interoception.coherence == 1.0
 
 
 def test_proactive_agent_set_will_native_tool_and_routing(tmp_path: Path) -> None:

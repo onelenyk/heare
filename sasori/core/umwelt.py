@@ -418,6 +418,7 @@ class UmweltEngine:
         total_files_count: int,
         active_family: str = "general",
         has_user_msg: bool = False,
+        invalid_files_count: int = 0,
     ) -> dict[str, float]:
         """Compute the 5 physically grounded digital sensations and evaluate Volition Gate."""
         self._recent_channel_ok = (self._recent_channel_ok + [bool(channel_ok)])[-10:]
@@ -433,6 +434,11 @@ class UmweltEngine:
             coherence -= 0.40
         if dirty_files_count > 0:
             coherence -= min(0.35, dirty_files_count * 0.15)
+        # A fact from the world, not a self-report: .py files that no longer
+        # compile. tests_healthy can stay green (pytest skips non-test files),
+        # so this is the ground-truth check that keeps coherence honest.
+        if invalid_files_count > 0:
+            coherence -= min(0.50, invalid_files_count * 0.25)
         self.interoception.coherence = _clamp01(coherence)
 
         if total_files_count > 0:

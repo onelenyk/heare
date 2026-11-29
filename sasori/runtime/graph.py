@@ -337,6 +337,26 @@ def _select_budget_lane(agent: ProactiveAgent, min_cost: float = 0.0005) -> str 
     return None
 
 
+def _count_invalid_py_files(workspace_dir: Path | None) -> int:
+    """Count .py files in the workspace that no longer compile.
+
+    This is ground truth, independent of pytest (which only collects test_*.py):
+    a broken non-test file still hurts coherence, and the agent should feel it.
+    """
+    if not isinstance(workspace_dir, Path) or not workspace_dir.is_dir():
+        return 0
+    invalid = 0
+    for p in workspace_dir.rglob("*.py"):
+        if "__pycache__" in p.parts or p.name.startswith("."):
+            continue
+        try:
+            src = p.read_text(encoding="utf-8")
+            compile(src, str(p), "exec")
+        except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+            invalid += 1
+    return invalid
+
+
 def _classify_task_family(action: str, active_job: object) -> str:
     """Classify goal-level outcome for SkillCompetence (never noisy intermediate clicks)."""
     if action == "submit_job":
@@ -761,6 +781,12 @@ class LangGraphAgentRunner:
             active_family = "self_build"
         has_user_msg = bool(agent.pending_user_message.strip())
 
+        raw_ws = getattr(ctx.env, "workspace_dir", None)
+        if raw_ws is None:
+            raw_ws = getattr(getattr(ctx.env, "dev_env", None), "workspace_dir", None)
+        workspace_dir = raw_ws if isinstance(raw_ws, Path) else None
+        invalid_files = await asyncio.to_thread(_count_invalid_py_files, workspace_dir)
+
         await asyncio.to_thread(
             agent.umwelt.update_interoception,
             budget_ratio=(llm_rem / llm_cap) if api_key else 1.0,
@@ -771,6 +797,7 @@ class LangGraphAgentRunner:
             total_files_count=len(file_names),
             active_family=active_family,
             has_user_msg=has_user_msg,
+            invalid_files_count=invalid_files,
         )
 
         dom = agent.soul.dominant_desire()
