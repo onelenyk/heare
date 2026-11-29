@@ -976,7 +976,10 @@ class ProactiveAgent:
             )
         )
         if goal_changed:
-            self.core.memory.upsert_fact("self_goal", self.self_goal, episode_id=ep_id)
+            # Same guard as the graph path: a fact may only derive from a trusted
+            # episode, and this step's text could have been flagged as injection.
+            if self.core.memory.is_trusted_episode(ep_id):
+                self.core.memory.upsert_fact("self_goal", self.self_goal, episode_id=ep_id)
         if not ok:
             self.core.memory.record_lesson(env.domain, f"Avoid failing {action}({arg}): {result}")
 

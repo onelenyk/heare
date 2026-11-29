@@ -47,6 +47,11 @@ def test_memory_wal_temporal_forget_injection_and_ro(tmp_path: Path) -> None:
         with pytest.raises(ValueError):
             db.upsert_fact("secret.leak", "true", episode_id="ep-inj")
 
+        # The guard callers rely on: is_trusted_episode is False for the rejected
+        # episode, True for a real one — so a caller can skip upsert safely.
+        assert db.is_trusted_episode("ep-inj") is False
+        assert db.is_trusted_episode("ep-1") is True
+
         # Forget cascade cleans derived facts too
         assert db.ingest_episode("ep-sec", "Секретний код: zeta-77.", created_at=30.0) is True
         db.upsert_fact("temp.secret", "zeta-77", episode_id="ep-sec", valid_from=30.0)

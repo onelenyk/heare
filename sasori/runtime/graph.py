@@ -1422,9 +1422,15 @@ class LangGraphAgentRunner:
             )
         )
         if goal_changed:
-            await asyncio.to_thread(
-                agent.core.memory.upsert_fact, "self_goal", agent.self_goal, episode_id=ep_id
-            )
+            # A fact may only derive from a trusted episode; if this step's text
+            # was flagged as injection, the episode was not trusted and upsert
+            # would raise. Skip silently — self_goal persists via the state field.
+            if await asyncio.to_thread(
+                agent.core.memory.is_trusted_episode, ep_id
+            ):
+                await asyncio.to_thread(
+                    agent.core.memory.upsert_fact, "self_goal", agent.self_goal, episode_id=ep_id
+                )
         if not ok:
             await asyncio.to_thread(
                 agent.core.memory.record_lesson,
