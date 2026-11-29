@@ -11,7 +11,52 @@ import pytest
 
 from sasori.core.proactive import Playbook
 from sasori.microscope.server import create_microscope_server
-from sasori.sandbox.dev_sandbox import DevSandboxRunner
+from sasori.sandbox.dev_sandbox import DevSandboxEnv, DevSandboxRunner, _match_patch_snippet
+
+
+def test_write_patch_tolerates_indentation_drift() -> None:
+    """Line-normalized matching finds a multi-line snippet with wrong indentation."""
+    content = (
+        "def is_expired(created_at, ttl, now):\n"
+        "    elapsed = now - created_at\n"
+        "    return elapsed < ttl\n"
+    )
+    # Wrong indentation (8 spaces vs 4) on a multi-line snippet: strip() keeps the
+    # interior indent, so branches 1-2 fail and the normalized branch must fire.
+    old_part = "        elapsed = now - created_at\n        return elapsed < ttl"
+    new_part = "    elapsed = now - created_at\n    return elapsed >= ttl"
+
+    old_clean, new_clean = _match_patch_snippet(content, old_part, new_part)
+    assert old_clean == "    elapsed = now - created_at\n    return elapsed < ttl"
+    assert new_clean == new_part
+
+    # Exact match still wins over normalized when both present.
+    old_clean2, _ = _match_patch_snippet(content, "    elapsed = now - created_at", "X")
+    assert old_clean2 == "    elapsed = now - created_at"
+
+
+def test_write_patch_miss_shows_file_content(tmp_path: Path) -> None:
+    """When the snippet is absent, the error carries the real file so the agent can self-correct."""
+    env = DevSandboxEnv(tmp_path / "ws", scenario_id="free_life")
+    env.workspace_dir.mkdir(parents=True, exist_ok=True)
+    (env.workspace_dir / "ttl.py").write_text(
+        "def is_expired(created_at: float, ttl: float, now: float) -> bool:\n"
+        "    return (now - created_at) < ttl\n",
+        encoding="utf-8",
+    )
+
+    ok, msg = env.execute(
+        "Sasori-T10",
+        "write_patch",
+        "ttl.py::def is_expired(created_at: int, ttl: int) -> bool:\n"
+        "    return time.time() - created_at > ttl\n"
+        "=>def is_expired(created_at: float, ttl: float, now: float) -> bool:\n"
+        "    return (now - created_at) >= ttl",
+    )
+    assert ok is False
+    assert "is_expired(created_at: float" in msg  # real content shown, not a dead end
+    assert "Retry write_patch" in msg
+
 
 
 @pytest.mark.asyncio

@@ -11,6 +11,41 @@ from pathlib import Path
 from sasori.core.llm_openrouter import OpenRouterClient
 from sasori.core.proactive import Playbook, ProactiveAgent, ToolSpec
 
+
+def _match_patch_snippet(
+    content: str, old_part: str, new_part: str
+) -> tuple[str | None, str]:
+    """Find the exact `old_part` in `content`, tolerating whitespace/indent drift.
+
+    Returns (old_clean, new_clean) where old_clean is the real text to replace,
+    or (None, "") when no match can be found.
+    """
+    new_clean = new_part.strip("\n")
+
+    # 1. Exact match (newlines trimmed).
+    old_clean = old_part.strip("\n")
+    if old_clean and old_clean in content:
+        return old_clean, new_clean
+
+    # 2. Fully stripped block (leading/trailing whitespace on the whole arg).
+    old_trimmed = old_part.strip()
+    if old_trimmed and old_trimmed in content:
+        return old_trimmed, new_part.strip()
+
+    # 3. Line-normalized match: the model often reconstructs indentation
+    #    from memory; compare lines with leading whitespace stripped.
+    lines = content.splitlines()
+    norm_lines = [line.strip() for line in lines]
+    old_norm_lines = [line.strip() for line in old_part.splitlines()]
+
+    for i in range(len(norm_lines) - len(old_norm_lines) + 1):
+        window = norm_lines[i : i + len(old_norm_lines)]
+        if window == old_norm_lines:
+            return "\n".join(lines[i : i + len(old_norm_lines)]), new_clean
+
+    return None, ""
+
+
 SCENARIOS: dict[str, dict[str, object]] = {
     "discount_bug": {
         "title_en": "Pricing Discount & Tax Bug",
@@ -236,16 +271,15 @@ class DevSandboxEnv:
                 self.failed_actions += 1
                 return False, f"File '{path_part.strip()}' not found."
             content = p.read_text(encoding="utf-8")
-            old_clean = old_part.strip("\n")
-            new_clean = new_part.strip("\n")
-            if old_clean not in content:
-                old_trimmed = old_part.strip()
-                if old_trimmed and old_trimmed in content:
-                    old_clean = old_trimmed
-                    new_clean = new_part.strip()
-                else:
-                    self.failed_actions += 1
-                    return False, f"Target snippet not found in {path_part.strip()}. Read file first."
+            old_clean, new_clean = _match_patch_snippet(content, old_part, new_part)
+            if old_clean is None:
+                self.failed_actions += 1
+                return (
+                    False,
+                    f"Target snippet not found in {path_part.strip()}. Current file content:\n"
+                    f"--- {path_part.strip()} ---\n{content[:1500]}\n---\n"
+                    "Retry write_patch with an exact snippet copied from the file above.",
+                )
             updated = content.replace(old_clean, new_clean, 1)
             p.write_text(updated, encoding="utf-8")
             pycache = p.parent / "__pycache__"
