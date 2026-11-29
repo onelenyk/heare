@@ -129,6 +129,32 @@ def test_brain_console_and_api_endpoints(tmp_path: Path) -> None:
         assert r_pause.status_code == 200
 
 
+def test_brain_tick_appends_deterministic_chronicle_trace(tmp_path: Path) -> None:
+    """Every brain step leaves one append-only line in the session chronicle.jsonl."""
+    import json
+
+    app = create_fastapi_app(tmp_path, use_openrouter=False)
+    with TestClient(app) as client:
+        r = client.post("/api/brain/perceive", json={"session_id": "s1", "text": "Привіт"})
+        assert r.status_code == 200
+
+    # Session s1 is seeded; its capsule lives under target/brain_sessions/default/s1.
+    chronicle = tmp_path / "brain_sessions" / "default" / "s1" / "agent" / "chronicle.jsonl"
+    assert chronicle.is_file(), f"Expected chronicle at {chronicle}"
+
+    lines = chronicle.read_text(encoding="utf-8").strip().splitlines()
+    assert lines, "chronicle should have at least one line after a tick"
+
+    entries = [json.loads(line) for line in lines]
+    trace = [e for e in entries if e.get("kind") == "brain_tick"]
+    assert trace, "expected at least one brain_tick entry"
+
+    first = trace[0]
+    # The stable fields a reader can rely on, independent of UI shape.
+    for key in ("session_id", "persona", "mode", "tick", "action", "ok", "affect"):
+        assert key in first, f"brain_tick entry missing stable field {key!r}"
+
+
 def test_create_puppet_rejects_syntax_error(tmp_path: Path) -> None:
     """create_puppet validates Python syntax before saving broken tools."""
     agent = ProactiveAgent("Sasori-Val", tmp_path)

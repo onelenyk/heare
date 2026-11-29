@@ -255,6 +255,29 @@ async def _run_brain_tick(
         thread_id=session.thread_id(),
         fallback_planner=planner,
     )
+    # Deterministic verification trail: every step appends one line to the
+    # session's chronicle.jsonl (append-only, never rewritten). The UI may
+    # change shape; this file does not — it is the stable ground truth to
+    # read with `tail -f` and to diff "was -> now".
+    soul_snap = session.agent.soul.snapshot() if hasattr(session.agent, "soul") else {}
+    affect = soul_snap.get("affect", {}) if isinstance(soul_snap, dict) else {}
+    session.agent.capsule.append_chronicle(
+        "brain_tick",
+        {
+            "session_id": session.session_id,
+            "persona": session.persona,
+            "mode": session.mode,
+            "tick": session.env.tick,
+            "action": res.get("action", ""),
+            "arg": str(res.get("arg", ""))[:200],
+            "ok": bool(res.get("ok", False)),
+            "mode_step": res.get("mode", ""),
+            "say": str(res.get("say", ""))[:400],
+            "thought": str(res.get("thought", ""))[:240],
+            "result": str(res.get("result", ""))[:400],
+            "affect": affect,
+        },
+    )
     session.record_life_step(res)
     session.history.append({"tick": session.env.tick, **res})
     session.history = session.history[-30:]
