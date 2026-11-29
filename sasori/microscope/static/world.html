@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sasori Mini-World — Multiplayer Proactive Playground</title>
+  <link rel="stylesheet" href="/static/world.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span class="title" data-i18n="title">Sasori Mini-World</span>
+      <span class="subtitle" data-i18n="subtitle">Multiplayer Proactive & Self-Improving Sandbox</span>
+    </div>
+    <nav class="nav">
+      <a href="/" data-i18n="nav_arena">Arena</a>
+      <a href="/lab" data-i18n="nav_lab">Lab</a>
+      <a href="/world" class="active" data-i18n="nav_world">Mini-World</a>
+      <a href="/dev">Dev Sandbox</a>
+      <div class="lang-switch">
+        <button id="lang-en" class="lang-btn">EN</button>
+        <button id="lang-uk" class="lang-btn">UK</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <!-- Left Column: World Map + Controls -->
+    <section class="panel world-panel">
+      <div class="sessions-bar">
+        <div class="sessions-head">
+          <span class="sessions-title" data-i18n="sessions_title">Background Sessions</span>
+          <button id="btn-new-session" class="btn small primary" data-i18n="btn_new_session">+ New Session</button>
+        </div>
+        <div id="sessions-list" class="sessions-list"></div>
+      </div>
+
+      <div class="goal-banner">
+        <div>
+          <div class="goal-label" data-i18n="main_goal">MAIN GOAL</div>
+          <div id="main-goal-text" class="goal-text">Loading...</div>
+        </div>
+        <div class="goal-meta">
+          <span id="mode-badge" class="badge">CO-OP</span>
+          <span id="tick-badge" class="badge">Tick 0/85</span>
+          <span id="day-badge" class="badge">☀️ day</span>
+          <span id="weather-badge" class="badge">☀️ clear</span>
+          <span id="integrity-badge" class="badge">🧱 100%</span>
+          <span id="llm-badge" class="badge muted">Offline</span>
+        </div>
+      </div>
+
+      <div class="config-bar">
+        <label class="cfg-item">
+          <span data-i18n="cfg_mode">Mode</span>
+          <select id="cfg-mode">
+            <option value="coop">Co-op (Team)</option>
+            <option value="rivals">Rivals (Compete)</option>
+            <option value="mixed">Mixed (Human)</option>
+            <option value="free_life">Free Life (No Goal)</option>
+          </select>
+        </label>
+        <label class="cfg-item">
+          <span data-i18n="cfg_agents">Agents</span>
+          <select id="cfg-agents">
+            <option value="2" selected>2 (Alpha & Beta)</option>
+            <option value="3">3 (Alpha, Beta, Gamma)</option>
+            <option value="1">1 (Solo)</option>
+          </select>
+        </label>
+        <label class="cfg-item">
+          <span data-i18n="cfg_view">Vision</span>
+          <select id="cfg-view">
+            <option value="all">All (God View)</option>
+            <option value="Alpha">Alpha (Fog of War)</option>
+            <option value="Beta">Beta (Fog of War)</option>
+            <option value="Gamma">Gamma (Fog of War)</option>
+          </select>
+        </label>
+        <label class="cfg-check">
+          <input type="checkbox" id="cfg-fog" checked>
+          <span data-i18n="cfg_fog">Fog of War</span>
+        </label>
+      </div>
+
+      <details class="builder-box">
+        <summary data-i18n="builder_title">⚙️ World Goal & Agent Styles / Personal Goals</summary>
+        <div class="builder-inner">
+          <div class="builder-row">
+            <label>
+              <span data-i18n="builder_main_goal">Main Goal (empty = mode default)</span>
+              <input id="cfg-main-goal" type="text" placeholder="e.g. Build a fortified camp before night 3...">
+            </label>
+          </div>
+          <div class="builder-agents">
+            <div class="builder-agent">
+              <strong>Alpha</strong>
+              <select id="ag-alpha-persona">
+                <option value="collaborator" selected>collaborator</option>
+                <option value="pragmatic">pragmatic</option>
+                <option value="opportunist">opportunist</option>
+                <option value="explorer">explorer</option>
+                <option value="guardian">guardian</option>
+              </select>
+              <input id="ag-alpha-goal" type="text" placeholder="Alpha personal goal...">
+            </div>
+            <div class="builder-agent">
+              <strong>Beta</strong>
+              <select id="ag-beta-persona">
+                <option value="collaborator">collaborator</option>
+                <option value="pragmatic" selected>pragmatic</option>
+                <option value="opportunist">opportunist</option>
+                <option value="explorer">explorer</option>
+                <option value="guardian">guardian</option>
+              </select>
+              <input id="ag-beta-goal" type="text" placeholder="Beta personal goal...">
+            </div>
+            <div class="builder-agent">
+              <strong>Gamma</strong>
+              <select id="ag-gamma-persona">
+                <option value="collaborator">collaborator</option>
+                <option value="pragmatic">pragmatic</option>
+                <option value="opportunist" selected>opportunist</option>
+                <option value="explorer">explorer</option>
+                <option value="guardian">guardian</option>
+              </select>
+              <input id="ag-gamma-goal" type="text" placeholder="Gamma personal goal...">
+            </div>
+          </div>
+          <div class="builder-actions">
+            <button id="btn-apply-builder" class="btn small primary" data-i18n="btn_apply_builder">Apply & Reset Session</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="controls-bar">
+        <button id="btn-auto" class="btn primary" data-i18n="btn_auto">▶ Run Autonomous</button>
+        <button id="btn-pause" class="btn" disabled data-i18n="btn_pause">⏸ Pause</button>
+        <button id="btn-step" class="btn" data-i18n="btn_step">+1 Step</button>
+        <button id="btn-train" class="btn accent" data-i18n="btn_train">⚡ Auto-Train (3 Rounds)</button>
+        <button id="btn-reset" class="btn danger" data-i18n="btn_reset">↺ Reset</button>
+      </div>
+
+      <div id="grid-map" class="grid-map"></div>
+
+      <div class="events-bar">
+        <span class="events-label" data-i18n="inject_event">World Events:</span>
+        <button class="btn small" data-event="storm" data-i18n="ev_storm">⛈️ Storm (-20 energy)</button>
+        <button class="btn small" data-event="supply_drop" data-i18n="ev_supply">📦 Supply Crate</button>
+        <button class="btn small" data-event="replenish" data-i18n="ev_replenish">🌲 Replenish</button>
+      </div>
+
+      <div id="last-event" class="last-event">World initialized.</div>
+    </section>
+
+    <!-- Right Column: Agents, House Progress, Chat, Playbook & Logs -->
+    <section class="panel side-panel">
+      <div class="card">
+        <div class="card-head">
+          <h3 data-i18n="agents_title">Sasori Instances (Independent Cores)</h3>
+          <span id="house-pct" class="pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="house-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="stages-list" class="stages-list"></div>
+        <div id="agents-cards" class="agents-cards"></div>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="chat_title">Agent-to-Agent Comms & Trust</h3>
+        <div id="chat-log" class="chat-log"></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" type="text" placeholder="Message agents (without stopping them)..." data-i18n-ph="chat_ph" autocomplete="off">
+          <button type="submit" class="btn small primary" data-i18n="btn_send">Send</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 data-i18n="playbook_title">Self-Improvement & Playbook</h3>
+          <span id="episodes-count" class="badge muted">0 rounds</span>
+        </div>
+        <div id="episodes-bar" class="episodes-bar"></div>
+        <div id="playbook-list" class="playbook-list"></div>
+      </div>
+
+      <div class="card log-card">
+        <h3 data-i18n="log_title">Autonomous Trace (Thought → Action → Result)</h3>
+        <div id="action-log" class="action-log"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/world.js"></script>
+</body>
+</html>

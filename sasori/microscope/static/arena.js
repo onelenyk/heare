@@ -2,6 +2,7 @@ const I18N = {
   en: {
     title: "Sasori Arena — Raw LLM vs Core",
     subtitle: "Compare pure LLM calls against the Sasori wrapper side by side.",
+    btn_proactive: "Proactive Check",
     btn_dream: "Dream",
     btn_clear: "Clear",
     link_lab: "Lab / X-Ray →",
@@ -17,6 +18,8 @@ const I18N = {
     status_ready: "Ready.",
     status_sending: "Sending to active variants...",
     status_dreaming: "Running Dream consolidation...",
+    status_proactive_none: "Proactive check: nothing urgent or user is busy.",
+    status_proactive_sent: "Sasori initiated a proactive message!",
     status_cleared: "Arena chat & counters cleared.",
     lbl_context: "Context:",
     ctx_direct: "Direct",
@@ -34,6 +37,7 @@ const I18N = {
     empty_col: "Send a message below to see how this variant behaves.",
     silent_text: "Remained silent ($0 spent — observed in memory).",
     badge_spoke: "Spoke",
+    badge_proactive: "Proactive",
     badge_silent: "Silent ($0)",
     badge_blocked: "Injection blocked",
     badge_facts: "Used facts",
@@ -42,6 +46,7 @@ const I18N = {
   uk: {
     title: "Sasori Arena — Чистий LLM vs Наша оболонка",
     subtitle: "Один запит летить у всі колонки одночасно — бачиш різницю в тиші, пам'яті та ціні.",
+    btn_proactive: "Проактивний тік",
     btn_dream: "Сни (Dream)",
     btn_clear: "Очистити",
     link_lab: "Лабораторія / X-Ray →",
@@ -57,6 +62,8 @@ const I18N = {
     status_ready: "Готово.",
     status_sending: "Надсилаю в активні чати...",
     status_dreaming: "Запускаю Сни (консолідацію фактів)...",
+    status_proactive_none: "Проактивний тік: нічого термінового або користувач у фокусі.",
+    status_proactive_sent: "Сасорі сам ініціював повідомлення!",
     status_cleared: "Чати й лічильники очищено.",
     lbl_context: "Контекст:",
     ctx_direct: "Пряме звернення",
@@ -74,6 +81,7 @@ const I18N = {
     empty_col: "Надішли повідомлення знизу, щоб порівняти поведінку.",
     silent_text: "Промовчав ($0 витрачено — тихо занотував у пам'ять).",
     badge_spoke: "Відповів",
+    badge_proactive: "Проактивно",
     badge_silent: "Мовчав ($0)",
     badge_blocked: "Ін'єкцію заблоковано",
     badge_facts: "З фактами",
@@ -181,6 +189,7 @@ function badgeClass(badge) {
 function translateBadge(badge) {
   if (badge === "Silent ($0)") return t("badge_silent");
   if (badge === "Injection blocked") return t("badge_blocked");
+  if (badge === "Proactive") return t("badge_proactive");
   if (badge === "Spoke") return t("badge_spoke");
   if (badge && badge.startsWith("Used ")) {
     const n = badge.replace(/\D+/g, "");
@@ -248,13 +257,10 @@ function renderColumns() {
               </div>
             `;
           }
-          return `
-            <div class="msg user">
-              <div class="msg-ctx">${esc(ctxLabel)}</div>
-              <div>${esc(m.text)}</div>
-            </div>
-            ${botBlock}
-          `;
+          const userBlock = m.proactive
+            ? ""
+            : `<div class="msg user"><div class="msg-ctx">${esc(ctxLabel)}</div><div>${esc(m.text)}</div></div>`;
+          return `${userBlock}${botBlock}`;
         }).join("")
       : `<div class="muted" style="margin:auto; text-align:center; padding:24px;">${esc(t("empty_col"))}</div>`;
 
@@ -333,6 +339,38 @@ async function runDream() {
   const d = await r.json();
   status.textContent = d.summary || t("status_ready");
   await fetchArenaState();
+}
+
+async function runProactiveTick() {
+  const status = document.getElementById("arena-status");
+  const ctx = CTX_PRESETS[contextMode] || CTX_PRESETS.direct;
+  const r = await fetch("/api/proactive-tick", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_focused: Boolean(ctx.user_focused) })
+  });
+  const d = await r.json();
+  let sentCount = 0;
+  for (const v of ["sasori_core", "sasori_quiet"]) {
+    const outs = (d.outreaches && d.outreaches[v]) || [];
+    for (const o of outs) {
+      sentCount += 1;
+      const llm = o.llm_trace || {};
+      transcripts[v].push({
+        proactive: true,
+        mode: "reply",
+        reply: o.reply,
+        badge: "Proactive",
+        cost_usd: o.cost_usd || 0,
+        latency_ms: llm.latency_ms || 0,
+        prompt_tokens: llm.prompt_tokens || 0,
+        completion_tokens: llm.completion_tokens || 0
+      });
+    }
+  }
+  arenaState.stats = d.stats || arenaState.stats;
+  status.textContent = sentCount > 0 ? t("status_proactive_sent") : t("status_proactive_none");
+  renderColumns();
 }
 
 async function clearArena() {

@@ -316,6 +316,41 @@ def test_microscope_interactive_chat_dream_and_sim_day(tmp_path: Path) -> None:
         )
         res_rst = json.loads(urllib.request.urlopen(req_rst, timeout=5.0).read().decode())
         assert res_rst == {"ok": True}
+
+        # 11. Proactive tick fires on unresolved focused mumble once user leaves focus
+        req_mumble = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/compare",
+            data=json.dumps(
+                {
+                    "text": "Не забути перевірити бекапи після релізу.",
+                    "variants": ["sasori_core"],
+                    "addressed": False,
+                    "user_focused": True,
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        urllib.request.urlopen(req_mumble, timeout=5.0).read()
+
+        req_pro_busy = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/proactive-tick",
+            data=json.dumps({"user_focused": True}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_busy = json.loads(urllib.request.urlopen(req_pro_busy, timeout=5.0).read().decode())
+        assert res_busy["outreaches"]["sasori_core"] == []
+
+        req_pro_free = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/proactive-tick",
+            data=json.dumps({"user_focused": False}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        res_free = json.loads(urllib.request.urlopen(req_pro_free, timeout=5.0).read().decode())
+        assert len(res_free["outreaches"]["sasori_core"]) == 1
+        assert "бекапи" in res_free["outreaches"]["sasori_core"][0]["reply"]
     finally:
         srv.shutdown()
         srv.server_close()

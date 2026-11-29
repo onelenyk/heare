@@ -118,6 +118,7 @@ class Intent:
     priority: float = 0.5
     status: Literal["active", "waiting", "parked", "dropped", "done"] = "active"
     steps: list[dict[str, object]] = field(default_factory=list)
+    due_at: float | None = None
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
 
@@ -129,6 +130,7 @@ class Intent:
             "priority": self.priority,
             "status": self.status,
             "steps": list(self.steps),
+            "due_at": self.due_at,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -143,6 +145,8 @@ class Intent:
         )
         raw_steps = data.get("steps", [])
         steps = [dict(s) for s in raw_steps if isinstance(s, dict)] if isinstance(raw_steps, list) else []
+        raw_due = data.get("due_at")
+        due_at = float(raw_due) if raw_due is not None else None  # type: ignore[arg-type]
         return cls(
             id=str(data["id"]),
             goal=str(data["goal"]),
@@ -150,6 +154,7 @@ class Intent:
             priority=float(data.get("priority", 0.5)),  # type: ignore[arg-type]
             status=status,
             steps=steps,
+            due_at=due_at,
             created_at=float(data.get("created_at", 0.0)),  # type: ignore[arg-type]
             updated_at=float(data.get("updated_at", 0.0)),  # type: ignore[arg-type]
         )

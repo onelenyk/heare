@@ -15,8 +15,11 @@
           <div class="sub" id="arena-subtitle" data-i18n="subtitle">Compare stateless LLM calls against Sasori memory &amp; tact wrapper side by side.</div>
         </div>
         <div class="row">
+          <button class="sec" id="btn-proactive" data-i18n="btn_proactive" onclick="runProactiveTick()">Proactive Check</button>
           <button class="sec" id="btn-dream" data-i18n="btn_dream" onclick="runDream()">Dream</button>
           <button class="sec" id="btn-clear" data-i18n="btn_clear" onclick="clearArena()">Clear</button>
+          <a class="pill-link sec" href="/world">Mini-World →</a>
+          <a class="pill-link sec" href="/dev">Dev Sandbox →</a>
           <a class="pill-link sec" href="/lab" data-i18n="link_lab">Lab / X-Ray →</a>
           <div class="row" style="gap:4px;">
             <button class="pill active" id="btn-lang-en" onclick="setLang('en')">EN</button>

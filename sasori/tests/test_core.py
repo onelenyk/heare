@@ -12,7 +12,7 @@ from sasori.core.attention import CRITICAL_URGENCY, HELD_AT_MOST, AttentionEngin
 from sasori.core.bus import Event, EventBus
 from sasori.core.loop import PerceivedInput, SasoriCore
 from sasori.core.memory import MemoryStore
-from sasori.core.state import BudgetTracker, InstanceCapsule, atomic_write_json
+from sasori.core.state import BudgetTracker, InstanceCapsule, Intent, atomic_write_json
 
 
 def test_atomic_write_json_and_budget_caps(tmp_path: Path) -> None:
@@ -128,5 +128,53 @@ async def test_core_streaming_and_three_reflections(tmp_path: Path) -> None:
         proposals = core.run_meta_reflection()
         assert len(proposals) == 1
         assert proposals[0]["type"] == "EvolveTask"
+    finally:
+        core.close()
+
+
+@pytest.mark.asyncio
+async def test_proactive_outreach_tact_backoff_and_due_reminder(tmp_path: Path) -> None:
+    core = SasoriCore(InstanceCapsule(tmp_path / "proactive"))
+    try:
+        t0 = 1000.0
+        # Focused mumble with action marker -> stays silent, spawns AttentionItem
+        dec = await core.handle_perceived(
+            PerceivedInput(
+                "p1",
+                "Не забути перевірити міграції SQLite ввечері.",
+                addressed=False,
+                user_focused=True,
+                urgency=0.35,
+                created_at=t0,
+            )
+        )
+        assert dec.mode == "spawn_intent"
+
+        # While user is still focused -> tick_proactive stays silent
+        assert await core.tick_proactive(now=t0 + 60.0, user_focused=True) == []
+
+        # Once user leaves focus -> speaks proactively ONCE
+        outs1 = await core.tick_proactive(now=t0 + 120.0, user_focused=False)
+        assert len(outs1) == 1
+        assert "міграції SQLite" in str(outs1[0]["reply"])
+        assert core.attention.unanswered_outreaches == 1
+
+        # Second tick without reply -> habituation backoff suppresses nagging
+        assert await core.tick_proactive(now=t0 + 180.0, user_focused=False) == []
+
+        # User responds directly -> resets unanswered_outreaches
+        await core.handle_perceived(
+            PerceivedInput("ack", "Дякую, гляну.", addressed=True, created_at=t0 + 200.0)
+        )
+        assert core.attention.unanswered_outreaches == 0
+
+        # Scheduled due_at intent triggers when due_at matures
+        core.capsule.save_intents(
+            [Intent(id="rem-1", goal="Перевірити бекап БД", why="Reminder", due_at=t0 + 300.0)]
+        )
+        assert await core.tick_proactive(now=t0 + 250.0, user_focused=False) == []
+        outs2 = await core.tick_proactive(now=t0 + 310.0, user_focused=False)
+        assert len(outs2) == 1
+        assert "бекап БД" in str(outs2[0]["reply"])
     finally:
         core.close()

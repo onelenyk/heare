@@ -8,6 +8,7 @@ import os
 import sqlite3
 import threading
 import time
+import urllib.parse
 import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,6 +29,8 @@ from sasori.core.llm_openrouter import (
 )
 from sasori.core.loop import FastBrain, PerceivedInput, SasoriCore, SlowBrain
 from sasori.core.state import BudgetTracker, InstanceCapsule, Intent, atomic_write_json
+from sasori.sandbox.dev_sandbox import DevSandboxRunner
+from sasori.sandbox.mini_world import WorldMode, WorldSessionManager
 from sasori.sandbox.tester_agent import AITesterAgent
 from sasori.supervisor.supervisor import run_puppet_subprocess
 
@@ -37,6 +40,9 @@ STATIC_ALLOWLIST: dict[str, str] = {
     "arena.js": "application/javascript; charset=utf-8",
     "styles.css": "text/css; charset=utf-8",
     "app.js": "application/javascript; charset=utf-8",
+    "world.css": "text/css; charset=utf-8",
+    "world.js": "application/javascript; charset=utf-8",
+    "dev.js": "application/javascript; charset=utf-8",
 }
 
 
@@ -233,12 +239,22 @@ class MicroscopeServer(ThreadingHTTPServer):
         *,
         core: SasoriCore | None = None,
         extra_cores: list[SasoriCore] | None = None,
+        world_manager: WorldSessionManager | None = None,
+        dev_runner: DevSandboxRunner | None = None,
     ) -> None:
         self.sasori_core = core
         self.extra_cores: list[SasoriCore] = extra_cores if extra_cores is not None else []
+        self.world_manager = world_manager
+        self.dev_runner = dev_runner
         super().__init__(server_address, handler_cls)
 
     def server_close(self) -> None:
+        if self.dev_runner is not None:
+            self.dev_runner.close()
+            self.dev_runner = None
+        if self.world_manager is not None:
+            self.world_manager.close_all()
+            self.world_manager = None
         if self.sasori_core is not None:
             self.sasori_core.close()
             self.sasori_core = None
@@ -259,6 +275,8 @@ def create_microscope_server(
     """Create HTTP Arena/Playground/Microscope server."""
     instance_dir, _ = _resolve_dirs(target_dir)
     core: SasoriCore | None = None
+    world_manager: WorldSessionManager | None = None
+    dev_runner: DevSandboxRunner | None = None
     openrouter_client: OpenRouterClient | None = None
     raw_client: OpenRouterClient | None = None
     openrouter_active = False
@@ -286,6 +304,12 @@ def create_microscope_server(
             slow_brain = OpenRouterSlowBrain(openrouter_client)
             openrouter_active = True
         core = SasoriCore(capsule, fast_brain=fast_brain, slow_brain=slow_brain)
+        world_manager = WorldSessionManager(
+            instance_dir.parent / "world", use_openrouter=openrouter_active
+        )
+        dev_runner = DevSandboxRunner(
+            instance_dir.parent / "dev_sandbox", use_openrouter=openrouter_active
+        )
 
     def _get_quiet_core() -> SasoriCore | None:
         if not interactive:
@@ -511,6 +535,69 @@ def create_microscope_server(
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                return
+
+            if self.path == "/world" or self.path.startswith("/world?"):
+                world_path = STATIC_DIR / "world.html"
+                body = world_path.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            if self.path == "/dev" or self.path.startswith("/dev?"):
+                dev_path = STATIC_DIR / "dev.html"
+                body = dev_path.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            if self.path == "/api/dev/state":
+                if dev_runner is None:
+                    self._send_json(
+                        {"error": "Interactive mode is disabled"}, HTTPStatus.FORBIDDEN
+                    )
+                    return
+                with core_lock:
+                    snap = dev_runner.snapshot()
+                self._send_json(snap)
+                return
+
+            if self.path == "/api/world/sessions":
+                if world_manager is None:
+                    self._send_json(
+                        {"error": "Interactive mode is disabled"}, HTTPStatus.FORBIDDEN
+                    )
+                    return
+                self._send_json(
+                    {
+                        "sessions": world_manager.list_sessions(),
+                        "active_session_id": world_manager.active_session_id,
+                    }
+                )
+                return
+
+            if self.path == "/api/world/state" or self.path.startswith("/api/world/state?"):
+                if world_manager is None:
+                    self._send_json(
+                        {"error": "Interactive mode is disabled"}, HTTPStatus.FORBIDDEN
+                    )
+                    return
+                view_as = "all"
+                session_id = None
+                if "?" in self.path:
+                    qs = urllib.parse.parse_qs(self.path.split("?", 1)[1])
+                    view_as = str((qs.get("view_as") or ["all"])[0])
+                    session_id = (qs.get("session_id") or [None])[0]
+                sess = world_manager.get(session_id)
+                snap = sess.snapshot(view_as=view_as)
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json(snap)
                 return
 
             if self.path.startswith("/static/"):
@@ -935,6 +1022,215 @@ def create_microscope_server(
                 )
                 return
 
+            if self.path == "/api/dev/step":
+                assert dev_runner is not None
+                with core_lock:
+                    res = asyncio.run(dev_runner.step())
+                    snap = dev_runner.snapshot()
+                self._send_json({"ok": True, **res, **snap})
+                return
+
+            if self.path == "/api/dev/reset":
+                assert dev_runner is not None
+                sc = str(data.get("scenario_id") or "").strip() or None
+                with core_lock:
+                    snap = dev_runner.reset(scenario_id=sc)
+                self._send_json({"ok": True, **snap})
+                return
+
+            if self.path == "/api/dev/transfer":
+                assert dev_runner is not None
+                with core_lock:
+                    imported = dev_runner.import_universal_playbook(instance_dir.parent / "world")
+                    snap = dev_runner.snapshot()
+                self._send_json({"ok": True, "imported": imported, **snap})
+                return
+
+            if self.path == "/api/world/sessions":
+                assert world_manager is not None
+                name = str(data.get("name") or "").strip() or None
+                mode_raw = str(data.get("mode") or "free_life").strip().lower()
+                mode_val: WorldMode = (
+                    mode_raw if mode_raw in ("coop", "rivals", "mixed", "free_life") else "free_life"  # type: ignore[assignment]
+                )
+                num_agents = int(data.get("num_agents") or 2)
+                fog_of_war = bool(data.get("fog_of_war", True))
+                main_goal = str(data.get("main_goal") or "").strip() or None
+                raw_cfgs = data.get("agent_configs")
+                agent_configs = [dict(c) for c in raw_cfgs if isinstance(c, dict)] if isinstance(raw_cfgs, list) else None
+                auto_start = bool(data.get("auto_start", False))
+                view_as = str(data.get("view_as") or "all").strip()
+                sess = world_manager.create_session(
+                    name=name,
+                    mode=mode_val,
+                    num_agents=num_agents,
+                    fog_of_war=fog_of_war,
+                    main_goal=main_goal,
+                    agent_configs=agent_configs,
+                    auto_start=auto_start,
+                )
+                snap = sess.snapshot(view_as=view_as)
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json({"ok": True, **snap})
+                return
+
+            if self.path == "/api/world/sessions/start":
+                assert world_manager is not None
+                sid = str(data.get("session_id") or "").strip() or None
+                view_as = str(data.get("view_as") or "all").strip()
+                sess = world_manager.get(sid)
+                sess.start()
+                snap = sess.snapshot(view_as=view_as)
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json({"ok": True, **snap})
+                return
+
+            if self.path == "/api/world/sessions/pause":
+                assert world_manager is not None
+                sid = str(data.get("session_id") or "").strip() or None
+                view_as = str(data.get("view_as") or "all").strip()
+                sess = world_manager.get(sid)
+                sess.pause()
+                snap = sess.snapshot(view_as=view_as)
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json({"ok": True, **snap})
+                return
+
+            if self.path == "/api/world/sessions/delete":
+                assert world_manager is not None
+                sid = str(data.get("session_id") or "").strip()
+                deleted = world_manager.delete_session(sid)
+                sess = world_manager.get()
+                snap = sess.snapshot()
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json({"ok": deleted, **snap})
+                return
+
+            if self.path == "/api/world/step":
+                assert world_manager is not None
+                sid = str(data.get("session_id") or "").strip() or None
+                view_as = str(data.get("view_as") or "all").strip()
+                sess = world_manager.get(sid)
+                res = sess.step_once()
+                snap = sess.snapshot(view_as=view_as)
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json({"ok": True, **res, **snap})
+                return
+
+            if self.path == "/api/world/event":
+                assert world_manager is not None
+                sid = str(data.get("session_id") or "").strip() or None
+                kind = str(data.get("kind") or "").strip()
+                view_as = str(data.get("view_as") or "all").strip()
+                if not kind:
+                    self._send_json({"error": "Missing event kind"}, HTTPStatus.BAD_REQUEST)
+                    return
+                sess = world_manager.get(sid)
+                with sess.lock:
+                    msg = sess.runner.world.inject_event(kind)
+                snap = sess.snapshot(view_as=view_as)
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json({"ok": True, "message": msg, **snap})
+                return
+
+            if self.path == "/api/world/reset":
+                assert world_manager is not None
+                sid = str(data.get("session_id") or "").strip() or None
+                main_goal = str(data.get("main_goal") or "").strip() or None
+                mode_raw = str(data.get("mode") or "").strip().lower()
+                mode_val_opt = mode_raw if mode_raw in ("coop", "rivals", "mixed", "free_life") else None
+                num_raw = data.get("num_agents")
+                num_agents = int(num_raw) if isinstance(num_raw, (int, float)) else None
+                fog_raw = data.get("fog_of_war")
+                fog_of_war = bool(fog_raw) if isinstance(fog_raw, bool) else None
+                raw_cfgs = data.get("agent_configs")
+                agent_configs = [dict(c) for c in raw_cfgs if isinstance(c, dict)] if isinstance(raw_cfgs, list) else None
+                view_as = str(data.get("view_as") or "all").strip()
+                sess = world_manager.get(sid)
+                sess.reset(
+                    main_goal=main_goal,
+                    mode=mode_val_opt,  # type: ignore[arg-type]
+                    num_agents=num_agents,
+                    fog_of_war=fog_of_war,
+                    agent_configs=agent_configs,
+                )
+                snap = sess.snapshot(view_as=view_as)
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json({"ok": True, **snap})
+                return
+
+            if self.path == "/api/world/train":
+                assert world_manager is not None
+                sid = str(data.get("session_id") or "").strip() or None
+                episodes = int(data.get("episodes") or 3)
+                view_as = str(data.get("view_as") or "all").strip()
+                sess = world_manager.get(sid)
+                sess.pause()
+                with sess.lock:
+                    asyncio.run(sess.runner.auto_train(episodes=episodes))
+                snap = sess.snapshot(view_as=view_as)
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json({"ok": True, **snap})
+                return
+
+            if self.path == "/api/world/chat":
+                assert world_manager is not None
+                sid = str(data.get("session_id") or "").strip() or None
+                text = str(data.get("text") or "").strip()
+                view_as = str(data.get("view_as") or "all").strip()
+                if not text:
+                    self._send_json({"error": "Empty message"}, HTTPStatus.BAD_REQUEST)
+                    return
+                sess = world_manager.get(sid)
+                with sess.lock:
+                    asyncio.run(sess.runner.post_user_chat(text))
+                snap = sess.snapshot(view_as=view_as)
+                snap["sessions"] = world_manager.list_sessions()
+                self._send_json({"ok": True, **snap})
+                return
+
+            if self.path == "/api/proactive-tick":
+                user_focused = bool(data.get("user_focused", False))
+                user_frustrated = bool(data.get("user_frustrated", False))
+                quiet_hours = bool(data.get("quiet_hours", False))
+                with core_lock:
+                    core_outs = asyncio.run(
+                        core.tick_proactive(
+                            now=sim_state["virtual_now"],
+                            user_focused=user_focused,
+                            user_frustrated=user_frustrated,
+                            quiet_hours=quiet_hours,
+                        )
+                    )
+                    if core_outs:
+                        arena_state["sasori_core_calls"] = (
+                            int(arena_state["sasori_core_calls"]) + 1  # type: ignore[arg-type]
+                        )
+                    quiet_outs: list[dict[str, object]] = []
+                    if extra_cores:
+                        q_core = extra_cores[0]
+                        quiet_outs = asyncio.run(
+                            q_core.tick_proactive(
+                                now=sim_state["virtual_now"],
+                                user_focused=user_focused,
+                                user_frustrated=user_frustrated,
+                                quiet_hours=quiet_hours,
+                            )
+                        )
+                        if quiet_outs:
+                            arena_state["sasori_quiet_calls"] = (
+                                int(arena_state["sasori_quiet_calls"]) + 1  # type: ignore[arg-type]
+                            )
+                    stats_out = _compare_stats()
+                self._send_json(
+                    {
+                        "ok": True,
+                        "outreaches": {"sasori_core": core_outs, "sasori_quiet": quiet_outs},
+                        "stats": stats_out,
+                    }
+                )
+                return
+
             if self.path == "/api/step-goal":
                 with core_lock:
                     step, summary, _ = _advance_active_goal(core, sim_state)
@@ -1061,4 +1357,11 @@ def create_microscope_server(
         def log_message(self, format: str, *args: object) -> None:
             return
 
-    return MicroscopeServer((host, port), Handler, core=core, extra_cores=extra_cores)
+    return MicroscopeServer(
+        (host, port),
+        Handler,
+        core=core,
+        extra_cores=extra_cores,
+        world_manager=world_manager,
+        dev_runner=dev_runner,
+    )

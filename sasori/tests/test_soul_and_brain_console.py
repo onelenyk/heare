@@ -1,0 +1,143 @@
+"""Tests for SoulEngine, ProactiveAgent soul integration, and Brain Console API."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from sasori.core.proactive import ProactiveAgent
+from sasori.core.soul import SoulEngine
+from sasori.runtime.fastapi_app import create_fastapi_app
+from sasori.tests.test_dependencies import (
+    test_sasori_core_has_zero_external_framework_imports,
+)
+
+
+def _dominant_desire_key(desires: object) -> str | None:
+    """Extract the dominant desire identifier from a soul snapshot's desires field."""
+    if isinstance(desires, dict):
+        dominant = desires.get("dominant")
+        if isinstance(dominant, str):
+            return dominant
+        if isinstance(dominant, dict):
+            return str(dominant.get("id") or dominant.get("name") or "")
+        items = desires.get("items") or desires.get("active") or []
+        if isinstance(items, list) and items:
+            first = items[0]
+            if isinstance(first, dict):
+                return str(first.get("id") or first.get("name") or "")
+    elif isinstance(desires, list) and desires:
+        for item in desires:
+            if isinstance(item, dict) and item.get("dominant"):
+                return str(item.get("id") or item.get("name") or "")
+        first = desires[0]
+        if isinstance(first, dict):
+            return str(first.get("id") or first.get("name") or "")
+    return None
+
+
+def _has_bored_desire(desires: object) -> bool:
+    """Return True if any desire in the snapshot is marked with status 'bored'."""
+    items: list[object] = []
+    if isinstance(desires, list):
+        items = desires
+    elif isinstance(desires, dict):
+        for key in ("items", "active", "stalled", "all"):
+            val = desires.get(key)
+            if isinstance(val, list):
+                items.extend(val)
+    return any(isinstance(d, dict) and d.get("status") == "bored" for d in items)
+
+
+def test_soul_affect_boredom_breaks_loop_and_switches_desire(tmp_path: Path) -> None:
+    """Repeated identical outcomes raise boredom, lower curiosity, and switch/stall desire."""
+    soul = SoulEngine("Sasori-Test", tmp_path / "soul.json")
+    initial = soul.snapshot()
+    initial_curiosity = float(initial["affect"]["curiosity"])
+    initial_dominant = _dominant_desire_key(initial["desires"])
+
+    for _ in range(5):
+        soul.observe_outcome("list_files", ".", True, "Listed workspace files")
+
+    after_loop = soul.snapshot()
+    assert after_loop["affect"]["boredom"] >= 0.5
+    assert after_loop["affect"]["curiosity"] < initial_curiosity
+
+    after_dominant = _dominant_desire_key(after_loop["desires"])
+    assert (after_dominant != initial_dominant) or _has_bored_desire(after_loop["desires"])
+
+    boredom_before_puppet = float(after_loop["affect"]["boredom"])
+    satisfaction_before_puppet = float(after_loop["affect"]["satisfaction"])
+
+    soul.observe_outcome("create_puppet", "helper.py", True, "Created puppet")
+    after_puppet = soul.snapshot()
+    assert after_puppet["affect"]["satisfaction"] > satisfaction_before_puppet
+    assert after_puppet["affect"]["boredom"] < boredom_before_puppet
+
+    soul.observe_outcome("reply", "user", True, "Answered user", user_spoke=True)
+    after_user = soul.snapshot()
+    assert after_user["affect"]["loneliness"] == 0.0
+
+
+def test_proactive_agent_has_soul_and_zero_external_imports(tmp_path: Path) -> None:
+    """ProactiveAgent exposes SoulEngine and sasori.core remains free of external imports."""
+    test_sasori_core_has_zero_external_framework_imports()
+
+    agent = ProactiveAgent("Sasori", tmp_path)
+    assert hasattr(agent, "soul")
+    snap = agent.soul.snapshot()
+    assert "affect" in snap
+    assert "desires" in snap
+    assert "summary" in snap
+
+
+def test_brain_console_and_api_endpoints(tmp_path: Path) -> None:
+    """Brain Console HTML pages and /api/brain/* endpoints respond with expected payloads."""
+    app = create_fastapi_app(tmp_path, use_openrouter=False)
+    with TestClient(app) as client:
+        r_root = client.get("/")
+        assert r_root.status_code == 200
+        assert "Sasori" in r_root.text
+
+        r_console = client.get("/console")
+        assert r_console.status_code == 200
+        assert "Sasori" in r_console.text
+
+        r_state = client.get("/api/brain/state")
+        assert r_state.status_code == 200
+        state_data = r_state.json()
+        assert {"soul", "budget"}.issubset(state_data.keys())
+        assert {"affect", "desires", "summary"}.issubset(state_data["soul"].keys())
+
+        r_perceive = client.post("/api/brain/perceive", json={"text": "Привіт, Сасорі"})
+        assert r_perceive.status_code == 200
+        assert r_perceive.json()["tick"] >= 1
+
+        r_tick = client.post("/api/brain/tick")
+        assert r_tick.status_code == 200
+        assert r_tick.json()["tick"] >= 2
+
+        r_reset = client.post("/api/brain/reset")
+        assert r_reset.status_code == 200
+        assert r_reset.json()["tick"] == 0
+
+        r_start = client.post("/api/brain/heartbeat", json={"action": "start"})
+        assert r_start.status_code == 200
+
+        r_pause = client.post("/api/brain/heartbeat", json={"action": "pause"})
+        assert r_pause.status_code == 200
+
+
+def test_create_puppet_rejects_syntax_error(tmp_path: Path) -> None:
+    """create_puppet validates Python syntax before saving broken tools."""
+    agent = ProactiveAgent("Sasori-Val", tmp_path)
+    try:
+        res = agent._run_native_tool("create_puppet", "bad.py::print('oops'))")
+        assert res is not None
+        ok, msg = res
+        assert ok is False
+        assert "SyntaxError" in msg
+        assert not (agent.capsule.puppets_dir / "bad.py").exists()
+    finally:
+        agent.close()

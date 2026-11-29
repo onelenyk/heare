@@ -1,0 +1,84 @@
+"""Tests for production-grade typed tool schemas, O(1) tool binding, run_script, and fast/slow models."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+from sasori.core.proactive import ProactiveAgent
+from sasori.runtime.graph import (
+    LangGraphAgentRunner,
+    _serialize_tool_args,
+    _StepContext,
+)
+from sasori.sandbox.digital_habitat import DigitalHabitatEnv
+
+
+def test_typed_tool_arg_serialization_handles_colons_and_arrows() -> None:
+    # Code containing :: (Python slices) and => must serialize cleanly via typed fields
+    code = "def rev(xs):\n    return xs[::-1]\n"
+    assert _serialize_tool_args("write_file", {"path": "util.py", "content": code}) == f"util.py::{code}"
+    assert (
+        _serialize_tool_args("write_patch", {"path": "a.py", "old_text": "x=1", "new_text": "x=2"})
+        == "a.py::x=1=>x=2"
+    )
+    assert (
+        _serialize_tool_args(
+            "set_will",
+            {"mode": "BUILD", "commitment": "Build parser", "rationale": "High LP", "resolve": 0.75},
+        )
+        == "BUILD::Build parser::High LP::0.75"
+    )
+    assert _serialize_tool_args("run_script", {"path": "tools/check.py", "args": "--verbose"}) == "tools/check.py::--verbose"
+    assert _serialize_tool_args("read_file", {"path": "notes.py"}) == "notes.py"
+    # Legacy fallback still works
+    assert _serialize_tool_args("read_file", {"arg": "notes.py"}) == "notes.py"
+
+
+def test_habitat_tool_binding_is_o1_without_puppet_bloat(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    env = DigitalHabitatEnv(ws, habitat_dir=tmp_path / "hab")
+    agent = ProactiveAgent("o1-agent", tmp_path / "cap")
+    # Even if 10 legacy puppets exist in capsule, Habitat does NOT bind them into LLM context
+    for i in range(10):
+        (agent.capsule.puppets_dir / f"junk_{i}.py").write_text("print('hi')\n", encoding="utf-8")
+
+    runner = LangGraphAgentRunner(checkpoint_db=tmp_path / "cp.sqlite")
+    ctx = _StepContext(agent=agent, env=env, fallback_planner=lambda o, a: ("", "inspect_habitat", ""), trace_id="t1")
+    lc_tools = asyncio.run(runner._build_lc_tools(ctx))
+    names = {t.name for t in lc_tools}
+
+    assert "run_script" in names
+    assert "set_will" in names
+    assert "create_puppet" not in names
+    assert not any(n.startswith("puppet") for n in names)
+    assert len(lc_tools) <= 15
+    agent.close()
+
+
+def test_habitat_run_script_executes_and_blocks_path_escape(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    env = DigitalHabitatEnv(ws, habitat_dir=tmp_path / "hab")
+    ok_w, _ = env.execute(
+        "Sasori-Habitat",
+        "write_file",
+        "tools/echo_args.py::import sys\nprint('ARGS:', ' '.join(sys.argv[1:]))\n",
+    )
+    assert ok_w is True
+
+    ok_run, out = env.execute("Sasori-Habitat", "run_script", "tools/echo_args.py::hello world")
+    assert ok_run is True
+    assert "ARGS: hello world" in out
+
+    ok_esc, msg_esc = env.execute("Sasori-Habitat", "run_script", "../outside.py::")
+    assert ok_esc is False
+    assert "escapes" in msg_esc.lower()
+
+
+def test_fast_and_slow_lanes_use_distinct_models(tmp_path: Path) -> None:
+    runner = LangGraphAgentRunner(checkpoint_db=tmp_path / "cp.sqlite")
+    fast_llm = runner._get_llm("sk-test", "normal", lane="fast")
+    slow_llm = runner._get_llm("sk-test", "normal", lane="slow")
+    assert fast_llm.model_name == runner.fast_model
+    assert slow_llm.model_name == runner.slow_model
+    assert runner.fast_model != runner.slow_model

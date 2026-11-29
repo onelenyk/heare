@@ -204,11 +204,24 @@ class OpenRouterFastBrain:
     ) -> FastDecision:
         low = event.text.lower()
         if not should_speak and event.urgency < CRITICAL_URGENCY:
-            if any(m in low for m in ("треба перевірити", "нагадай", "зроби", "потрібно")):
+            if any(
+                m in low
+                for m in (
+                    "треба перевірити",
+                    "не забути",
+                    "треба ",
+                    "нагадай",
+                    "зроби",
+                    "потрібно",
+                    "remember to",
+                    "don't forget",
+                    "todo",
+                )
+            ):
                 return FastDecision(
                     mode="spawn_intent",
                     intent_goal=event.text.strip(),
-                    intent_priority=0.7,
+                    intent_priority=0.72,
                 )
             return FastDecision(mode="silent")
 
@@ -237,6 +250,34 @@ class OpenRouterFastBrain:
             temperature=0.1,
         )
         return FastDecision(mode="reply", reply=reply or "Прийнято.")
+
+    def speak_proactive(
+        self,
+        *,
+        item_summary: str,
+        facts: dict[str, str],
+        lessons: list[str],
+        attention_note: str,
+    ) -> str:
+        facts_text = "\n".join(f"- {k}: {v}" for k, v in sorted(facts.items())) or "(none)"
+        lessons_text = "\n".join(f"- {ls}" for ls in lessons) or "(none)"
+        user_msg = (
+            f"Attention: {attention_note}\n"
+            "Context mode: PROACTIVE OUTREACH — the user is now free; briefly and tactfully bring up "
+            "this pending item in 1 concise Ukrainian sentence.\n"
+            f"Active Facts:\n{facts_text}\n"
+            f"Lessons:\n{lessons_text}\n"
+            f"Pending item: {item_summary}"
+        )
+        reply, _ = self.client.chat(
+            [
+                {"role": "system", "content": FAST_SYSTEM_PROMPT},
+                {"role": "user", "content": user_msg},
+            ],
+            max_tokens=100,
+            temperature=0.2,
+        )
+        return reply or f"До речі: {item_summary}"
 
 
 def _is_clean_durable_predicate(pred: str) -> bool:

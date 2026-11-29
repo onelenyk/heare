@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sasori Dev Sandbox — Live Code, Tests & Tool Synthesis</title>
+  <link rel="stylesheet" href="/static/world.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span class="title" data-i18n="title">Sasori Dev Sandbox</span>
+      <span class="subtitle" data-i18n="subtitle">Autonomous Code, Pytest & Puppet Self-Improvement</span>
+    </div>
+    <nav class="nav">
+      <a href="/" data-i18n="nav_arena">Arena</a>
+      <a href="/lab" data-i18n="nav_lab">Lab</a>
+      <a href="/world" data-i18n="nav_world">Mini-World</a>
+      <a href="/dev" class="active" data-i18n="nav_dev">Dev Sandbox</a>
+      <div class="lang-switch">
+        <button id="lang-en" class="lang-btn">EN</button>
+        <button id="lang-uk" class="lang-btn">UK</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="panel world-panel">
+      <div class="goal-banner">
+        <div>
+          <div class="goal-label" data-i18n="main_goal">SANDBOX OBJECTIVE</div>
+          <div id="main-goal-text" class="goal-text">Loading...</div>
+        </div>
+        <div class="goal-meta">
+          <span id="tick-badge" class="badge">Tick 0/20</span>
+          <span id="test-badge" class="badge">⏳ pending</span>
+          <span id="llm-badge" class="badge muted">Offline</span>
+        </div>
+      </div>
+
+      <div class="config-bar">
+        <label class="cfg-item">
+          <span data-i18n="cfg_scenario">Scenario</span>
+          <select id="cfg-scenario"></select>
+        </label>
+        <button id="btn-transfer" class="btn small accent" data-i18n="btn_transfer">🧠 Import Universal Playbook from Mini-World</button>
+      </div>
+
+      <div class="controls-bar">
+        <button id="btn-auto" class="btn primary" data-i18n="btn_auto">▶ Run Autonomous</button>
+        <button id="btn-pause" class="btn" disabled data-i18n="btn_pause">⏸ Pause</button>
+        <button id="btn-step" class="btn" data-i18n="btn_step">+1 Step</button>
+        <button id="btn-reset" class="btn danger" data-i18n="btn_reset">↺ Reset</button>
+      </div>
+
+      <div class="card" style="margin-bottom:10px;">
+        <h3 data-i18n="files_title">Workspace Files</h3>
+        <div id="files-view" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="pytest_title">Pytest Output</h3>
+        <pre id="pytest-out" style="margin:0;font-size:11px;white-space:pre-wrap;color:var(--muted);"></pre>
+      </div>
+    </section>
+
+    <section class="panel side-panel">
+      <div class="card">
+        <div class="card-head">
+          <h3 data-i18n="puppets_title">Synthesized Puppets (Agent Self-Created Tools)</h3>
+          <span id="cfg-ver" class="badge muted">v1</span>
+        </div>
+        <div id="puppets-list" class="episodes-bar"></div>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="playbook_title">Transferred & Learned Playbook</h3>
+        <div id="playbook-list" class="playbook-list"></div>
+      </div>
+
+      <div class="card log-card">
+        <h3 data-i18n="log_title">Autonomous Trace (Thought → Tool → Result)</h3>
+        <div id="action-log" class="action-log"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/dev.js"></script>
+</body>
+</html>

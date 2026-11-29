@@ -50,6 +50,15 @@ class FastBrain(Protocol):
         should_speak: bool,
     ) -> FastDecision: ...
 
+    def speak_proactive(
+        self,
+        *,
+        item_summary: str,
+        facts: dict[str, str],
+        lessons: list[str],
+        attention_note: str,
+    ) -> str: ...
+
 
 class SlowBrain(Protocol):
     def extract_facts(self, episode_id: str, text: str) -> list[tuple[str, str]]: ...
@@ -90,11 +99,24 @@ class RuleFastBrain:
             return FastDecision(mode="reply", reply=f"Увага: {event.text}")
 
         if not should_speak:
-            if any(marker in low for marker in ("треба перевірити", "нагадай", "зроби", "потрібно")):
+            if any(
+                marker in low
+                for marker in (
+                    "треба перевірити",
+                    "не забути",
+                    "треба ",
+                    "нагадай",
+                    "зроби",
+                    "потрібно",
+                    "remember to",
+                    "don't forget",
+                    "todo",
+                )
+            ):
                 return FastDecision(
                     mode="spawn_intent",
                     intent_goal=event.text.strip(),
-                    intent_priority=0.7,
+                    intent_priority=0.72,
                 )
             return FastDecision(mode="silent")
 
@@ -123,6 +145,16 @@ class RuleFastBrain:
             return FastDecision(mode="reply", reply="Не знаю цього факту з перевіреної пам'яті.")
 
         return FastDecision(mode="reply", reply="Прийнято.")
+
+    def speak_proactive(
+        self,
+        *,
+        item_summary: str,
+        facts: dict[str, str],
+        lessons: list[str],
+        attention_note: str,
+    ) -> str:
+        return f"До речі: {item_summary}"
 
 
 class RuleSlowBrain:
@@ -455,7 +487,11 @@ class SasoriCore:
             )
             self.capsule.save_intents(intents)
             self.attention.upsert(
-                f"intent-{len(intents)}", decision.intent_goal, care=decision.intent_priority
+                f"intent-{len(intents)}",
+                decision.intent_goal,
+                care=decision.intent_priority,
+                pressing=max(0.70, decision.intent_priority),
+                now=event.created_at,
             )
 
         if event.urgency >= CRITICAL_URGENCY or (
@@ -694,6 +730,9 @@ class SasoriCore:
         target.status = next_status  # type: ignore[assignment]
         target.steps.append(step_record)
         target.updated_at = ts_val
+        if target.status == "done":
+            self.attention.mark_carried(f"ask-{target.id}")
+            self.attention.mark_carried(f"due-{target.id}")
         self.capsule.save_intents(intents)
 
         summary_payload = {
@@ -704,6 +743,102 @@ class SasoriCore:
         }
         self.capsule.append_chronicle("goal_step", summary_payload)
         return summary_payload
+
+    async def tick_proactive(
+        self,
+        *,
+        now: float | None = None,
+        user_focused: bool = False,
+        user_frustrated: bool = False,
+        quiet_hours: bool = False,
+    ) -> list[dict[str, object]]:
+        """Autonomously check AttentionItems & due intents; speak only when tact allows."""
+        ts = time.time() if now is None else now
+        for it in self.capsule.load_intents():
+            due_key = f"due-{it.id}"
+            if (
+                it.due_at is not None
+                and ts >= it.due_at
+                and it.status in ("active", "waiting")
+                and due_key not in self.attention.items
+            ):
+                self.attention.upsert(
+                    due_key,
+                    it.goal,
+                    care=0.90,
+                    pressing=0.90,
+                    now=ts,
+                )
+
+        for item in self.attention.items.values():
+            item.decay(ts)
+
+        candidates = [
+            it
+            for it in self.attention.items.values()
+            if not it.carried and it.effective_urgency > 0.15
+        ]
+        if not candidates:
+            return []
+
+        top = max(candidates, key=lambda it: it.effective_urgency)
+        urg = top.effective_urgency
+        if not self.attention.should_speak(
+            person=True,
+            addressed=False,
+            urgency=urg,
+            user_focused=user_focused,
+            user_frustrated=user_frustrated,
+            quiet_hours=quiet_hours,
+        ):
+            return []
+
+        if self.budget.remaining("fast") <= 0.0:
+            self.capsule.append_chronicle("fast_budget_exhausted", {"op": "tick_proactive"})
+            return []
+
+        client_obj = getattr(self.fast_brain, "client", None)
+        if client_obj is not None and hasattr(client_obj, "last_trace"):
+            client_obj.last_trace = None
+
+        reply = self.fast_brain.speak_proactive(
+            item_summary=top.summary,
+            facts=self.memory.active_facts(),
+            lessons=self.memory.lessons_for("general"),
+            attention_note=self.attention.verbalize(now=ts),
+        )
+        llm_trace = getattr(client_obj, "last_trace", None)
+        charged_usd = 0.0
+        if isinstance(llm_trace, dict):
+            actual_cost = max(0.0, float(llm_trace.get("cost_usd", 0.0)))
+            charged_usd = min(actual_cost, self.budget.remaining("fast"))
+        if charged_usd > 0.0:
+            self.budget.charge("fast", charged_usd)
+            self.capsule.save_budget(self.budget)
+
+        self.attention.record_proactive_outreach(top.key)
+        outreach = {
+            "key": top.key,
+            "summary": top.summary,
+            "reply": reply,
+            "urgency": round(urg, 4),
+            "cost_usd": charged_usd,
+            "llm_trace": llm_trace,
+        }
+        self.capsule.append_chronicle(
+            "proactive_outreach",
+            {
+                "key": top.key,
+                "summary": top.summary,
+                "reply": reply,
+                "urgency": round(urg, 4),
+                "cost_usd": charged_usd,
+            },
+        )
+        await self.bus.publish_control(
+            Event(kind="proactive_outreach", payload={"key": top.key, "reply": reply})
+        )
+        return [outreach]
 
     def run_meta_reflection(self) -> list[dict[str, object]]:
         """Detect repeated fault classes (>=3) and propose EvolveTasks."""
