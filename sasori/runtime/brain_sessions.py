@@ -131,26 +131,37 @@ class BrainSession:
         """Copy this project's own source tree into the session workspace.
 
         The agent then works on a private copy of its own code — the real
-        sasori/ checkout is never touched. Returns the number of files copied.
+        sasori/ checkout is never touched. The source is copied under a
+        `sasori/` wrapper (so `from sasori.core import …` resolves) and a
+        pytest.ini pins `pythonpath` + `asyncio_mode`, so `run_tests` imports
+        and exercises the copy, not the installed package.
+        Returns the number of files copied.
         """
         import shutil as _shutil
 
         import sasori as _sasori
 
         src = Path(_sasori.__file__).resolve().parent
-        dst = self.env.workspace_dir
-        if dst.exists():
-            _shutil.rmtree(dst)
-        dst.mkdir(parents=True, exist_ok=True)
+        pkg = self.env.workspace_dir / "sasori"
+        if self.env.workspace_dir.exists():
+            _shutil.rmtree(self.env.workspace_dir)
+        pkg.mkdir(parents=True, exist_ok=True)
         copied = 0
         for p in sorted(src.rglob("*.py")):
             if "__pycache__" in p.parts or p.name.startswith("."):
                 continue
             rel = p.relative_to(src)
-            target = dst / rel
+            target = pkg / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             _shutil.copy2(p, target)
             copied += 1
+        (self.env.workspace_dir / "pytest.ini").write_text(
+            "[pytest]\n"
+            "pythonpath = .\n"
+            "asyncio_mode = auto\n"
+            "addopts = -p no:cacheprovider\n",
+            encoding="utf-8",
+        )
         return copied
 
     def record_life_step(self, res: dict[str, object]) -> None:

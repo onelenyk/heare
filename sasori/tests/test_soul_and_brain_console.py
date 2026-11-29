@@ -191,8 +191,12 @@ def test_seed_repo_copies_source_into_session_workspace(tmp_path: Path) -> None:
         assert data["copied"] > 50  # the source tree is substantial
 
         ws = tmp_path / "brain_sessions" / "default" / "default" / "workspace"
-        assert (ws / "core" / "proactive.py").is_file()
-        assert (ws / "runtime" / "graph.py").is_file()
+        assert (ws / "sasori" / "core" / "proactive.py").is_file()
+        assert (ws / "sasori" / "runtime" / "graph.py").is_file()
+        assert (ws / "pytest.ini").is_file()
+        ini = (ws / "pytest.ini").read_text(encoding="utf-8")
+        assert "pythonpath = ." in ini
+        assert "asyncio_mode = auto" in ini
         # The real source tree is untouched.
         import sasori as _sasori
 
