@@ -17,30 +17,14 @@
     { key: "surprise", label: "Surprise", color: "#f87171" },
   ];
 
-  const LIFE_STAGE_LABELS = {
-    infant: "👶 Немовля",
-    crawler: "🐣 Повзає",
-    walker: "🚶 Ходить",
-    worker: "💼 На роботі",
-  };
-
   const el = {
     sseDot: document.getElementById("sse-dot"),
     selfGoalLine: document.getElementById("self-goal-line"),
-    badgeProfile: document.getElementById("badge-profile"),
     badgeLlm: document.getElementById("badge-llm"),
-    badgeHeartbeat: document.getElementById("badge-heartbeat"),
     badgeTick: document.getElementById("badge-tick"),
-    badgeBudget: document.getElementById("badge-budget"),
     sessionSelect: document.getElementById("session-select"),
     statusNote: document.getElementById("status-note"),
-    btnHbStart: document.getElementById("btn-hb-start"),
-    btnHbPause: document.getElementById("btn-hb-pause"),
-    btnTick: document.getElementById("btn-tick"),
-    btnHabitat: document.getElementById("btn-habitat"),
-    btnReset: document.getElementById("btn-reset"),
     perceiveForm: document.getElementById("perceive-form"),
-    perceiveKind: document.getElementById("perceive-kind"),
     perceiveInput: document.getElementById("perceive-input"),
     btnSend: document.getElementById("btn-send"),
     traceList: document.getElementById("trace-list"),
@@ -49,25 +33,26 @@
     filesList: document.getElementById("files-list"),
     soulGate: document.getElementById("soul-gate"),
     soulBars: document.getElementById("soul-bars"),
-    habitatCard: document.getElementById("habitat-card"),
-    habitatBadge: document.getElementById("habitat-badge"),
     habitatTemperament: document.getElementById("habitat-temperament"),
     habitatChallenges: document.getElementById("habitat-challenges"),
     habitatJournal: document.getElementById("habitat-journal"),
-    lifeCard: document.getElementById("life-card"),
-    lifeStageBadge: document.getElementById("life-stage-badge"),
-    lifeEnergyBar: document.getElementById("life-energy-bar"),
-    lifeEnergyVal: document.getElementById("life-energy-val"),
-    lifeXp: document.getElementById("life-xp"),
-    lifeCredits: document.getElementById("life-credits"),
-    lifeJobs: document.getElementById("life-jobs"),
-    lifeNextHint: document.getElementById("life-next-hint"),
-    desiresCount: document.getElementById("desires-count"),
+    modeBadge: document.getElementById("mode-badge"),
     desiresList: document.getElementById("desires-list"),
     graphSubgraph: document.getElementById("graph-subgraph"),
     invariantsList: document.getElementById("invariants-list"),
     compactedSummary: document.getElementById("compacted-summary"),
     playbookList: document.getElementById("playbook-list"),
+  };
+
+  // Behavior is text, not buttons. Every slash-command maps to one API action;
+  // anything else is a message to the brain.
+  const COMMANDS = {
+    "/help": { help: "Список команд" },
+    "/tick": { method: "POST", path: "/api/brain/tick", body: { force: true }, note: "Один крок мозку" },
+    "/hb": { method: "POST", path: "/api/brain/heartbeat", body: { action: "start", interval_s: 4.0 }, note: "Heartbeat ON" },
+    "/pause": { method: "POST", path: "/api/brain/heartbeat", body: { action: "pause" }, note: "Heartbeat пауза" },
+    "/habitat": { method: "POST", path: "/api/brain/reset", body: { mode: "habitat" }, note: "Режим Digital Habitat" },
+    "/reset": { method: "POST", path: "/api/brain/reset", body: {}, note: "Скинути стан сесії" },
   };
 
   function esc(val) {
@@ -79,9 +64,6 @@
   }
 
   function setBusy(busy, note) {
-    el.btnTick.disabled = busy;
-    if (el.btnHabitat) el.btnHabitat.disabled = busy;
-    el.btnReset.disabled = busy;
     el.btnSend.disabled = busy;
     if (note) el.statusNote.textContent = note;
   }
@@ -127,8 +109,6 @@
   }
 
   function renderHeader(state) {
-    el.badgeProfile.textContent = `Profile: ${state.profile || "local"}`;
-
     if (state.llm_enabled) {
       el.badgeLlm.textContent = "OpenRouter";
       el.badgeLlm.className = "badge badge-ok";
@@ -136,33 +116,16 @@
       el.badgeLlm.textContent = "Offline";
       el.badgeLlm.className = "badge badge-warn";
     }
-
-    if (state.heartbeat_running) {
-      el.badgeHeartbeat.textContent = "Heartbeat ON";
-      el.badgeHeartbeat.className = "badge badge-ok";
-    } else {
-      el.badgeHeartbeat.textContent = "Heartbeat OFF";
-      el.badgeHeartbeat.className = "badge badge-muted";
-    }
-
     el.badgeTick.textContent = `Tick ${state.tick ?? 0}`;
-
-    const budget = state.budget || {};
-    const spent = Number(budget.spent_total_usd ?? 0);
-    const cap = Number(budget.total_cap_usd ?? 1);
-    el.badgeBudget.textContent = `Budget $${spent.toFixed(4)} / $${cap.toFixed(2)}`;
-
     el.selfGoalLine.textContent = state.self_goal
       ? `Ціль: ${state.self_goal}`
       : state.mode === "habitat"
-        ? "Digital Habitat · Відкрита цифрова лабораторія"
+        ? "Digital Habitat · відкрита цифрова лабораторія"
         : state.mode === "life_sim"
-          ? "Симуляція життя · Немовля → Робота"
+          ? "Симуляція життя"
           : "Вільне життя · автономний когнітивний цикл";
-
-    if (state.status === "sleep") {
-      el.statusNote.textContent = "Сон (gate: sleep)";
-    }
+    if (el.modeBadge) el.modeBadge.textContent = state.mode || "free_life";
+    if (state.status === "sleep") el.statusNote.textContent = "Сон (gate: sleep)";
   }
 
   function renderSoul(soul, umwelt) {
@@ -188,8 +151,7 @@
     } else {
       const gate = data.gate || data.gate_decision || "awake";
       el.soulGate.textContent = `gate: ${gate}`;
-      el.soulGate.className =
-        gate === "sleep" ? "badge badge-muted" : "badge badge-accent";
+      el.soulGate.className = gate === "sleep" ? "badge badge-muted" : "badge badge-accent";
     }
 
     el.soulBars.innerHTML = axes.map((axis) => {
@@ -210,7 +172,6 @@
       const w = umwelt.will;
       const threads = Array.isArray(umwelt.threads) ? umwelt.threads : [];
       const activeThreads = threads.filter((t) => t && t.status === "active");
-      el.desiresCount.textContent = String(activeThreads.length || 1);
       const rows = [
         `
           <div class="desire-item dominant">
@@ -243,7 +204,6 @@
       ? rawDesires
       : Object.entries(rawDesires).map(([name, score]) => ({ name, score }));
 
-    el.desiresCount.textContent = String(desires.length);
     if (!desires.length) {
       el.desiresList.innerHTML = '<div class="empty-state">Немає активних бажань.</div>';
       return;
@@ -273,17 +233,13 @@
   function renderTrace(history) {
     const items = Array.isArray(history) ? [...history].reverse() : [];
     if (!items.length) {
-      el.traceList.innerHTML =
-        '<div class="empty-state">Історія кроків порожня. Надішліть імпульс або запустіть Heartbeat.</div>';
+      el.traceList.innerHTML = '<div class="empty-state">Історія кроків порожня.</div>';
       return;
     }
-
     el.traceList.innerHTML = items
       .map((item) => {
         const say = item.say ? `<div class="trace-say">${esc(item.say)}</div>` : "";
-        const thought = item.thought
-          ? `<div class="trace-thought">💭 ${esc(item.thought)}</div>`
-          : "";
+        const thought = item.thought ? `<div class="trace-thought">💭 ${esc(item.thought)}</div>` : "";
         const actionLine = item.action
           ? `${item.action}(${item.arg || ""}) → ${item.result || ""}`
           : item.result || "idle";
@@ -319,7 +275,6 @@
       el.filesList.innerHTML = '<div class="empty-state">Робоча директорія порожня.</div>';
       return;
     }
-
     el.filesList.innerHTML = entries
       .map(
         ([name, content]) => `
@@ -345,7 +300,6 @@
       el.playbookList.innerHTML = '<div class="empty-state">Правил ще немає.</div>';
       return;
     }
-
     el.playbookList.innerHTML = rules
       .map((r) => {
         const text = typeof r === "string" ? r : r.rule || JSON.stringify(r);
@@ -367,45 +321,10 @@
       .join("");
   }
 
-  function renderLife(life) {
-    if (!el.lifeCard) return;
-    if (!life || typeof life !== "object") {
-      el.lifeCard.style.display = "none";
-      return;
-    }
-    el.lifeCard.style.display = "";
-    const stageKey = String(life.stage || "infant");
-    el.lifeStageBadge.textContent = LIFE_STAGE_LABELS[stageKey] || stageKey;
-
-    const rawEnergy = Number(life.energy ?? 1);
-    const pct =
-      rawEnergy <= 1.0
-        ? Math.max(0, Math.min(100, Math.round(rawEnergy * 100)))
-        : Math.max(0, Math.min(100, Math.round(rawEnergy)));
-    el.lifeEnergyBar.style.width = `${pct}%`;
-    el.lifeEnergyBar.style.background =
-      pct > 40 ? "var(--green)" : pct > 20 ? "var(--amber)" : "var(--red)";
-    el.lifeEnergyVal.textContent = `${pct}%`;
-
-    el.lifeXp.textContent = String(life.xp ?? 0);
-    el.lifeCredits.textContent = String(life.credits ?? 0);
-    el.lifeJobs.textContent = String(life.jobs_completed ?? 0);
-    el.lifeNextHint.textContent = life.next_stage_hint ? String(life.next_stage_hint) : "";
-  }
-
   function renderHabitat(habitat, umwelt) {
-    if (!el.habitatCard) return;
-    if (!habitat || typeof habitat !== "object") {
-      el.habitatCard.style.display = "none";
-      return;
-    }
-    el.habitatCard.style.display = "";
-    const completed = Array.isArray(habitat.completed_challenges) ? habitat.completed_challenges.length : 0;
-    const open = Array.isArray(habitat.open_challenges) ? habitat.open_challenges : [];
-    const active = habitat.active_challenge;
-    el.habitatBadge.textContent = active
-      ? `Active: ${active.id} (T${active.tier || 1})`
-      : `Completed: ${completed} · Open: ${open.length}`;
+    const completed = habitat && Array.isArray(habitat.completed_challenges) ? habitat.completed_challenges.length : 0;
+    const open = habitat && Array.isArray(habitat.open_challenges) ? habitat.open_challenges : [];
+    const active = habitat && habitat.active_challenge;
 
     const temp = (umwelt && umwelt.temperament) || {};
     const tempEntries = [
@@ -436,11 +355,13 @@
         <span class="desire-score">open</span>
       </div>
     `);
-    el.habitatChallenges.innerHTML =
-      compRows.concat(chRows).join("") || '<div class="empty-state">Немає активних викликів.</div>';
+    const activeRow = active
+      ? `<div class="desire-item dominant"><span class="desire-name">★ Active: ${esc(active.id)} (T${esc(active.tier || 1)})</span><span class="desire-score">${esc(active.title || "")}</span></div>`
+      : `<div class="desire-item"><span class="desire-name">Completed: ${completed} · Open: ${open.length}</span><span class="desire-score">—</span></div>`;
+    el.habitatChallenges.innerHTML = [activeRow, ...compRows, ...chRows].join("") || '<div class="empty-state">Немає активних викликів.</div>';
 
-    const journal = Array.isArray(habitat.journal) ? [...habitat.journal].reverse() : [];
-    const openQ = Array.isArray(umwelt && umwelt.open_questions) ? umwelt.open_questions : [];
+    const journal = habitat && Array.isArray(habitat.journal) ? [...habitat.journal].reverse() : [];
+    const openQ = umwelt && Array.isArray(umwelt.open_questions) ? umwelt.open_questions : [];
     const jRows = journal.slice(0, 4).map((j) => `
       <div class="desire-item">
         <span class="desire-name">📓 ${esc(j.title)}: ${esc(j.body)}</span>
@@ -453,8 +374,7 @@
         <span class="desire-score">idea</span>
       </div>
     `);
-    el.habitatJournal.innerHTML =
-      jRows.concat(qRows).join("") || '<div class="empty-state">Журнал відкриттів поки порожній.</div>';
+    el.habitatJournal.innerHTML = jRows.concat(qRows).join("") || '<div class="empty-state">Журнал відкриттів поки порожній.</div>';
   }
 
   function renderContextGraph(cg) {
@@ -487,11 +407,10 @@
   function renderAll(state) {
     if (!state || typeof state !== "object") return;
     renderHeader(state);
-    renderHabitat(state.habitat, state.umwelt);
-    renderLife(state.life);
     renderSoul(state.soul, state.umwelt);
     renderTrace(state.history);
     renderWorkspace(state.files, state.puppets);
+    renderHabitat(state.habitat, state.umwelt);
     renderContextGraph(state.context_graph);
     renderMemory(state);
   }
@@ -505,90 +424,58 @@
     }
   }
 
-  el.btnHbStart.addEventListener("click", async () => {
-    try {
-      setBusy(true, "Запуск Heartbeat...");
-      const data = await api("/api/brain/heartbeat", {
-        method: "POST",
-        body: JSON.stringify({ session_id: activeSessionId(), action: "start", interval_s: 4.0 }),
-      });
-      renderAll(data);
-      setBusy(false, "Heartbeat активний");
-    } catch (err) {
-      setBusy(false, `Помилка: ${err.message}`);
-    }
-  });
-
-  el.btnHbPause.addEventListener("click", async () => {
-    try {
-      setBusy(true, "Пауза Heartbeat...");
-      const data = await api("/api/brain/heartbeat", {
-        method: "POST",
-        body: JSON.stringify({ session_id: activeSessionId(), action: "pause" }),
-      });
-      renderAll(data);
-      setBusy(false, "Heartbeat на паузі");
-    } catch (err) {
-      setBusy(false, `Помилка: ${err.message}`);
-    }
-  });
-
-  el.btnTick.addEventListener("click", async () => {
-    try {
-      setBusy(true, "Виконання кроку...");
-      const data = await api("/api/brain/tick", {
-        method: "POST",
-        body: JSON.stringify({ session_id: activeSessionId(), force: true }),
-      });
-      renderAll(data);
-      setBusy(false, "Крок завершено");
-    } catch (err) {
-      setBusy(false, `Помилка: ${err.message}`);
-    }
-  });
-
-  if (el.btnHabitat) {
-    el.btnHabitat.addEventListener("click", async () => {
-      try {
-        setBusy(true, "Запуск Digital Habitat...");
-        const data = await api("/api/brain/reset", {
-          method: "POST",
-          body: JSON.stringify({ session_id: activeSessionId(), mode: "habitat" }),
-        });
-        renderAll(data);
-        setBusy(false, "Digital Habitat активний");
-      } catch (err) {
-        setBusy(false, `Помилка: ${err.message}`);
-      }
+  function renderHelp() {
+    const lines = Object.entries(COMMANDS).map(([cmd, def]) => {
+      const note = def.note || def.help || "";
+      return `<div class="desire-item"><span class="desire-name">${esc(cmd)}</span><span class="desire-score">${esc(note)}</span></div>`;
     });
+    el.traceList.innerHTML = `
+      <div class="trace-item">
+        <div class="trace-meta"><span>Команди</span></div>
+        ${lines.join("")}
+      </div>`;
   }
 
-  el.btnReset.addEventListener("click", async () => {
+  async function runCommand(cmd, rest) {
+    if (cmd === "/help") {
+      renderHelp();
+      return;
+    }
+    const def = COMMANDS[cmd];
+    if (!def || !def.path) {
+      el.statusNote.textContent = `Невідома команда ${cmd}. /help`;
+      return;
+    }
+    setBusy(true, def.note || "Команда...");
     try {
-      setBusy(true, "Скидання мозку...");
-      const data = await api("/api/brain/reset", {
-        method: "POST",
-        body: JSON.stringify({ session_id: activeSessionId() }),
-      });
+      const body = { ...def.body, session_id: activeSessionId() };
+      const data = await api(def.path, { method: def.method, body: JSON.stringify(body) });
       renderAll(data);
-      setBusy(false, "Скинуто");
+      setBusy(false, def.note || "Готово");
     } catch (err) {
       setBusy(false, `Помилка: ${err.message}`);
     }
-  });
+  }
 
   el.perceiveForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = el.perceiveInput.value.trim();
     if (!text) return;
-    const kind = el.perceiveKind.value;
+    el.perceiveInput.value = "";
+
+    // Text drives everything: a leading slash is a command, otherwise a message.
+    if (text.startsWith("/")) {
+      const [cmd, ...restArr] = text.split(/\s+/);
+      await runCommand(cmd, restArr.join(" "));
+      return;
+    }
+
     try {
       setBusy(true, "Сприйняття...");
       const data = await api("/api/brain/perceive", {
         method: "POST",
-        body: JSON.stringify({ session_id: activeSessionId(), text, kind }),
+        body: JSON.stringify({ session_id: activeSessionId(), text, kind: "user" }),
       });
-      el.perceiveInput.value = "";
       renderAll(data);
       setBusy(false, "Оброблено");
     } catch (err) {
@@ -598,16 +485,11 @@
 
   function connectSse() {
     const es = new EventSource("/api/stream/brain");
-    es.onopen = () => {
-      el.sseDot.classList.add("connected");
-    };
-    es.onerror = () => {
-      el.sseDot.classList.remove("connected");
-    };
+    es.onopen = () => el.sseDot.classList.add("connected");
+    es.onerror = () => el.sseDot.classList.remove("connected");
     const handleEvent = (ev) => {
       try {
-        const data = JSON.parse(ev.data);
-        renderAll(data);
+        renderAll(JSON.parse(ev.data));
       } catch {
         refreshState();
       }
@@ -618,9 +500,7 @@
   }
 
   if (el.sessionSelect) {
-    el.sessionSelect.addEventListener("change", () => {
-      refreshState();
-    });
+    el.sessionSelect.addEventListener("change", refreshState);
   }
 
   loadSessions();

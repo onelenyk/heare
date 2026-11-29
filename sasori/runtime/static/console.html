@@ -21,48 +21,31 @@
         <select id="session-select" class="badge badge-muted" aria-label="Сесія" title="Активна сесія мозку">
           <option value="">default</option>
         </select>
-        <span class="badge badge-muted" id="badge-profile">Profile: —</span>
         <span class="badge badge-muted" id="badge-llm">Offline</span>
-        <span class="badge badge-muted" id="badge-heartbeat">Heartbeat OFF</span>
         <span class="badge badge-accent" id="badge-tick">Tick 0</span>
-        <span class="badge badge-muted" id="badge-budget">Budget $0.0000</span>
       </div>
     </header>
 
     <main class="grid-main">
       <!-- Left Column -->
       <section class="col-left">
-        <div class="card controls-card">
-          <div class="controls-row">
-            <button class="btn btn-primary" id="btn-hb-start">▶ Heartbeat</button>
-            <button class="btn" id="btn-hb-pause">⏸ Pause</button>
-            <button class="btn" id="btn-tick">+1 Tick</button>
-            <button class="btn btn-primary" id="btn-habitat">🔬 Digital Habitat</button>
-            <button class="btn btn-danger" id="btn-reset">↺ Reset</button>
-          </div>
-          <span class="status-note" id="status-note">Готово</span>
-        </div>
-
         <div class="card perceive-card">
           <div class="card-header">
-            <h2>Сприйняття та Дія (Chat / Perceive)</h2>
+            <h2>Розмова</h2>
+            <span class="status-note" id="status-note">Готово</span>
           </div>
           <form class="perceive-form" id="perceive-form">
-            <select id="perceive-kind" aria-label="Kind">
-              <option value="user">user</option>
-              <option value="event">event</option>
-            </select>
             <input
               type="text"
               id="perceive-input"
-              placeholder="Надішліть повідомлення або подію для мозку..."
+              placeholder="Повідомлення мозку… або /команда (/help для списку)"
               autocomplete="off"
             />
             <button type="submit" class="btn btn-primary" id="btn-send">Send</button>
           </form>
 
           <div class="trace-list" id="trace-list">
-            <div class="empty-state">Історія кроків порожня. Надішліть імпульс або запустіть Heartbeat.</div>
+            <div class="empty-state">Історія кроків порожня.</div>
           </div>
         </div>
 
@@ -82,74 +65,30 @@
 
       <!-- Right Column -->
       <section class="col-right">
-        <div class="card habitat-card" id="habitat-card" style="display: none;">
-          <div class="card-header">
-            <h2>Digital Habitat</h2>
-            <span class="badge badge-accent" id="habitat-badge">Open Lab</span>
-          </div>
-          <div class="desires-list" id="habitat-temperament"></div>
-          <div class="memory-section" style="margin-top: 10px;">
-            <h3>Competence &amp; Challenges</h3>
-            <div class="desires-list" id="habitat-challenges"></div>
-          </div>
-          <div class="memory-section" style="margin-top: 10px;">
-            <h3>Journal &amp; Open Questions</h3>
-            <div class="desires-list" id="habitat-journal"></div>
-          </div>
-        </div>
-
-        <div class="card life-card" id="life-card" style="display: none;">
-          <div class="card-header">
-            <h2>Life Stage &amp; Growth</h2>
-            <span class="badge badge-accent" id="life-stage-badge">👶 Немовля</span>
-          </div>
-          <div class="soul-bars">
-            <div class="soul-row">
-              <span class="soul-label">Energy</span>
-              <div class="bar-track">
-                <div class="bar-fill" id="life-energy-bar" style="width: 100%; background: var(--green);"></div>
-              </div>
-              <span class="soul-val" id="life-energy-val">100%</span>
-            </div>
-          </div>
-          <div class="desires-list" style="margin-top: 10px;">
-            <div class="desire-item">
-              <span class="desire-name">XP</span>
-              <span class="desire-score" id="life-xp">0</span>
-            </div>
-            <div class="desire-item">
-              <span class="desire-name">Credits</span>
-              <span class="desire-score" id="life-credits">0</span>
-            </div>
-            <div class="desire-item">
-              <span class="desire-name">Jobs completed</span>
-              <span class="desire-score" id="life-jobs">0</span>
-            </div>
-          </div>
-          <p class="subtitle" id="life-next-hint" style="margin-top: 10px;"></p>
-        </div>
-
         <div class="card soul-card">
           <div class="card-header">
-            <h2>Soul Monitor</h2>
+            <h2>Душа та Воля</h2>
             <span class="badge badge-muted" id="soul-gate">gate: —</span>
           </div>
           <div class="soul-bars" id="soul-bars"></div>
-        </div>
-
-        <div class="card desires-card">
-          <div class="card-header">
-            <h2>Competing Desires</h2>
-            <span class="pill-count" id="desires-count">0</span>
-          </div>
           <div class="desires-list" id="desires-list">
             <div class="empty-state">Немає активних бажань.</div>
           </div>
         </div>
 
+        <div class="card habitat-card" id="habitat-card">
+          <div class="card-header">
+            <h2>Середовище</h2>
+            <span class="badge badge-accent" id="mode-badge">free_life</span>
+          </div>
+          <div class="desires-list" id="habitat-temperament"></div>
+          <div class="desires-list" id="habitat-challenges"></div>
+          <div class="desires-list" id="habitat-journal"></div>
+        </div>
+
         <div class="card memory-card">
           <div class="card-header">
-            <h2>Context &amp; Memory</h2>
+            <h2>Пам'ять</h2>
           </div>
 
           <div class="memory-section">
