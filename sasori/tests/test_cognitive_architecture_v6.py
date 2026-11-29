@@ -4,11 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from sasori.core.life import LifeEngine
 from sasori.core.proactive import ProactiveAgent
 from sasori.core.soul import MAX_INACTIVE_DESIRES, SoulEngine
 from sasori.core.world_model import WorldKnowledge
-from sasori.runtime.graph import _detect_repeating_cycle, _select_budget_lane
+from sasori.runtime.graph import (
+    LangGraphAgentRunner,
+    _detect_repeating_cycle,
+    _select_budget_lane,
+)
+from sasori.sandbox.dev_sandbox import DevSandboxEnv
 from sasori.sandbox.life_world import JOB_BOARD, LifeWorldEnv, _offline_life_planner
 
 
@@ -140,6 +147,38 @@ def test_graph_cycle_detector_and_budget_lane_routing(tmp_path: Path) -> None:
     agent.core.budget.spent_slow_usd = agent.core.budget.slow_cap_usd
     assert _select_budget_lane(agent) is None
     agent.close()
+
+
+@pytest.mark.asyncio
+async def test_read_only_exploration_is_not_blocked_by_anti_loop(tmp_path: Path) -> None:
+    """Repeated read-only exploration (list_files x3) must not trip the anti-loop guard.
+
+    Regression for benchmark T24: a puppet-synthesis task was blocked by
+    "Anti-loop guard: 'list_files()' was called 3+ times consecutively",
+    even though listing the workspace is a legitimate zero-cost observation.
+    """
+    env = DevSandboxEnv(tmp_path / "ws", scenario_id="free_life")
+    agent = ProactiveAgent("Sasori-ReadOnly", tmp_path / "capsule")
+    runner = LangGraphAgentRunner(checkpoint_db=tmp_path / "ckpt.sqlite")
+    try:
+        # A fallback planner that insists on listing files every step.
+        def _list_planner(_obs: dict[str, object], _agent: ProactiveAgent) -> tuple[str, str, str]:
+            return ("Inspect the workspace.", "list_files", "")
+
+        for _ in range(3):
+            res = await runner.step(
+                agent,
+                env,
+                thread_id="dev:readonly",
+                fallback_planner=_list_planner,
+            )
+            assert res["blocked_reason"] == "", (
+                f"read-only list_files was blocked: {res['blocked_reason']}"
+            )
+            assert res["action"] == "list_files"
+    finally:
+        await runner.aclose()
+        agent.close()
 
 
 def test_life_engine_novel_read_flag(tmp_path: Path) -> None:

@@ -1111,7 +1111,11 @@ class LangGraphAgentRunner:
             block_msg = "Execution budget is exhausted. Choose a zero-cost or terminal action."
         else:
             recent = _recent_tool_calls(messages)
-            cycle_reason = _detect_repeating_cycle(recent, action, arg)
+            cycle_reason = (
+                ""
+                if action in _ZERO_COST_READ_ONLY_TOOLS
+                else _detect_repeating_cycle(recent, action, arg)
+            )
             if cycle_reason:
                 reason = cycle_reason
                 block_msg = (
