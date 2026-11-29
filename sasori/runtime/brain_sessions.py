@@ -55,6 +55,7 @@ class BrainSession:
     agent: ProactiveAgent
     env: DevSandboxEnv | LifeWorldEnv | DigitalHabitatEnv
     mode: str = "free_life"
+    persona: str = "pragmatic"
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     history: list[dict[str, object]] = field(default_factory=list)
     seq: int = 0
@@ -162,6 +163,7 @@ class BrainSession:
             "session_id": self.session_id,
             "tenant_id": self.tenant_id,
             "mode": self.mode,
+            "persona": self.persona,
             "scenario_id": getattr(
                 self.env,
                 "scenario_id",
@@ -251,6 +253,7 @@ class BrainSessionManager:
         session_id: str = "default",
         tenant_id: str = "default",
         mode: str = "free_life",
+        persona: str = "pragmatic",
     ) -> BrainSession:
         """Return an existing BrainSession or create a new isolated one."""
         sid = sanitize_session_id(session_id, default="default")
@@ -295,7 +298,7 @@ class BrainSessionManager:
         agent = ProactiveAgent(
             f"Sasori-Brain-{sid}",
             session_dir / "agent",
-            persona="pragmatic",
+            persona=persona,
             personal_goal="",
             client=self._client,
         )
@@ -306,6 +309,7 @@ class BrainSessionManager:
             agent=agent,
             env=env,
             mode=norm_mode,
+            persona=persona,
         )
         self._sessions[sid] = session
         return session
@@ -317,6 +321,7 @@ class BrainSessionManager:
                 "session_id": sess.session_id,
                 "tenant_id": sess.tenant_id,
                 "mode": sess.mode,
+                "persona": sess.persona,
                 "tick": sess.env.tick,
                 "heartbeat_running": sess.heartbeat_running,
                 "last_error": sess.last_error,

@@ -36,6 +36,7 @@ from openai import OpenAIError
 from pydantic import BaseModel, Field
 
 from sasori.core.loop import PerceivedInput
+from sasori.core.personas import persona_prompt
 from sasori.core.ports import NoOpTelemetry, TelemetryPort, ToolPort
 from sasori.core.proactive import (
     Environment,
@@ -887,6 +888,7 @@ class LangGraphAgentRunner:
                         )
                     ),
                     f"Pinned invariants: {json.dumps(state.get('pinned_invariants', []), ensure_ascii=False)}",
+                    f"Persona: {persona_prompt(agent.persona)}",
                 ]
                 if ctx.rules:
                     rules_txt = [

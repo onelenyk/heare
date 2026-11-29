@@ -57,9 +57,16 @@ class _CompositeTelemetry:
 
 
 # Five sessions that exist from startup: the console and external clients can
-# address them by id without creating anything first. A sixth, "default", is
-# still created lazily by /api/brain/state for backward compatibility.
-SEED_SESSIONS: tuple[str, ...] = ("s1", "s2", "s3", "s4", "s5")
+# address them by id without creating anything first. Each carries its own
+# persona so distinct scenarios can be tested side by side. A sixth, "default",
+# is still created lazily by /api/brain/state for backward compatibility.
+SEED_SESSIONS: dict[str, str] = {
+    "s1": "hacker",
+    "s2": "poet",
+    "s3": "scientist",
+    "s4": "guardian",
+    "s5": "skeptic",
+}
 
 
 @dataclass
@@ -323,9 +330,9 @@ def create_fastapi_app(
                 openrouter_active=openrouter_active,
             )
             # Five hardcoded sessions exist from startup so the console and any
-            # client can address them by id immediately.
-            for _sid in SEED_SESSIONS:
-                state.brain_manager.get_or_create(session_id=_sid)
+            # client can address them by id immediately, each with its persona.
+            for _sid, _persona in SEED_SESSIONS.items():
+                state.brain_manager.get_or_create(session_id=_sid, persona=_persona)
             for adapter in _parse_mcp_adapters_from_env():
                 await adapter.open()
                 state.mcp_adapters.append(adapter)

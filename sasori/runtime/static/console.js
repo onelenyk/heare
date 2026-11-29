@@ -106,13 +106,19 @@
   async function loadSessions() {
     try {
       const data = await api("/api/brain/sessions");
-      const sessions = (data.sessions || []).map((s) => s.session_id);
-      if (!sessions.includes("default")) sessions.unshift("default");
-      if (!sessions.includes(activeSessionId())) sessions.push(activeSessionId());
+      const sessions = (data.sessions || []).map((s) => ({
+        id: s.session_id,
+        persona: s.persona || "",
+      }));
+      if (!sessions.some((s) => s.id === "default")) sessions.unshift({ id: "default", persona: "" });
+      if (!sessions.some((s) => s.id === activeSessionId())) sessions.push({ id: activeSessionId(), persona: "" });
       if (el.sessionSelect) {
         const current = activeSessionId();
         el.sessionSelect.innerHTML = sessions
-          .map((sid) => `<option value="${esc(sid)}"${sid === current ? " selected" : ""}>${esc(sid)}</option>`)
+          .map((s) => {
+            const label = s.persona ? `${s.id} · ${esc(s.persona)}` : s.id;
+            return `<option value="${esc(s.id)}"${s.id === current ? " selected" : ""}>${label}</option>`;
+          })
           .join("");
       }
     } catch {

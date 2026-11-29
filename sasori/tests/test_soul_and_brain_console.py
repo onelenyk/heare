@@ -141,3 +141,31 @@ def test_create_puppet_rejects_syntax_error(tmp_path: Path) -> None:
         assert not (agent.capsule.puppets_dir / "bad.py").exists()
     finally:
         agent.close()
+
+
+def test_persona_catalog_distinct_and_default_fallback() -> None:
+    """Persona prompts are distinct, and unknown personas fall back to pragmatic."""
+    from sasori.core.personas import PERSONAS, persona_prompt
+
+    assert persona_prompt("hacker") != persona_prompt("poet")
+    assert persona_prompt("scientist") != persona_prompt("guardian")
+    assert persona_prompt("nonexistent") == persona_prompt("pragmatic")
+    assert persona_prompt(None) == persona_prompt("pragmatic")
+    assert "hacker" in PERSONAS and "poet" in PERSONAS
+
+
+def test_seed_sessions_carry_distinct_personas(tmp_path: Path) -> None:
+    """The five startup sessions each have their own persona exposed via /api/brain/sessions."""
+    from sasori.runtime.fastapi_app import SEED_SESSIONS
+
+    assert len(SEED_SESSIONS) == 5
+    personas = set(SEED_SESSIONS.values())
+    assert len(personas) == 5  # all distinct
+
+    app = create_fastapi_app(tmp_path, use_openrouter=False)
+    with TestClient(app) as client:
+        r = client.get("/api/brain/sessions")
+        assert r.status_code == 200
+        by_id = {s["session_id"]: s.get("persona") for s in r.json()["sessions"]}
+        for sid, persona in SEED_SESSIONS.items():
+            assert by_id.get(sid) == persona, f"{sid} should be {persona}, got {by_id.get(sid)}"
