@@ -32,6 +32,7 @@
     badgeHeartbeat: document.getElementById("badge-heartbeat"),
     badgeTick: document.getElementById("badge-tick"),
     badgeBudget: document.getElementById("badge-budget"),
+    sessionSelect: document.getElementById("session-select"),
     statusNote: document.getElementById("status-note"),
     btnHbStart: document.getElementById("btn-hb-start"),
     btnHbPause: document.getElementById("btn-hb-pause"),
@@ -95,6 +96,28 @@
       throw new Error(`${resp.status}: ${text}`);
     }
     return resp.json();
+  }
+
+  function activeSessionId() {
+    const v = (el.sessionSelect && el.sessionSelect.value) || "";
+    return v || "default";
+  }
+
+  async function loadSessions() {
+    try {
+      const data = await api("/api/brain/sessions");
+      const sessions = (data.sessions || []).map((s) => s.session_id);
+      if (!sessions.includes("default")) sessions.unshift("default");
+      if (!sessions.includes(activeSessionId())) sessions.push(activeSessionId());
+      if (el.sessionSelect) {
+        const current = activeSessionId();
+        el.sessionSelect.innerHTML = sessions
+          .map((sid) => `<option value="${esc(sid)}"${sid === current ? " selected" : ""}>${esc(sid)}</option>`)
+          .join("");
+      }
+    } catch {
+      /* console unreachable or sessions not ready */
+    }
   }
 
   function renderHeader(state) {
@@ -469,7 +492,7 @@
 
   async function refreshState() {
     try {
-      const data = await api("/api/brain/state");
+      const data = await api(`/api/brain/state?session_id=${encodeURIComponent(activeSessionId())}`);
       renderAll(data);
     } catch (err) {
       el.statusNote.textContent = `Помилка: ${err.message}`;
@@ -481,7 +504,7 @@
       setBusy(true, "Запуск Heartbeat...");
       const data = await api("/api/brain/heartbeat", {
         method: "POST",
-        body: JSON.stringify({ action: "start", interval_s: 4.0 }),
+        body: JSON.stringify({ session_id: activeSessionId(), action: "start", interval_s: 4.0 }),
       });
       renderAll(data);
       setBusy(false, "Heartbeat активний");
@@ -495,7 +518,7 @@
       setBusy(true, "Пауза Heartbeat...");
       const data = await api("/api/brain/heartbeat", {
         method: "POST",
-        body: JSON.stringify({ action: "pause" }),
+        body: JSON.stringify({ session_id: activeSessionId(), action: "pause" }),
       });
       renderAll(data);
       setBusy(false, "Heartbeat на паузі");
@@ -509,7 +532,7 @@
       setBusy(true, "Виконання кроку...");
       const data = await api("/api/brain/tick", {
         method: "POST",
-        body: JSON.stringify({ force: true }),
+        body: JSON.stringify({ session_id: activeSessionId(), force: true }),
       });
       renderAll(data);
       setBusy(false, "Крок завершено");
@@ -524,7 +547,7 @@
         setBusy(true, "Запуск Digital Habitat...");
         const data = await api("/api/brain/reset", {
           method: "POST",
-          body: JSON.stringify({ mode: "habitat" }),
+          body: JSON.stringify({ session_id: activeSessionId(), mode: "habitat" }),
         });
         renderAll(data);
         setBusy(false, "Digital Habitat активний");
@@ -537,7 +560,10 @@
   el.btnReset.addEventListener("click", async () => {
     try {
       setBusy(true, "Скидання мозку...");
-      const data = await api("/api/brain/reset", { method: "POST", body: "{}" });
+      const data = await api("/api/brain/reset", {
+        method: "POST",
+        body: JSON.stringify({ session_id: activeSessionId() }),
+      });
       renderAll(data);
       setBusy(false, "Скинуто");
     } catch (err) {
@@ -554,7 +580,7 @@
       setBusy(true, "Сприйняття...");
       const data = await api("/api/brain/perceive", {
         method: "POST",
-        body: JSON.stringify({ text, kind }),
+        body: JSON.stringify({ session_id: activeSessionId(), text, kind }),
       });
       el.perceiveInput.value = "";
       renderAll(data);
@@ -585,6 +611,13 @@
     es.addEventListener("brain.heartbeat", handleEvent);
   }
 
+  if (el.sessionSelect) {
+    el.sessionSelect.addEventListener("change", () => {
+      refreshState();
+    });
+  }
+
+  loadSessions();
   refreshState();
   connectSse();
   setInterval(refreshState, 15000);

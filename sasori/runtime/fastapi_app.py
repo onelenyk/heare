@@ -56,6 +56,12 @@ class _CompositeTelemetry:
             sink.emit(event_type, payload)
 
 
+# Five sessions that exist from startup: the console and external clients can
+# address them by id without creating anything first. A sixth, "default", is
+# still created lazily by /api/brain/state for backward compatibility.
+SEED_SESSIONS: tuple[str, ...] = ("s1", "s2", "s3", "s4", "s5")
+
+
 @dataclass
 class _RuntimeState:
     target_dir: Path
@@ -316,6 +322,10 @@ def create_fastapi_app(
                 state.target_dir / "brain_sessions",
                 openrouter_active=openrouter_active,
             )
+            # Five hardcoded sessions exist from startup so the console and any
+            # client can address them by id immediately.
+            for _sid in SEED_SESSIONS:
+                state.brain_manager.get_or_create(session_id=_sid)
             for adapter in _parse_mcp_adapters_from_env():
                 await adapter.open()
                 state.mcp_adapters.append(adapter)
