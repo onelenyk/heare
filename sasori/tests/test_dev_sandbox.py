@@ -58,6 +58,32 @@ def test_write_patch_miss_shows_file_content(tmp_path: Path) -> None:
     assert "Retry write_patch" in msg
 
 
+def test_run_tests_targets_specific_file(tmp_path: Path) -> None:
+    """run_tests accepts a file target, runs only it, and rejects escapes."""
+    env = DevSandboxEnv(tmp_path / "ws", scenario_id="free_life")
+
+    # Add a broken test that would fail the whole suite.
+    ok_w, _ = env.execute(
+        "Sasori-T10", "write_file", "test_broken.py::def test_boom():\n    assert False\n"
+    )
+    assert ok_w is True
+
+    # A passing file stays green even though the broken file exists -> only that
+    # file was collected.
+    ok, _ = env.execute("Sasori-T10", "run_tests", "test_notes.py")
+    assert ok is True
+    assert env.tests_passed is True
+
+    # The broken file, run in isolation, reports failure.
+    ok, out = env.execute("Sasori-T10", "run_tests", "test_broken.py")
+    assert ok is False
+    assert "test_broken.py" in out
+
+    # A path escaping the workspace is rejected without running pytest.
+    ok, out = env.execute("Sasori-T10", "run_tests", "../../outside.py")
+    assert ok is False
+    assert "Invalid test target" in out
+
 
 @pytest.mark.asyncio
 async def test_dev_sandbox_fixes_bug_and_synthesizes_puppet(tmp_path: Path) -> None:

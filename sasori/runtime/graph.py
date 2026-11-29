@@ -1428,6 +1428,10 @@ class LangGraphAgentRunner:
 
         thought = state.get("last_thought", "")
         say_text = state.get("say", "")
+        agent.umwelt.record_investigation_step(action)
+        if say_text:
+            # An expressed conclusion ends the read-only investigation streak.
+            agent.umwelt.clear_investigation_streak()
         agent.last_thought = thought
         agent.last_action = f"{action}({arg})" if arg else action
         agent.last_tool_result = f"{agent.last_action} -> {'ok' if ok else 'FAIL'}:\n{bounded_result[:1600]}"

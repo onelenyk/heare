@@ -24,6 +24,28 @@ TEMPERAMENT_SIMPLEX_SUM = 2.4
 TEMPERAMENT_MIN = 0.15
 TEMPERAMENT_MAX = 0.95
 TEMPERAMENT_BASELINE: tuple[float, float, float, float] = (0.65, 0.55, 0.70, 0.50)
+# A stuck read-only investigation streak is a felt pressure, not a command:
+# repeated read-only steps lower coherence until the agent feels the need to
+# conclude (STABILIZE/CONNECT pressure rises) and the Volition Gate opens.
+READ_ONLY_INVESTIGATION_ACTIONS: frozenset[str] = frozenset(
+    {"read_file", "search_code", "list_files", "inspect_habitat", "read_journal", "status"}
+)
+MUTATING_ACTIONS: frozenset[str] = frozenset(
+    {
+        "write_file",
+        "write_patch",
+        "run_tests",
+        "run_script",
+        "create_puppet",
+        "delegate",
+        "submit_job",
+        "complete_challenge",
+        "record_journal",
+        "set_will",
+    }
+)
+INVESTIGATION_STREAK_THRESHOLD = 4
+INVESTIGATION_COHERENCE_PENALTY = 0.10
 
 
 def _clamp01(value: float) -> float:
@@ -343,6 +365,7 @@ class UmweltEngine:
         self._cycle_cost_usd: float = 0.0
         self.zero_progress_gates: int = 0
         self.last_cycle_efficiency: float = 0.0
+        self._investigation_streak: int = 0
         self._load()
 
     def _load(self) -> None:
@@ -401,6 +424,7 @@ class UmweltEngine:
         self.open_questions.clear()
         self._recent_channel_ok.clear()
         self.zero_progress_gates = 0
+        self._investigation_streak = 0
         self.save()
 
     def family_learning_progress(self, family: str) -> float:
@@ -701,6 +725,30 @@ class UmweltEngine:
 
         self.interoception.clamp()
         self.save()
+
+    def record_investigation_step(self, action: str) -> None:
+        """Track consecutive read-only steps so a stuck investigation feels like pressure.
+
+        A long streak of read-only steps (reading, searching, listing) without a
+        mutating action or an expressed conclusion lowers coherence, which raises
+        STABILIZE/CONNECT pressure. That pressure later opens the Volition Gate via
+        the normal evaluate_volition_gate() path — it never forces a mode here.
+        """
+        if action in MUTATING_ACTIONS:
+            self._investigation_streak = 0
+            return
+        if action not in READ_ONLY_INVESTIGATION_ACTIONS:
+            return
+        self._investigation_streak += 1
+        if self._investigation_streak >= INVESTIGATION_STREAK_THRESHOLD:
+            self.interoception.coherence = _clamp01(
+                max(0.2, self.interoception.coherence - INVESTIGATION_COHERENCE_PENALTY)
+            )
+            self.save()
+
+    def clear_investigation_streak(self) -> None:
+        """An expressed conclusion (a `say`) ends the read-only investigation streak."""
+        self._investigation_streak = 0
 
     def consolidate_stillness(self, summary_note: str) -> str:
         """Cognitive defragmentation during stillness/sleep: record open question and lower surprise."""

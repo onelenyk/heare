@@ -323,19 +323,26 @@ class DevSandboxEnv:
             return True, self.last_event
 
         if act == "run_tests":
+            cmd = [
+                sys.executable,
+                "-B",
+                "-m",
+                "pytest",
+                "-q",
+                "-W",
+                "ignore::DeprecationWarning",
+                "--tb=short",
+                "--maxfail=3",
+            ]
+            if target:
+                safe = self._safe_path(target)
+                if safe is None:
+                    self.failed_actions += 1
+                    return False, f"Invalid test target '{target}'."
+                cmd.append(str(safe))
             try:
                 proc = subprocess.run(
-                    [
-                        sys.executable,
-                        "-B",
-                        "-m",
-                        "pytest",
-                        "-q",
-                        "-W",
-                        "ignore::DeprecationWarning",
-                        "--tb=short",
-                        "--maxfail=3",
-                    ],
+                    cmd,
                     cwd=str(self.workspace_dir),
                     check=False,
                     capture_output=True,

@@ -119,6 +119,44 @@ def test_broken_tests_raise_stabilize_pressure_and_open_choice(tmp_path: Path) -
     assert umw.will.mode == "STABILIZE"
 
 
+def test_investigation_streak_lowers_coherence_and_opens_gate(tmp_path: Path) -> None:
+    """A stuck read-only streak must feel like pressure, not a command.
+
+    Chain: 4+ consecutive read-only steps -> coherence falls below its clean
+    value -> STABILIZE pressure rises past resolve -> the Volition Gate opens
+    for a conscious choice, while the mode is never forced.
+    """
+    umw = UmweltEngine("agent-investigate", tmp_path / "umwelt.json")
+    umw.commit_will("EXPLORE", "Map the workspace", rationale="r", resolve=0.55)
+    clean = umw.interoception.coherence
+    assert clean == 1.0
+
+    # A mutating action resets the streak.
+    umw.record_investigation_step("write_file")
+    assert umw._investigation_streak == 0
+
+    # Four read-only steps accumulate the streak and lower coherence (felt).
+    for _ in range(4):
+        umw.record_investigation_step("read_file")
+    assert umw._investigation_streak == 4
+    assert umw.interoception.coherence < clean
+    assert umw.mode_pressures()["STABILIZE"] > 0.0
+
+    # An expressed conclusion (say) clears the streak.
+    umw.clear_investigation_streak()
+    assert umw._investigation_streak == 0
+
+    # Hold the course for a few outcomes, then the felt pressure opens the gate
+    # via evaluate_volition_gate — never by forcing the mode.
+    umw.will.resolve = 0.05
+    for _ in range(3):
+        umw.record_outcome(action="run_tests", ok=True, novelty=False, task_family="")
+        umw.evaluate_volition_gate()
+
+    assert umw.will.volition_gate_open is True
+    assert umw.will.mode == "EXPLORE"
+
+
 def test_count_invalid_py_files_detects_broken_helper(tmp_path: Path) -> None:
     """The counter finds a non-test .py that no longer compiles — the broken.py case."""
     ws = tmp_path / "ws"
