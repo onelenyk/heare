@@ -45,7 +45,7 @@ from sasori.core.proactive import (
     ProactiveAgent,
 )
 from sasori.runtime.config import RuntimeConfig
-from sasori.runtime.monitor import _count_invalid_py_files
+from sasori.runtime.monitor import MonitorLoop
 from sasori.skills import SKILLS
 
 logger = logging.getLogger(__name__)
@@ -467,6 +467,7 @@ class LangGraphAgentRunner:
         )
         self.openrouter_api_key = openrouter_api_key
         self.telemetry: TelemetryPort = telemetry if telemetry is not None else NoOpTelemetry()
+        self.monitor: MonitorLoop = MonitorLoop()
         self._exit_stack: AsyncExitStack | None = None
         self._checkpointer: BaseCheckpointSaver | None = None
         self._graph: CompiledStateGraph | None = None
@@ -834,23 +835,18 @@ class LangGraphAgentRunner:
             active_family = "self_build"
         has_user_msg = bool(agent.pending_user_message.strip())
 
-        raw_ws = getattr(ctx.env, "workspace_dir", None)
-        if raw_ws is None:
-            raw_ws = getattr(getattr(ctx.env, "dev_env", None), "workspace_dir", None)
-        workspace_dir = raw_ws if isinstance(raw_ws, Path) else None
-        invalid_files = await asyncio.to_thread(_count_invalid_py_files, workspace_dir)
-
+        # Deterministic oversight (coherence + volition gate) lives in the
+        # monitor, not inline in the actor's plan step.
         await asyncio.to_thread(
-            agent.umwelt.update_interoception,
+            self.monitor.run_tick,
+            agent,
+            ctx.env,
             budget_ratio=(llm_rem / llm_cap) if api_key else 1.0,
-            channel_ok=True,
             tests_healthy=tests_healthy,
             dirty_files_count=dirty_count,
             known_files_count=len(agent.world_model.files),
             total_files_count=len(file_names),
             active_family=active_family,
-            has_user_msg=has_user_msg,
-            invalid_files_count=invalid_files,
         )
 
         dom = agent.soul.dominant_desire()

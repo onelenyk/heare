@@ -8,9 +8,9 @@ from sasori.core.proactive import ProactiveAgent
 from sasori.core.umwelt import UNIVERSAL_MODES, SkillCompetence, UmweltEngine
 from sasori.runtime.graph import (
     _classify_task_family,
-    _count_invalid_py_files,
     _select_budget_lane,
 )
+from sasori.runtime.monitor import _count_invalid_py_files
 from sasori.sandbox.life_world import LifeWorldEnv
 
 
