@@ -45,7 +45,7 @@ from sasori.core.proactive import (
     ProactiveAgent,
 )
 from sasori.runtime.config import RuntimeConfig
-from sasori.runtime.monitor import MonitorLoop
+from sasori.runtime.monitor import CriticLoop, MonitorLoop
 from sasori.skills import SKILLS
 
 logger = logging.getLogger(__name__)
@@ -493,6 +493,7 @@ class LangGraphAgentRunner:
         self.openrouter_api_key = openrouter_api_key
         self.telemetry: TelemetryPort = telemetry if telemetry is not None else NoOpTelemetry()
         self.monitor: MonitorLoop = MonitorLoop()
+        self.critic: CriticLoop = CriticLoop()
         self._exit_stack: AsyncExitStack | None = None
         self._checkpointer: BaseCheckpointSaver | None = None
         self._graph: CompiledStateGraph | None = None
@@ -839,19 +840,11 @@ class LangGraphAgentRunner:
         ai_msg: AIMessage | None = None
         fallback_reason = ""
 
-        # Update Digital Umwelt interoception & align Working World Model before planning.
-        llm_cap = max(
-            0.0001,
-            agent.core.budget.fast_cap_usd + agent.core.budget.slow_cap_usd,
-        )
-        llm_rem = max(
-            0.0,
-            agent.core.budget.remaining("fast") + agent.core.budget.remaining("slow"),
-        )
+        # Align the Working World Model before planning. The felt-state update
+        # (interoception + volition gate) now lives in the parallel monitor loop;
+        # the actor only reads agent.umwelt here.
         obs_files = ctx.obs.get("files")
         file_names = [str(f) for f in obs_files] if isinstance(obs_files, list) else []
-        dirty_count = sum(1 for fn in file_names if fn.startswith(('"', "'")) or " " in fn)
-        tests_healthy = bool(ctx.obs.get("tests_passed", True))
         active_job = ctx.obs.get("active_job") or ctx.obs.get("active_challenge")
         avail_jobs = ctx.obs.get("available_jobs") or ctx.obs.get("open_challenges")
         first_avail = (
@@ -859,27 +852,7 @@ class LangGraphAgentRunner:
             if isinstance(avail_jobs, list) and avail_jobs and isinstance(avail_jobs[0], dict)
             else ""
         )
-        if isinstance(active_job, dict) and active_job.get("family"):
-            active_family = str(active_job["family"])
-        elif isinstance(active_job, dict) or first_avail:
-            active_family = "simple_contract"
-        else:
-            active_family = "self_build"
         has_user_msg = bool(agent.pending_user_message.strip())
-
-        # Deterministic oversight (coherence + volition gate) lives in the
-        # monitor, not inline in the actor's plan step.
-        await asyncio.to_thread(
-            self.monitor.run_tick,
-            agent,
-            ctx.env,
-            budget_ratio=(llm_rem / llm_cap) if api_key else 1.0,
-            tests_healthy=tests_healthy,
-            dirty_files_count=dirty_count,
-            known_files_count=len(agent.world_model.files),
-            total_files_count=len(file_names),
-            active_family=active_family,
-        )
 
         dom = agent.soul.dominant_desire()
         agent.world_model.sync_intent(
@@ -1608,12 +1581,9 @@ class LangGraphAgentRunner:
         self, state: SasoriGraphState, config: RunnableConfig
     ) -> dict[str, object]:
         ctx = _extract_step_ctx(config)
-        tick = state.get("tick", 0)
         is_done = bool(state.get("done") or ctx.env.is_done())
-        is_milestone = tick > 0 and tick % 10 == 0
-        if not ctx.reflected and (is_done or is_milestone):
-            ctx.reflected = True
-            ctx.reflection_result = await asyncio.to_thread(ctx.agent.reflect_episode, ctx.env)
+        # Reflection (the critic) moved out of the actor into the parallel
+        # CriticLoop; this node only propagates episode completion.
         return {"done": is_done}
 
     async def _telemetry_flush(

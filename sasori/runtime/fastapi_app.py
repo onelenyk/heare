@@ -24,6 +24,7 @@ from sasori.runtime.brain_sessions import BrainSession, BrainSessionManager
 from sasori.runtime.cluster import LangfuseTelemetryAdapter, RuntimeProfileConfig
 from sasori.runtime.config import RuntimeConfig
 from sasori.runtime.mcp_adapter import McpToolAdapter
+from sasori.runtime.monitor import compute_monitor_inputs
 from sasori.runtime.observability import (
     ACTIVE_BRAIN_SESSIONS,
     configure_json_logging,
@@ -43,6 +44,12 @@ logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent.parent / "microscope" / "static"
 RUNTIME_STATIC_DIR = Path(__file__).resolve().parent / "static"
 _JSON_BODY = Body(default_factory=dict)
+# The monitor loop runs slower than the actor: it holds the felt-state update
+# (coherence + volition gate) on its own cadence instead of every actor tick.
+_MONITOR_INTERVAL_S = 5.0
+# The critic (reflection) is the slowest loop: LLM reflection only matters on
+# real failure or episode end, so it sleeps much longer than the monitor.
+_CRITIC_INTERVAL_S = 30.0
 
 
 class _CompositeTelemetry:
@@ -590,6 +597,8 @@ def create_fastapi_app(
 
         session = _get_brain_session(brain_manager, sid)
         await session.stop_heartbeat()
+        await session.stop_monitor()
+        await session.stop_critic()
         if action == "start":
 
             async def _heartbeat_loop() -> None:
@@ -636,6 +645,62 @@ def create_fastapi_app(
                         )
 
             session.heartbeat_task = asyncio.create_task(_heartbeat_loop())
+
+            async def _monitor_loop() -> None:
+                while True:
+                    await asyncio.sleep(_MONITOR_INTERVAL_S)
+                    try:
+                        async with session.lock:
+
+                            def _tick() -> None:
+                                inputs = compute_monitor_inputs(
+                                    session.agent,
+                                    session.env,
+                                    api_key_present=bool(state.openrouter_active),
+                                )
+                                graph_runner.monitor.run_tick(
+                                    session.agent, session.env, **inputs
+                                )
+
+                            await asyncio.to_thread(_tick)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        logger.exception(
+                            "Monitor loop failed for session %s",
+                            session.session_id,
+                        )
+                        async with session.lock:
+                            session.last_error = str(exc)
+
+            session.monitor_task = asyncio.create_task(_monitor_loop())
+
+            async def _critic_loop() -> None:
+                while True:
+                    await asyncio.sleep(_CRITIC_INTERVAL_S)
+                    try:
+                        async with session.lock:
+                            reflected = await asyncio.to_thread(
+                                graph_runner.critic.run_tick,
+                                session.agent,
+                                session.env,
+                            )
+                        if reflected:
+                            logger.info(
+                                "Critic reflected for session %s",
+                                session.session_id,
+                            )
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        logger.exception(
+                            "Critic loop failed for session %s",
+                            session.session_id,
+                        )
+                        async with session.lock:
+                            session.last_error = str(exc)
+
+            session.critic_task = asyncio.create_task(_critic_loop())
 
         async with session.lock:
             brain_snap = await _build_brain_state_unlocked(

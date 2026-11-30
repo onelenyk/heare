@@ -21,10 +21,11 @@ Sasori — автономний когнітивний агент. Істота 
 Плюс **наглядач** (`runtime/monitor.py`) — детермінований, дивиться збоку:
 coherence (чи компілюється код), volition gate.
 
-Деталі — у трьох дизайн-документах:
+Деталі — у чотирьох дизайн-документах:
 - `architecture-two-layer.md` — межа «істота vs інструмент».
 - `architecture-mind-acts.md` — воля = стан, решта = дія.
 - `architecture-two-loops.md` — два лупи (actor + monitor), два канали, математика.
+- `architecture-multi-loop.md` — N лупи навколо одного стану: кандидат → воротар-увага → commit → broadcast.
 
 ## Що реалізовано (в коді, тестується)
 

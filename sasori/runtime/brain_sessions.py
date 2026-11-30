@@ -62,6 +62,8 @@ class BrainSession:
     seq: int = 0
     reflected: bool = False
     heartbeat_task: asyncio.Task[None] | None = None
+    monitor_task: asyncio.Task[None] | None = None
+    critic_task: asyncio.Task[None] | None = None
     last_error: str = ""
 
     @property
@@ -122,6 +124,24 @@ class BrainSession:
         """Cancel and await the session's background heartbeat task if running."""
         task = self.heartbeat_task
         self.heartbeat_task = None
+        if task is not None and not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    async def stop_monitor(self) -> None:
+        """Cancel and await the session's background monitor loop if running."""
+        task = self.monitor_task
+        self.monitor_task = None
+        if task is not None and not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    async def stop_critic(self) -> None:
+        """Cancel and await the session's background critic loop if running."""
+        task = self.critic_task
+        self.critic_task = None
         if task is not None and not task.done():
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
