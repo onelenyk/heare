@@ -1,3 +1,4 @@
+from sasori.skills import SKILLS
 from sasori.skills.shell import SHELL_TOOL, run_shell
 
 
@@ -22,3 +23,10 @@ def test_timeout_returns_124():
 def test_shell_tool_shape():
     assert SHELL_TOOL["name"] == "shell"
     assert "command" in SHELL_TOOL["params"].model_json_schema()["properties"]
+
+
+def test_registry_holds_shell_in_one_shape():
+    assert [t["name"] for t in SKILLS] == ["shell"]
+    for key in ("name", "description", "params", "impl"):
+        assert key in SHELL_TOOL
+    assert callable(SHELL_TOOL["impl"])

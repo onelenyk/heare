@@ -159,7 +159,9 @@ async def test_read_only_exploration_is_not_blocked_by_anti_loop(tmp_path: Path)
     """
     env = DevSandboxEnv(tmp_path / "ws", scenario_id="free_life")
     agent = ProactiveAgent("Sasori-ReadOnly", tmp_path / "capsule")
-    runner = LangGraphAgentRunner(checkpoint_db=tmp_path / "ckpt.sqlite")
+    # Empty key forces the deterministic fallback planner (no LLM), so the
+    # legacy list_files action is what actually runs.
+    runner = LangGraphAgentRunner(checkpoint_db=tmp_path / "ckpt.sqlite", openrouter_api_key="")
     try:
         # A fallback planner that insists on listing files every step.
         def _list_planner(_obs: dict[str, object], _agent: ProactiveAgent) -> tuple[str, str, str]:

@@ -75,6 +75,11 @@ def test_execute_skill_runs_typed_args_without_string_roundtrip() -> None:
     assert ok is False
     assert "invalid shell args" in result
 
+    # Gemini sometimes emits the legacy {"arg": ...} shape; a lone arg maps to command.
+    ok, result = _execute_skill(SHELL_TOOL, {"arg": "echo hi"})
+    assert ok is True
+    assert "hi" in result
+
 
 def test_habitat_tool_binding_is_o1_without_puppet_bloat(tmp_path: Path) -> None:
     ws = tmp_path / "ws"
@@ -104,8 +109,6 @@ def test_habitat_tool_binding_is_o1_without_puppet_bloat(tmp_path: Path) -> None
     # The guard resolves allowed tools from ctx.skill_map, not just all_tools():
     # skills must be present there too, or the guard blocks them.
     assert "shell" in ctx.skill_map
-    assert "read_file" in ctx.skill_map
-    assert "write_file" in ctx.skill_map
     agent.close()
 
 

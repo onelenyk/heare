@@ -220,8 +220,14 @@ def _execute_skill(skill: dict, tc_args: object) -> tuple[bool, str]:
     LLM binds — so there is no string round-trip to corrupt.
     """
     params_model = skill["params"]
+    if not isinstance(tc_args, dict):
+        tc_args = {}
+    # Gemini (via OpenRouter) sometimes emits the legacy {"arg": ...} shape for
+    # shell instead of {"command": ...}. Normalize a lone "arg" into "command".
+    if skill["name"] == "shell" and "command" not in tc_args and isinstance(tc_args.get("arg"), str):
+        tc_args = {"command": tc_args["arg"]}
     try:
-        parsed = params_model.model_validate(tc_args if isinstance(tc_args, dict) else {})
+        parsed = params_model.model_validate(tc_args)
     except ValidationError as exc:
         return False, f"invalid {skill['name']} args: {exc}"
 

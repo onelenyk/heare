@@ -53,7 +53,9 @@ async def test_run_subagent_delegates_and_reports_changes(tmp_path: Path) -> Non
     (parent_ws / "notes.py").write_text("old\n", encoding="utf-8")
 
     parent = ProactiveAgent("Sasori-Orchestrator", tmp_path / "parent-capsule")
-    runner = LangGraphAgentRunner(checkpoint_db=tmp_path / "cp.sqlite")
+    # Empty key forces the deterministic fallback planner (no LLM), so the
+    # sub-agent follows the given read/rewrite/verify script exactly.
+    runner = LangGraphAgentRunner(checkpoint_db=tmp_path / "cp.sqlite", openrouter_api_key="")
 
     # A deterministic sub-agent: read once, then rewrite the file, then done.
     seen = {"steps": 0}
