@@ -33,6 +33,18 @@ def test_typed_tool_arg_serialization_handles_colons_and_arrows() -> None:
     assert _serialize_tool_args("read_file", {"path": "notes.py"}) == "notes.py"
     # Legacy fallback still works
     assert _serialize_tool_args("read_file", {"arg": "notes.py"}) == "notes.py"
+    # run_tests carries an optional target — one source of truth (the schema).
+    assert _serialize_tool_args("run_tests", {"target": "sasori/tests/test_core.py"}) == "sasori/tests/test_core.py"
+    assert _serialize_tool_args("run_tests", {"target": ""}) == ""
+
+
+def test_run_tests_schema_accepts_target() -> None:
+    """The run_tests typed schema exposes target; the LLM sees it, not a bare arg string."""
+    from sasori.runtime.graph import _TYPED_TOOL_SCHEMAS
+
+    schema = _TYPED_TOOL_SCHEMAS["run_tests"]
+    assert "target" in schema.model_fields
+    assert schema.model_fields["target"].default == ""
 
 
 def test_habitat_tool_binding_is_o1_without_puppet_bloat(tmp_path: Path) -> None:

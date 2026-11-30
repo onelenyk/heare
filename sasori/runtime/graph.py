@@ -108,6 +108,16 @@ class _RunScriptInput(BaseModel):
     args: str = Field(default="", description="Optional space-separated CLI arguments.")
 
 
+class _RunTestsInput(BaseModel):
+    target: str = Field(
+        default="",
+        description=(
+            "Optional relative test file or path to run only that target; "
+            "leave empty to run the whole workspace suite."
+        ),
+    )
+
+
 class _SetWillInput(BaseModel):
     mode: Literal["EXPLORE", "BUILD", "STABILIZE", "CONNECT", "STILLNESS"] = Field(
         description="Universal operating mode."
@@ -143,7 +153,7 @@ class _RecallInput(BaseModel):
 _TYPED_TOOL_SCHEMAS: dict[str, type[BaseModel]] = {
     "inspect_habitat": _NoArgsInput,
     "list_files": _NoArgsInput,
-    "run_tests": _NoArgsInput,
+    "run_tests": _RunTestsInput,
     "complete_challenge": _NoArgsInput,
     "sense": _NoArgsInput,
     "rest": _NoArgsInput,
@@ -188,6 +198,8 @@ def _serialize_tool_args(action: str, tc_args: object) -> str:
         return f"{tc_args.get('title', '')}::{tc_args.get('entry_text', '')}"
     if action == "remember":
         return f"{tc_args.get('key', '')}={tc_args.get('value', '')}"
+    if action == "run_tests":
+        return str(tc_args.get("target", ""))
     for key in ("path", "query", "challenge_id", "arg"):
         if key in tc_args:
             return str(tc_args.get(key, ""))
