@@ -36,7 +36,7 @@ def test_monitor_tick_lowers_coherence_on_invalid_files(tmp_path: Path) -> None:
     (env.workspace_dir / "broken.py").write_text("def f(:\n", encoding="utf-8")
     agent = ProactiveAgent("o1-agent", tmp_path / "cap")
 
-    monitor = MonitorLoop(period_s=5.0)
+    monitor = MonitorLoop()
     report = monitor.run_tick(
         agent,
         env,

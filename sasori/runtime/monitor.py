@@ -2,8 +2,8 @@
 
 The actor loop acts on the world (plan/guard/exec). The monitor loop watches
 the actor and manages the agent's internal state: coherence from ground-truth
-compile checks, the volition gate, and (eventually) memory consolidation. This
-is all DETERMINISTIC and cheap, so it can run every monitor tick.
+compile checks and the volition gate. This is DETERMINISTIC and cheap, so it
+can run every monitor tick.
 
 The rare deep reflection ("why am I stuck?") stays LLM — that is
 `loop.run_operational_reflection`, called sparingly, not here. This is the
@@ -12,7 +12,6 @@ hybrid: deterministic oversight often, LLM reflection rarely.
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 
 from sasori.core.proactive import Environment, ProactiveAgent
@@ -39,16 +38,7 @@ def _count_invalid_py_files(workspace_dir: Path | None) -> int:
 
 
 class MonitorLoop:
-    """Deterministic overseer; runs slower than the actor loop.
-
-    `period_s` is the time between monitor ticks. The monitor never blocks the
-    actor: it reads the world (files on disk, the journal) and writes the
-    agent's internal state (coherence, will), which the actor reads on its next
-    step.
-    """
-
-    def __init__(self, period_s: float = 5.0) -> None:
-        self.period_s = period_s
+    """Deterministic overseer. One `run_tick` is one oversight pass."""
 
     def run_tick(
         self,
@@ -92,25 +82,3 @@ class MonitorLoop:
             "coherence": intero.get("coherence", 1.0),
             "volition_gate_open": bool(agent.umwelt.will.volition_gate_open),
         }
-
-    async def run_forever(
-        self,
-        agent: ProactiveAgent,
-        env: Environment,
-        *,
-        collect: object,
-    ) -> None:
-        """Run the monitor forever, one tick per `period_s`.
-
-        `collect` is a callable returning the kwargs for `run_tick` (budget_ratio,
-        tests_healthy, dirty_files_count, known_files_count, total_files_count,
-        active_family). It is resolved fresh each tick so the monitor sees the
-        current world, not a stale snapshot.
-        """
-        if not callable(collect):
-            raise TypeError("collect must be a callable returning run_tick kwargs")
-        while True:
-            kwargs = collect()
-            if isinstance(kwargs, dict):
-                await asyncio.to_thread(self.run_tick, agent, env, **kwargs)
-            await asyncio.sleep(self.period_s)

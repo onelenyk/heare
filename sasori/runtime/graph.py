@@ -45,7 +45,7 @@ from sasori.core.proactive import (
     ProactiveAgent,
 )
 from sasori.runtime.config import RuntimeConfig
-from sasori.runtime.monitor import MonitorLoop, _count_invalid_py_files
+from sasori.runtime.monitor import _count_invalid_py_files
 from sasori.skills import SKILLS
 
 logger = logging.getLogger(__name__)
