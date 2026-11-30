@@ -49,6 +49,21 @@ def test_run_tests_schema_accepts_target() -> None:
     assert schema.model_fields["target"].default == ""
 
 
+def test_internal_acts_vs_coordination_tools_are_disjoint(tmp_path: Path) -> None:
+    """Internal acts (self) and coordination tools (other agents) are separate sets."""
+    agent = ProactiveAgent("o1-agent", tmp_path / "cap")
+    internal = {t.name for t in agent.internal_acts()}
+    coordination = {t.name for t in agent.coordination_tools()}
+
+    assert {"set_will", "recall", "remember", "create_puppet"} <= internal
+    assert {"shared_write", "shared_read"} == coordination
+    assert internal.isdisjoint(coordination)
+    # Back-compat: native_tools still exposes the union in one list.
+    assert internal <= {t.name for t in agent.native_tools()}
+    assert coordination <= {t.name for t in agent.native_tools()}
+    agent.close()
+
+
 def test_execute_skill_runs_typed_args_without_string_roundtrip() -> None:
     """Skills execute through their Pydantic params, never a `::`-joined string."""
     ok, result = _execute_skill(SHELL_TOOL, {"command": "echo hi"})

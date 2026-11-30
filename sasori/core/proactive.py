@@ -638,8 +638,13 @@ class ProactiveAgent:
     def close(self) -> None:
         self.core.close()
 
-    def native_tools(self) -> list[ToolSpec]:
-        """Return SasoriCore's existing tools + capsule puppets without hiding anything."""
+    def internal_acts(self) -> list[ToolSpec]:
+        """Acts on the self — will, memory, self-build — not tools on the world.
+
+        These are the agent's own muscles (choosing a mode, recalling a fact,
+        building itself a helper). They are dispatched separately from external
+        hands (shell/read_file/write_file) so the boundary is explicit.
+        """
         tools = [
             ToolSpec(
                 name="recall",
@@ -671,6 +676,23 @@ class ProactiveAgent:
                 args_hint="MODE::commitment::rationale::resolve",
                 source="native",
             ),
+        ]
+        if self.capsule.puppets_dir.is_dir():
+            for p in sorted(self.capsule.puppets_dir.iterdir()):
+                if p.is_file():
+                    tools.append(
+                        ToolSpec(
+                            name=f"puppet:{p.name}",
+                            description=f"Run capsule puppet '{p.name}'",
+                            args_hint="json_or_arg",
+                            source="puppet",
+                        )
+                    )
+        return tools
+
+    def coordination_tools(self) -> list[ToolSpec]:
+        """Coordination with other agents via shared state — external, not self-state."""
+        return [
             ToolSpec(
                 name="shared_write",
                 description=(
@@ -687,18 +709,10 @@ class ProactiveAgent:
                 source="native",
             ),
         ]
-        if self.capsule.puppets_dir.is_dir():
-            for p in sorted(self.capsule.puppets_dir.iterdir()):
-                if p.is_file():
-                    tools.append(
-                        ToolSpec(
-                            name=f"puppet:{p.name}",
-                            description=f"Run capsule puppet '{p.name}'",
-                            args_hint="json_or_arg",
-                            source="puppet",
-                        )
-                    )
-        return tools
+
+    def native_tools(self) -> list[ToolSpec]:
+        """Back-compat: internal acts + coordination tools, in that order."""
+        return self.internal_acts() + self.coordination_tools()
 
     def all_tools(self, env: Environment) -> list[ToolSpec]:
         return self.native_tools() + env.tools(self.agent_id)
