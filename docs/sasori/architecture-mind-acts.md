@@ -1,41 +1,51 @@
-# Sasori — Mind vs Hands: the second half of Phase 2
+# Sasori — Will, Self-acts, and Hands: the second half of Phase 2
 
-> Статус: дизайн, узгоджений до реалізації. Доповнює `architecture-two-layer.md`.
+> Статус: дизайн, виправлений після критики. Доповнює `architecture-two-layer.md`.
 
-## Проблема, яку розв'язуємо
+## Проблема
 
-Перша половина Фази 2 розділила **код**: `internal_acts()` (set_will, recall,
-remember, create_puppet) vs `coordination_tools()` (shared_*), і підключила
-зовнішні skills через typed протокол. Але **вираження** ще не розділене:
+Перша половина Фази 2 розділила **код** (`internal_acts()` vs `coordination_tools()`,
+підключила зовнішні skills через typed протокол). Але **вираження** ще не
+розділене: `set_will`, `recall`, `remember`, `create_puppet` досі є
+`tool_calls`, які LLM кличе нарівні з `shell`. Єдиний реальний акт волі
+(`umwelt.commit_will`) має єдиного прод-викликача — обробник тула `set_will`.
 
-- `set_will`, `recall`, `remember`, `create_puppet` досі є `tool_calls`, які
-  LLM кличе **нарівні** з `shell`/`read_file`/`write_file`.
-- Єдиний реальний акт волі (`umwelt.commit_will`) має єдиного прод-викликача —
-  обробник тула `set_will` (`proactive.py`). Тобто воля = «тул за викликом».
+## Дві осі — правильна модель
 
-Ціль цієї фази: **внутрішні акти виражаються через структурований вивід
-(стан), а не через tool_call (команду).** Зовнішні тули лишаються tool_calls.
+Внутрішні акти не можна зливати в один кошик. Є **дві осі**:
 
-## Принцип: два канали вираження
+| | **Стан** (вибір, без результату) | **Дія** (запит-відповідь) |
+|---|---|---|
+| **На себе** | `will` | `recall` / `remember` / `create_puppet` |
+| **На світ** | — | `shell` / `read_file` / `write_file` / `shared_*` |
+
+- **Стан** (`will`) — «я обираю BUILD». Нема результату назад. **Не тул.**
+- **Дія** — дає результат назад (згадане, записане, створений тул, вміст,
+  вивід). Це tool_call, незалежно від того, діє вона на себе чи на світ.
+
+Помилка першої версії дизайну: злиття «стану» з «діями на себе» в один
+`MindDecision`. Виправлення: **тільки воля — structured output; решта — дії.**
+
+## Фінальна модель — три категорії, два механізми
 
 ```
-MIND (стан)            HANDS (дія)
-структурований вивід   tool_call + JSON Schema
-─────────────          ─────────────────────
-will (воля)            shell
-recall / remember      read_file
-build_puppet           write_file
-thought / say / goal   shared_write / shared_read
-                       (legacy env tools — відпадуть)
+ВОЛЯ (стан)
+   structured output (VolitionDecision), ТІЛЬКИ коли volition gate відкритий
+   → commit_will (внутрішній цикл). Рідкісна подія.
+
+ДІЯ НА СЕБЕ (self-acts)   tool_call, source="self"
+   recall / remember / create_puppet
+
+ДІЯ НА СВІТ (world-tools) tool_call, source="world"
+   shell / read_file / write_file / shared_write / shared_read
 ```
 
-- **MIND** — LLM повертає Pydantic-об'єкт (`MindDecision`). Це *внутрішнє
-  життя*: що я відчуваю, що обираю, що пам'ятаю. Не «команда».
-- **HANDS** — LLM повертає `tool_call`. Це *дія на світ*.
+**Ключова вигода:** подвоєння LLM-викликів зникає. Воля — рідкісна подія
+(gate відкривається не щокроку). Звичайний крок = один виклик (self-act або
+world-tool). Вольовий крок = один structured виклик. Жодного «mind перед
+кожним act».
 
-Один канал не підмінює інший. Воля — поле, shell — тул.
-
-## Структура MindDecision
+## Структура VolitionDecision
 
 ```python
 class WillChoice(BaseModel):
@@ -44,60 +54,12 @@ class WillChoice(BaseModel):
     rationale: str = Field(default="", description="Why this mode/commitment.")
     resolve: float = Field(default=0.65, ge=0.2, le=0.95)
 
-class MemoryPut(BaseModel):
-    key: str = Field(description="Short memory key.")
-    value: str = Field(description="Fact to remember.")
-
-class PuppetSpec(BaseModel):
-    filename: str = Field(pattern=r"^[a-zA-Z0-9_-]+\.py$")
-    code: str = Field(description="Python source of the helper.")
-
-class MindDecision(BaseModel):
-    """The agent's inner life this tick."""
+class VolitionDecision(BaseModel):
+    """The agent's conscious choice when the volition gate is open."""
     thought: str = ""
     say: str = ""
     self_goal: str = ""
-    will: WillChoice | None = None       # change of will (volition gate open)
-    recall: str | None = None            # keyword to search memory
-    remember: MemoryPut | None = None    # fact to store
-    build_puppet: PuppetSpec | None = None
-    intent: Literal["act", "rest"] = "rest"
-
-class VolitionDecision(MindDecision):
-    """Narrowed mind model when the volition gate is open: will is REQUIRED."""
-    will: WillChoice
-```
-
-## Два вузли замість одного `_plan_llm`
-
-### Вузол 1 — `mind_node` (структурований вивід)
-
-1. Будує системний промпт **без** описів внутрішніх актів як тулів — вони
-   тепер поля `MindDecision`, описані в промпті як «ваші внутрішні акти».
-2. `llm.with_structured_output(MindDecision)` (або `VolitionDecision`, якщо
-   gate відкритий) `.ainvoke(msgs)`.
-3. Застосовує внутрішні акти **в порядку**:
-   - `will` → `umwelt.commit_will(mode, commitment, rationale, resolve)`
-   - `remember` → `memory.record_lesson("memory", f"{key}={value}")`
-   - `recall` → `memory.search_fts(query, limit=4)` + `active_facts()` +
-     `lessons_for("memory")` → результат кладе в контекст (для act, якщо буде)
-   - `build_puppet` → `compile()` перевірка + запис у `capsule.puppets_dir`
-4. Повертає `thought`, `say`, `self_goal`, `intent`, результати внутрішніх
-   актів.
-
-### Вузол 2 — `act_node` (tool_call, лише якщо intent == "act")
-
-1. `bind_tools([shell, read_file, write_file, shared_write, shared_read] +
-   legacy env tools)` — **зовнішні руки**, не внутрішні акти.
-2. `llm.ainvoke(msgs + mind-результат)` → `tool_call`.
-3. Далі як зараз: `tool_guard` → `sandbox_exec`.
-
-### Роутінг
-
-```
-mind_node
-   ├── intent == "act"  → act_node → tool_guard → sandbox_exec
-   └── intent == "rest" → reflect_and_tune (без act)
+    will: WillChoice  # REQUIRED — gate open means a will must be chosen
 ```
 
 ## Переосмислення volition_phase
@@ -105,69 +67,61 @@ mind_node
 Зараз gate відкритий → LLM звужується до **тільки** `set_will` tool,
 `tool_choice="required"`. Це «воля як тул».
 
-Нове: gate відкритий → `mind_node` використовує `VolitionDecision`
-(`will` обов'язковий, не None), `intent` завжди `"rest"` (воля — самодостатній
-акт, не дія на світ). Результат: LLM *виражає* волю, внутрішній цикл
-`commit_will` її *застосовує*. Нема tool_call.
+Нове: gate відкритий → `_plan_llm` використовує
+`llm.with_structured_output(VolitionDecision)` замість `bind_tools`. LLM
+*виражає* волю, `_plan_llm` викликає `commit_will`. Жодного tool_call.
 
-## Вартість (чесно)
+В усіх інших кроках `_plan_llm` працює як зараз — `bind_tools` зі списком дій
+(self + world), без `set_will` у списку.
 
-| Крок | LLM-викликів |
-|---|---|
-| rest (внутрішнє життя: recall/remember/will/думка) | **1** (mind) |
-| act (дія на світ) | **2** (mind + act) |
+## Зміни в `_build_lc_tools`
 
-Act-кроки подорожчають удвічі. Компенсація:
-- mind-виклик дешевший (нема описів 6+ тулів у промпті).
-- Багато кроків тепер rest (recall/remember/will), де раніше був «тул +
-  результат» — тепер один виклик.
+1. `set_will` **видалити** зі списку тулів повністю.
+2. `recall` / `remember` / `create_puppet` — лишити, але з `source="self"`.
+3. `shell` / `read_file` / `write_file` / `shared_*` — `source="world"`.
 
-Оптимізація (фаза 2+, не зараз): якщо воля/пам'ять не змінюються і попередній
-mind був `"act"`, пропустити mind і йти одразу в act. Передчасна — спершу
-переконатись, що розділення працює.
+Диспетчеризація в `_sandbox_exec_node` не змінюється: self-acts ідуть через
+`_run_native_tool` (як зараз), world-tools через `_execute_skill` / `env.execute`.
 
 ## Міграція (3 кроки, кожен перевірюваний)
 
-1. **Додати `MindDecision` + `mind_node`**, не чіпаючи наявний `_plan_llm`.
-   Паралельно, тимчасово: внутрішні акти ще як тули. Перевірити, що
-   mind-виклик коректно виробляє will/recall/remember (юніт-тест на
-   `_apply_mind_acts`).
-2. **Переключити застосування** внутрішніх актів з `_run_native_tool` на
-   `mind_node._apply_mind_acts`. Прибрати `set_will`/`recall`/`remember`/
-   `create_puppet` з `_build_lc_tools` (більше не tool_calls). Оновити
-   контрактні тести.
-3. **Прибрати JSON-fallback** (замінити на structured-output fallback) і
-   legacy `ProactiveAgent._plan_with_llm`, якщо він уже не використовується.
+1. **Додати `VolitionDecision` + structured-виклик для gate**, не чіпаючи
+   наявний `set_will` тул. Паралельно, тимчасово. Перевірити юніт-тестом,
+   що `commit_will` викликається з `VolitionDecision.will`.
+2. **Переключити** gate-кроки на structured (прибрати `set_will` тул з
+   `bind_tools`). Оновити контрактні тести.
+3. **Позначити source="self"/"world"** і прибрати JSON-fallback на користь
+   structured fallback.
 
 ## Тести, які зміняться (з аудиту)
 
-- `test_umwelt_v7.py:208` — set_will як native tool → замінити на
-  `commit_will` напряму або `_apply_mind_acts`.
+- `test_umwelt_v7.py:208` — set_will як native tool → замінити на `commit_will`
+  напряму або через structured.
 - `test_production_tools_and_lanes.py:29` — `_serialize_tool_args("set_will")`
   → видалити (воля більше не string-тул).
 - `test_production_tools_and_lanes.py:74` — `"set_will" in names` → змінити:
   set_will **не** в списку тулів.
-- `test_mini_world.py:62` — `recall`/`remember` в tool_names → прибрати.
+- `test_mini_world.py:62` — `recall`/`remember` в tool_names → лишаються
+  (source="self"), але перевірити source.
 - `test_delegation.py`, `test_soul_and_brain_console.py`,
-  `test_phase1_ports.py` — `create_puppet`/`shared_*` через
-  `_run_native_tool` → `shared_*` лишаються тулами (координація), а
-  `create_puppet` переїжджає в `_apply_mind_acts`.
+  `test_phase1_ports.py` — `create_puppet`/`shared_*` через `_run_native_tool`
+  → без змін (лишаються діями).
 
 ## Чого НЕ робимо
 
-- НЕ зливаємо mind і hands в один structured output (втратили б JSON Schema
-  для зовнішніх тулів — LLM без bind_tools гірше валідує args).
-- НЕ видаляємо `commit_will`/`_run_native_tool` — вони стають внутрішнім
-  виконавцем, просто змінюється канал, який їх кличе.
-- НЕ чіпаємо `shared_*` — це зовнішня координація, лишається tool_call.
+- НЕ зливаємо will з recall/remember/create_puppet в один structured output
+  (стан ≠ дія).
+- НЕ переводимо зовнішні тули на structured output (втратили б JSON Schema
+  для args).
+- НЕ видаляємо `commit_will`/`_run_native_tool` — вони лишаються внутрішнім
+  виконавцем; змінюється лише канал вираження волі.
+- НЕ чіпаємо `shared_*` — зовнішня координація, tool_call.
 
 ## Критерії успіху
 
-1. `set_will`/`recall`/`remember`/`create_puppet` **відсутні** в `_build_lc_tools`.
-2. Воля змінюється тільки через `MindDecision.will` → `commit_will`, ніколи
-   через tool_call.
-3. Зовнішні тули (`shell`/`read_file`/`write_file`/`shared_*`) лишаються
-   `tool_calls` з typed JSON Schema.
-4. `volition_phase` більше не звужує до tool_call — він звужує до
-   `VolitionDecision`.
-5. 100+ тестів зелених, core-чистота тримається.
+1. `set_will` **відсутній** у `_build_lc_tools` — воля більше не tool_call.
+2. Воля змінюється тільки через `VolitionDecision.will` → `commit_will`.
+3. `recall`/`remember`/`create_puppet` — tool_calls з `source="self"`.
+4. Зовнішні тули — tool_calls з `source="world"`, typed JSON Schema.
+5. Без подвоєння викликів: кожен крок = один LLM-виклик.
+6. 100+ тестів зелених, core-чистота тримається.
