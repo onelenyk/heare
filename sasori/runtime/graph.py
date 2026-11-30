@@ -55,6 +55,10 @@ FallbackPlanner = Callable[[dict[str, object], ProactiveAgent], tuple[str, str, 
 _SUMMARY_CHAR_LIMIT = 1200
 _TOOL_RESULT_CHAR_LIMIT = 4000
 _ZERO_COST_READ_ONLY_TOOLS = frozenset({"list_files", "read_file", "search_code", "look", "recall"})
+# Legacy env tools now covered by the shell skill. We stop binding them for the
+# LLM (the agent uses shell: ls/grep/sed/pytest), but keep them in the env for
+# the deterministic offline fallback planner, which has no LLM to compose shell.
+_LEGACY_SHELL_COVERED_TOOLS = frozenset({"list_files", "search_code", "write_patch", "run_tests"})
 
 
 class SasoriGraphState(TypedDict):
@@ -751,6 +755,9 @@ class LangGraphAgentRunner:
             _register_skill(skill)
         for spec in tools:
             if is_habitat and (spec.source == "puppet" or spec.name == "create_puppet"):
+                continue
+            if spec.name in _LEGACY_SHELL_COVERED_TOOLS:
+                # shell covers these for the LLM; they stay only for offline fallback.
                 continue
             _register_tool(spec.name, spec.description, spec.args_hint)
         _register_tool(
