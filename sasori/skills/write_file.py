@@ -34,6 +34,6 @@ def run_write_file(path: str, content: str) -> WriteFileResult:
 WRITE_FILE_TOOL = {
     "name": "write_file",
     "description": "Create or overwrite a file on the agent's machine with full text content.",
-    "inputSchema": WriteFileInput.model_json_schema(),
+    "params": WriteFileInput,
     "impl": run_write_file,
 }

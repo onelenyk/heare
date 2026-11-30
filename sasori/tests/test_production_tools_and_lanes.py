@@ -8,10 +8,12 @@ from pathlib import Path
 from sasori.core.proactive import ProactiveAgent
 from sasori.runtime.graph import (
     LangGraphAgentRunner,
+    _execute_skill,
     _serialize_tool_args,
     _StepContext,
 )
 from sasori.sandbox.digital_habitat import DigitalHabitatEnv
+from sasori.skills.shell import SHELL_TOOL
 
 
 def test_typed_tool_arg_serialization_handles_colons_and_arrows() -> None:
@@ -47,6 +49,18 @@ def test_run_tests_schema_accepts_target() -> None:
     assert schema.model_fields["target"].default == ""
 
 
+def test_execute_skill_runs_typed_args_without_string_roundtrip() -> None:
+    """Skills execute through their Pydantic params, never a `::`-joined string."""
+    ok, result = _execute_skill(SHELL_TOOL, {"command": "echo hi"})
+    assert ok is True
+    assert "hi" in result
+
+    # Bad args fail validation instead of corrupting a string.
+    ok, result = _execute_skill(SHELL_TOOL, {"command": 123})
+    assert ok is False
+    assert "invalid shell args" in result
+
+
 def test_habitat_tool_binding_is_o1_without_puppet_bloat(tmp_path: Path) -> None:
     ws = tmp_path / "ws"
     env = DigitalHabitatEnv(ws, habitat_dir=tmp_path / "hab")
@@ -67,7 +81,9 @@ def test_habitat_tool_binding_is_o1_without_puppet_bloat(tmp_path: Path) -> None
     assert "delegate" in names
     assert "shared_write" in names
     assert "shared_read" in names
-    assert len(lc_tools) <= 18
+    # External skills are bound; shell is the agent's primary hand.
+    assert "shell" in names
+    assert len(lc_tools) <= 19
     agent.close()
 
 

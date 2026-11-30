@@ -49,6 +49,6 @@ def run_shell(command: str, timeout_s: float = 30.0, cwd: str = "") -> ShellResu
 SHELL_TOOL = {
     "name": "shell",
     "description": "Run a shell command on the agent's machine with full access.",
-    "inputSchema": ShellInput.model_json_schema(),
+    "params": ShellInput,
     "impl": run_shell,
 }

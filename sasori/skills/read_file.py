@@ -31,6 +31,6 @@ def run_read_file(path: str) -> ReadFileResult:
 READ_FILE_TOOL = {
     "name": "read_file",
     "description": "Read the full UTF-8 content of a file on the agent's machine.",
-    "inputSchema": ReadFileInput.model_json_schema(),
+    "params": ReadFileInput,
     "impl": run_read_file,
 }

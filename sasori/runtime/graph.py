@@ -10,7 +10,7 @@ import re
 import time
 from collections.abc import Callable
 from contextlib import AsyncExitStack
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from pathlib import Path
 from typing import Annotated, Literal, TypedDict
 from uuid import uuid4
@@ -33,7 +33,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import RemoveMessage, add_messages
 from langgraph.graph.state import CompiledStateGraph
 from openai import OpenAIError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from sasori.core.loop import PerceivedInput
 from sasori.core.personas import persona_prompt
@@ -45,6 +45,7 @@ from sasori.core.proactive import (
     ProactiveAgent,
 )
 from sasori.runtime.config import RuntimeConfig
+from sasori.skills import SKILLS
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +207,34 @@ def _serialize_tool_args(action: str, tc_args: object) -> str:
     return ""
 
 
+def _execute_skill(skill: dict, tc_args: object) -> tuple[bool, str]:
+    """Invoke a skill's impl with typed args; return (ok, rendered result).
+
+    Skills are the agent's external hands (shell, read_file, write_file). Their
+    args are validated against the Pydantic params model — the same model the
+    LLM binds — so there is no string round-trip to corrupt.
+    """
+    params_model = skill["params"]
+    try:
+        parsed = params_model.model_validate(tc_args if isinstance(tc_args, dict) else {})
+    except ValidationError as exc:
+        return False, f"invalid {skill['name']} args: {exc}"
+
+    result = skill["impl"](**parsed.model_dump())
+
+    ok = getattr(result, "ok", None)
+    if ok is None and hasattr(result, "exit_code"):
+        ok = result.exit_code == 0
+    if ok is None:
+        ok = True
+    text = (
+        json.dumps(asdict(result), ensure_ascii=False)
+        if is_dataclass(result)
+        else str(result)
+    )
+    return bool(ok), text
+
+
 @dataclass
 class _StepContext:
     """Transient per-step runtime references excluded from checkpoint serialization."""
@@ -219,6 +248,7 @@ class _StepContext:
     lessons: list[str] = field(default_factory=list)
     tool_name_map: dict[str, str] = field(default_factory=dict)
     mcp_tool_map: dict[str, ToolPort] = field(default_factory=dict)
+    skill_map: dict[str, dict] = field(default_factory=dict)
     usage_info: dict[str, object] | None = None
     guard_retries: int = 0
     reflected: bool = False
@@ -706,7 +736,37 @@ class LangGraphAgentRunner:
                 )
             )
 
+        def _register_skill(skill: dict) -> None:
+            name = str(skill["name"])
+            if name in seen_specs:
+                return
+            seen_specs.add(name)
+            base_safe = _sanitize_tool_name(name) or "tool"
+            safe = base_safe
+            suffix = 2
+            while safe in ctx.tool_name_map:
+                safe = f"{base_safe}_{suffix}"
+                suffix += 1
+            ctx.tool_name_map[safe] = name
+            ctx.skill_map[name] = skill
+
+            def _noop(**kwargs: object) -> str:
+                return f"Scheduled {name}({kwargs})"
+
+            lc_tools.append(
+                StructuredTool.from_function(
+                    func=_noop,
+                    name=safe,
+                    description=str(skill["description"]),
+                    args_schema=skill["params"],
+                )
+            )
+
         is_habitat = ctx.env.domain == "habitat"
+        # External skills take precedence over legacy env tools sharing a name
+        # (read_file, write_file); register them first.
+        for skill in SKILLS:
+            _register_skill(skill)
         for spec in tools:
             if is_habitat and (spec.source == "puppet" or spec.name == "create_puppet"):
                 continue
@@ -1286,8 +1346,11 @@ class LangGraphAgentRunner:
         if self.mcp_adapters and not ctx.mcp_tool_map:
             await self._discover_mcp_tools(ctx)
         mcp_adapter = ctx.mcp_tool_map.get(action)
+        skill = ctx.skill_map.get(action)
         if action == "delegate":
             ok, result = await self._execute_delegate(ctx, arg)
+        elif skill is not None:
+            ok, result = await asyncio.to_thread(_execute_skill, skill, tc_args)
         elif mcp_adapter is not None:
             aexecute_fn = getattr(mcp_adapter, "aexecute", None)
             if callable(aexecute_fn):
@@ -1308,13 +1371,15 @@ class LangGraphAgentRunner:
                 ok, result = await asyncio.to_thread(env.execute, agent.agent_id, action, arg)
 
         tick_now = int(state.get("tick", 0) or 0)
+        tc_path = str(tc_args.get("path", "")) if isinstance(tc_args, dict) else ""
+        tc_content = str(tc_args.get("content", "")) if isinstance(tc_args, dict) else ""
         novelty = True
         if action == "set_will":
             novelty = False
-        elif ok and action == "read_file" and arg.strip():
+        elif ok and action == "read_file" and (arg.strip() or tc_path.strip()):
             novelty = await asyncio.to_thread(
                 agent.world_model.record_file_observation,
-                arg.strip(),
+                (arg.strip() or tc_path.strip()),
                 result,
                 tick=tick_now,
             )
@@ -1325,10 +1390,16 @@ class LangGraphAgentRunner:
                 result,
             )
         elif ok and action in ("write_file", "write_patch"):
-            path_part, _, content_part = arg.partition("::")
-            rel = path_part.strip().lstrip("/")
-            if rel:
+            if tc_path.strip():
+                # Typed skill write_file: path/content come from the args model.
+                rel = tc_path.strip().lstrip("/")
+                file_content = tc_content
+            else:
+                # Legacy env write_file/write_patch: arg is "path::content".
+                path_part, _, content_part = arg.partition("::")
+                rel = path_part.strip().lstrip("/")
                 file_content = content_part
+            if rel:
                 raw_ws = getattr(ctx.env, "workspace_dir", None)
                 if raw_ws is None:
                     raw_ws = getattr(getattr(ctx.env, "dev_env", None), "workspace_dir", None)

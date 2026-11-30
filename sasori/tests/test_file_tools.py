@@ -26,18 +26,18 @@ def test_read_missing_file_reports_failure(tmp_path: Path) -> None:
 
 
 def test_registry_has_one_shape_for_all_tools() -> None:
-    """Every skill exposes {name, description, inputSchema, impl} in one shape."""
+    """Every skill exposes {name, description, params, impl} in one shape."""
     names = {t["name"] for t in SKILLS}
     assert names == {"shell", "read_file", "write_file"}
 
     for tool in SKILLS:
-        for key in ("name", "description", "inputSchema", "impl"):
+        for key in ("name", "description", "params", "impl"):
             assert key in tool, f"{tool.get('name')} missing {key}"
         assert callable(tool["impl"])
-        assert "properties" in tool["inputSchema"]
+        assert "properties" in tool["params"].model_json_schema()
 
 
 def test_shell_is_present_in_registry() -> None:
     """The shell tool — the agent's primary hand — is in the registry."""
     shell = next(t for t in SKILLS if t["name"] == "shell")
-    assert "command" in shell["inputSchema"]["properties"]
+    assert "command" in shell["params"].model_json_schema()["properties"]

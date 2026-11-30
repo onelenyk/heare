@@ -21,4 +21,4 @@ def test_timeout_returns_124():
 
 def test_shell_tool_shape():
     assert SHELL_TOOL["name"] == "shell"
-    assert "command" in SHELL_TOOL["inputSchema"]["properties"]
+    assert "command" in SHELL_TOOL["params"].model_json_schema()["properties"]
