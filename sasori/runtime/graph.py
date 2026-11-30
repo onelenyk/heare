@@ -912,6 +912,7 @@ class LangGraphAgentRunner:
                         "inspect_habitat",
                         "list_files",
                         "recall",
+                        "shell",
                     }
                     activated_names = {name for name, _ in ctx_slice.top_tools}
                     allowed_set = core_keep | activated_names
@@ -1050,10 +1051,13 @@ class LangGraphAgentRunner:
                                 0.0, round(agent.soul.affect.loneliness - 0.35, 3)
                             )
                     # Normalize tool_call name back to original ToolSpec name for guard/history.
+                    # Skills keep their typed args (no string round-trip); legacy
+                    # tools serialize to a single arg string.
+                    normalized_args = tc_args if action in ctx.skill_map else {"arg": arg}
                     normalized_calls = [
                         {
                             "name": action,
-                            "args": {"arg": arg},
+                            "args": normalized_args,
                             "id": str(tc.get("id") or f"call_{uuid4().hex[:12]}"),
                             "type": "tool_call",
                         }
@@ -1179,6 +1183,7 @@ class LangGraphAgentRunner:
         allowed_names = (
             {t.name for t in ctx.agent.all_tools(ctx.env)}
             | set(ctx.mcp_tool_map.keys())
+            | set(ctx.skill_map.keys())
             | {"delegate"}
         )
         block_msg = ""

@@ -99,6 +99,11 @@ def test_habitat_tool_binding_is_o1_without_puppet_bloat(tmp_path: Path) -> None
     # External skills are bound; shell is the agent's primary hand.
     assert "shell" in names
     assert len(lc_tools) <= 19
+    # The guard resolves allowed tools from ctx.skill_map, not just all_tools():
+    # skills must be present there too, or the guard blocks them.
+    assert "shell" in ctx.skill_map
+    assert "read_file" in ctx.skill_map
+    assert "write_file" in ctx.skill_map
     agent.close()
 
 
