@@ -24,13 +24,6 @@ def test_typed_tool_arg_serialization_handles_colons_and_arrows() -> None:
         _serialize_tool_args("write_patch", {"path": "a.py", "old_text": "x=1", "new_text": "x=2"})
         == "a.py::x=1=>x=2"
     )
-    assert (
-        _serialize_tool_args(
-            "set_will",
-            {"mode": "BUILD", "commitment": "Build parser", "rationale": "High LP", "resolve": 0.75},
-        )
-        == "BUILD::Build parser::High LP::0.75"
-    )
     assert _serialize_tool_args("run_script", {"path": "tools/check.py", "args": "--verbose"}) == "tools/check.py::--verbose"
     assert _serialize_tool_args("read_file", {"path": "notes.py"}) == "notes.py"
     # Legacy fallback still works
@@ -47,6 +40,28 @@ def test_run_tests_schema_accepts_target() -> None:
     schema = _TYPED_TOOL_SCHEMAS["run_tests"]
     assert "target" in schema.model_fields
     assert schema.model_fields["target"].default == ""
+
+
+def test_volition_decision_is_a_structured_state() -> None:
+    """The will is a structured state with a validated resolve, not a tool arg."""
+    from pydantic import ValidationError
+
+    from sasori.runtime.graph import _VolitionDecision
+
+    d = _VolitionDecision(
+        thought="t", say="s", self_goal="g",
+        will={"mode": "BUILD", "commitment": "c", "rationale": "r", "resolve": 0.7},
+    )
+    assert d.will.mode == "BUILD"
+    assert d.will.resolve == 0.7
+
+    # resolve outside [0.2, 0.95] is rejected.
+    try:
+        _VolitionDecision(will={"mode": "BUILD", "commitment": "c", "resolve": 2.0})
+    except ValidationError:
+        pass
+    else:
+        raise AssertionError("resolve out of range must be rejected")
 
 
 def test_internal_acts_vs_coordination_tools_are_disjoint(tmp_path: Path) -> None:
@@ -95,7 +110,7 @@ def test_habitat_tool_binding_is_o1_without_puppet_bloat(tmp_path: Path) -> None
     names = {t.name for t in lc_tools}
 
     assert "run_script" in names
-    assert "set_will" in names
+    assert "set_will" not in names  # the will is a structured state, not a tool
     assert "create_puppet" not in names
     assert not any(n.startswith("puppet") for n in names)
     assert "delegate" in names

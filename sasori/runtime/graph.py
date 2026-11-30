@@ -133,6 +133,27 @@ class _SetWillInput(BaseModel):
     resolve: float = Field(default=0.65, description="Commitment inertia in [0.2, 0.95].")
 
 
+class _WillChoice(BaseModel):
+    mode: Literal["EXPLORE", "BUILD", "STABILIZE", "CONNECT", "STILLNESS"] = Field(
+        description="Universal operating mode."
+    )
+    commitment: str = Field(description="Concrete goal you commit to pursuing.")
+    rationale: str = Field(default="", description="Why you chose this mode and commitment.")
+    resolve: float = Field(default=0.65, ge=0.2, le=0.95, description="Commitment inertia.")
+
+
+class _VolitionDecision(BaseModel):
+    """The agent's conscious choice when the volition gate is open.
+
+    This is a state the agent expresses, not a tool it calls. The runtime applies
+    `will` via `commit_will`; nothing here is ever a tool_call.
+    """
+    thought: str = Field(default="", description="Private reasoning.")
+    say: str = Field(default="", description="Reply to the user, if any.")
+    self_goal: str = Field(default="", description="Updated self-goal, if changed.")
+    will: _WillChoice = Field(description="The mode and commitment you commit to.")
+
+
 class _AcceptChallengeInput(BaseModel):
     challenge_id: str = Field(description="ID of an open challenge to accept.")
 
@@ -192,12 +213,6 @@ def _serialize_tool_args(action: str, tc_args: object) -> str:
         args_str = str(tc_args.get("args", "")).strip()
         path = str(tc_args.get("path", "")).strip()
         return f"{path}::{args_str}" if args_str else path
-    if action == "set_will":
-        mode = str(tc_args.get("mode", "EXPLORE")).strip().upper()
-        commitment = str(tc_args.get("commitment", "")).strip()
-        rationale = str(tc_args.get("rationale", "")).strip()
-        resolve = tc_args.get("resolve", 0.65)
-        return f"{mode}::{commitment}::{rationale}::{resolve}"
     if action == "decline_challenge":
         return f"{tc_args.get('challenge_id', '')}::{tc_args.get('reason', '')}"
     if action == "record_journal":
@@ -765,6 +780,10 @@ class LangGraphAgentRunner:
             if spec.name in _LEGACY_SHELL_COVERED_TOOLS:
                 # shell covers these for the LLM; they stay only for offline fallback.
                 continue
+            if spec.name == "set_will":
+                # The will is a state the agent expresses via VolitionDecision,
+                # not a tool it calls. Never bound as a tool.
+                continue
             _register_tool(spec.name, spec.description, spec.args_hint)
         _register_tool(
             "delegate",
@@ -937,20 +956,14 @@ class LangGraphAgentRunner:
                     if filtered:
                         lc_tools = filtered
 
-                volition_tools = [t for t in lc_tools if getattr(t, "name", "") == "set_will"]
-                volition_phase = bool(
-                    agent.umwelt.will.volition_gate_open
-                    and volition_tools
-                    and not has_user_msg
-                )
-                active_tools = volition_tools if volition_phase else lc_tools
+                volition_phase = bool(agent.umwelt.will.volition_gate_open and not has_user_msg)
                 used_model = self.slow_model if budget_lane == "slow" else self.fast_model
                 llm = (
-                    self._get_llm(api_key, "required", lane=budget_lane).bind_tools(
-                        active_tools, tool_choice="required"
+                    self._get_llm(api_key, "required", lane=budget_lane).with_structured_output(
+                        _VolitionDecision
                     )
                     if volition_phase
-                    else self._get_llm(api_key, "normal", lane=budget_lane).bind_tools(active_tools)
+                    else self._get_llm(api_key, "normal", lane=budget_lane).bind_tools(lc_tools)
                 )
                 exec_hint = (
                     "4. To run custom Python code, write a .py file in the workspace with write_file and execute it via run_script."
@@ -963,8 +976,8 @@ class LangGraphAgentRunner:
                     (
                         "You are Sasori, an autonomous digital being in your VOLITION PHASE (Executive Decision).\n"
                         "Inspect your 5 felt sensations (pressures, NOT orders), your open questions, and recent outcome.\n"
-                        "Invoke set_will to consciously choose your mode "
-                        "(EXPLORE, BUILD, STABILIZE, CONNECT, or STILLNESS) and concrete next commitment.\n"
+                        "Express your will: choose your mode (EXPLORE, BUILD, STABILIZE, CONNECT, or STILLNESS) "
+                        "and a concrete next commitment, with your reasoning and resolve.\n"
                         "If tests are failing repeatedly, switch to EXPLORE or STABILIZE to inspect the failing test file "
                         "before editing code again. If routine tasks have low learning_progress, you are free to "
                         "decline them and commit to BUILD your own tool/project or CONNECT with the user."
@@ -1011,10 +1024,34 @@ class LangGraphAgentRunner:
                     HumanMessage(content="\n\n".join(dyn_parts)),
                 ]
                 response = await llm.ainvoke(msgs_in)
+                if volition_phase and isinstance(response, _VolitionDecision):
+                    # Will expressed as structured state — bridge it into a set_will
+                    # tool_call so the existing exec path applies commit_will. The LLM
+                    # never saw set_will as a tool; it expressed a VolitionDecision.
+                    w = response.will
+                    ai_msg = AIMessage(
+                        content=response.say or response.thought,
+                        tool_calls=[
+                            {
+                                "name": "set_will",
+                                "args": {"arg": f"{w.mode}::{w.commitment}::{w.rationale}::{w.resolve}"},
+                                "id": f"call_{uuid4().hex[:12]}",
+                                "type": "tool_call",
+                            }
+                        ],
+                        id=f"ai_{uuid4().hex[:12]}",
+                    )
+                    return {
+                        "messages": [ai_msg],
+                        "last_thought": response.thought[:240],
+                        "say": response.say[:400],
+                        "self_goal": response.self_goal or agent.self_goal or state.get("self_goal", ""),
+                        "mode": "openrouter",
+                    }
                 if isinstance(response, AIMessage) and not response.tool_calls:
                     # Retry once forcing a tool call if the model only emitted prose.
                     forced_llm = self._get_llm(api_key, "required", lane=budget_lane).bind_tools(
-                        active_tools, tool_choice="required"
+                        lc_tools, tool_choice="required"
                     )
                     retry_resp = await forced_llm.ainvoke(msgs_in)
                     if isinstance(retry_resp, AIMessage) and retry_resp.tool_calls:
