@@ -135,6 +135,31 @@ $$
 | Стан `s` (канал 2) | `umwelt.will`, `memory`, `world_model` |
 | Моніторні перевірки | P1 (coherence), P2 (зацикл), `evaluate_volition_gate` |
 
+## Монітор — гібрид (рішення зафіксовано)
+
+Монітор має дві роботи різної природи — їх не можна робити одним механізмом:
+
+| Робота | Природа | Механізм | Частота |
+|---|---|---|---|
+| **Нагляд** (coherence, зацикл, gate, консолідація) | детермінована | **код** | часто (кожен моніторний крок) |
+| **Рефлексія** (чому застряг, що змінити) | гнучка | **LLM** | рідко (аномалія / раз на багато кроків) |
+
+- Детермінований нагляд → `MonitorLoop` (`sasori/runtime/monitor.py`):
+  coherence через `_count_invalid_py_files` (факт зі світу, не самозвіт),
+  volition gate через `update_interoception`.
+- LLM-рефлексія → `loop.run_operational_reflection` / `run_dream_cycle`,
+  викликається зрідка, не в моніторному циклі.
+
+## Статус реалізації
+
+- `sasori/runtime/monitor.py` — `MonitorLoop.run_tick` (детермінований нагляд:
+  ground-truth coherence + volition gate) + `run_forever` (asyncio цикл з
+  періодом `period_s`). Юніт-тести: `sasori/tests/test_monitor_loop.py`.
+- `_count_invalid_py_files` перенесено в monitor (одне джерело правди), graph
+  імпортує звідти.
+- Наступний крок: підключити `MonitorLoop.run_forever` як окремий `asyncio.task`
+  у `fastapi_app`, лишивши основний луп чистим `plan/guard/exec`.
+
 ## Критерії успіху
 
 1. Основний луп не містить жодного моніторного вузла — тільки `plan` / `guard` / `exec`.

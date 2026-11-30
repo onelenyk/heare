@@ -45,6 +45,7 @@ from sasori.core.proactive import (
     ProactiveAgent,
 )
 from sasori.runtime.config import RuntimeConfig
+from sasori.runtime.monitor import MonitorLoop, _count_invalid_py_files
 from sasori.skills import SKILLS
 
 logger = logging.getLogger(__name__)
@@ -377,26 +378,6 @@ def _select_budget_lane(agent: ProactiveAgent, min_cost: float = 0.0005) -> str 
         if agent.core.budget.can_spend(lane, min_cost):
             return lane
     return None
-
-
-def _count_invalid_py_files(workspace_dir: Path | None) -> int:
-    """Count .py files in the workspace that no longer compile.
-
-    This is ground truth, independent of pytest (which only collects test_*.py):
-    a broken non-test file still hurts coherence, and the agent should feel it.
-    """
-    if not isinstance(workspace_dir, Path) or not workspace_dir.is_dir():
-        return 0
-    invalid = 0
-    for p in workspace_dir.rglob("*.py"):
-        if "__pycache__" in p.parts or p.name.startswith("."):
-            continue
-        try:
-            src = p.read_text(encoding="utf-8")
-            compile(src, str(p), "exec")
-        except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
-            invalid += 1
-    return invalid
 
 
 def _classify_task_family(action: str, active_job: object) -> str:
