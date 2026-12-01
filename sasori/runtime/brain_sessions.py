@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 from sasori.core.llm_openrouter import OpenRouterClient
 from sasori.core.ports import LocalJsonStateStore
 from sasori.core.proactive import ProactiveAgent
+from sasori.runtime.monitor import MergeGate
+from sasori.runtime.workers import WorkerDispatcher
 from sasori.sandbox.dev_sandbox import DevSandboxEnv
 from sasori.sandbox.digital_habitat import DigitalHabitatEnv
 from sasori.sandbox.life_world import LifeWorldEnv
@@ -58,12 +60,17 @@ class BrainSession:
     mode: str = "free_life"
     persona: str = "pragmatic"
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    step_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     history: list[dict[str, object]] = field(default_factory=list)
     seq: int = 0
     reflected: bool = False
     heartbeat_task: asyncio.Task[None] | None = None
     monitor_task: asyncio.Task[None] | None = None
     critic_task: asyncio.Task[None] | None = None
+    gate: MergeGate = field(default_factory=MergeGate)
+    workers: WorkerDispatcher = field(default_factory=WorkerDispatcher)
+    last_handoff: str = ""
+    last_inner: str = ""
     last_error: str = ""
 
     @property
@@ -74,6 +81,64 @@ class BrainSession:
     def thread_id(self) -> str:
         """Return the LangGraph checkpoint thread identifier for this session."""
         return f"brain:{self.tenant_id}:{self.session_id}:{self.seq}"
+
+    def build_handoff(
+        self,
+        *,
+        from_thread: str,
+        to_thread: str,
+        tail_messages: list[dict[str, str]] | None = None,
+        handoff_thought: str = "",
+    ) -> str:
+        """Build a compact [handoff] message preserving voice, will, and active workers."""
+        will = self.agent.umwelt.will
+        exemplars = list(getattr(self.agent, "recent_says", []))[-3:]
+        active = self.workers.active_jobs()
+        lines = [
+            f"[handoff from={from_thread} to={to_thread}]",
+            f"will: mode={will.mode}; commitment={will.commitment}",
+        ]
+        if exemplars:
+            lines.append("voice_exemplars:")
+            for ex in exemplars:
+                lines.append(f"- «{ex}»")
+        if active:
+            lines.append("active_workers:")
+            for job in active:
+                lines.append(f"- {job.job_id}: {job.goal}")
+        if tail_messages:
+            lines.append("recent_dialogue:")
+            for msg in tail_messages[-4:]:
+                role = msg.get("role", "user")
+                text = " ".join(str(msg.get("content", "")).split())[:200]
+                lines.append(f"- {role}: {text}")
+        if handoff_thought.strip():
+            lines.append(f"handoff_thought: {handoff_thought.strip()}")
+        lines.append("[/handoff]")
+        return "\n".join(lines)
+
+    def rollover(
+        self,
+        *,
+        gate: object | None = None,
+        tail_messages: list[dict[str, str]] | None = None,
+        handoff_thought: str = "",
+    ) -> str:
+        """Advance to a fresh append-only Master segment without mutating old history."""
+        prev_thread = self.thread_id()
+        self.seq += 1
+        next_thread = self.thread_id()
+        advance_fn = getattr(gate, "advance_epoch", None)
+        if callable(advance_fn):
+            advance_fn(new_user_turn=False)
+        handoff = self.build_handoff(
+            from_thread=prev_thread,
+            to_thread=next_thread,
+            tail_messages=tail_messages,
+            handoff_thought=handoff_thought,
+        )
+        self.last_handoff = handoff
+        return handoff
 
     def reset(self, mode: str | None = None) -> None:
         """Reset environment, history, and agent transient state for a fresh episode."""
@@ -94,6 +159,9 @@ class BrainSession:
         self.history.clear()
         self.reflected = False
         self.seq += 1
+        self.gate = MergeGate()
+        self.last_handoff = ""
+        self.last_inner = ""
         self.last_error = ""
         self.agent.recent_actions.clear()
         self.agent.recent_says.clear()
@@ -146,6 +214,10 @@ class BrainSession:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+
+    async def stop_workers(self) -> None:
+        """Cancel all running background worker jobs for this session."""
+        await self.workers.cancel_all()
 
     def seed_repo(self) -> int:
         """Copy this project's own source tree into the session workspace.

@@ -223,6 +223,29 @@ async def _build_brain_state_unlocked(
     snap["llm_enabled"] = state.openrouter_active
     snap["pinned_invariants"] = pinned_invariants
     snap["compacted_summary"] = compacted_summary
+    snap["seq"] = session.seq
+    snap["thread_id"] = session.thread_id()
+    snap["gate"] = {
+        "epoch": session.gate.epoch,
+        "idle_state": session.gate.idle_state,
+        "urge_slot": (
+            {"origin": session.gate.urge_slot.origin, "text": session.gate.urge_slot.text}
+            if session.gate.urge_slot is not None
+            else None
+        ),
+    }
+    snap["workers"] = [
+        {
+            "job_id": j.job_id,
+            "goal": j.goal,
+            "status": j.status,
+            "ok": j.ok,
+            "reply_expected": j.reply_expected,
+        }
+        for j in session.workers.active_jobs()
+    ]
+    snap["last_handoff"] = session.last_handoff
+    snap["last_inner"] = session.last_inner
     return snap
 
 
@@ -234,20 +257,31 @@ async def _run_brain_tick(
     *,
     force: bool = False,
 ) -> dict[str, object]:
-    """Run one brain tick for a session. Caller must hold session.lock."""
-    soul_obj = getattr(session.agent, "soul", None)
-    has_pending = bool(getattr(session.agent, "pending_user_message", ""))
-    if (
-        not force
-        and not has_pending
-        and soul_obj is not None
-        and hasattr(soul_obj, "gate_decision")
-        and soul_obj.gate_decision() == "sleep"
-    ):
-        brain_state = await _build_brain_state_unlocked(state, profile, session, graph_runner)
-        return {"ok": True, "status": "sleep", **brain_state}
+    """Run one brain tick for a session without holding session.lock across LLM calls."""
+    async with session.lock:
+        soul_obj = getattr(session.agent, "soul", None)
+        has_pending = bool(getattr(session.agent, "pending_user_message", ""))
+        if (
+            not force
+            and not has_pending
+            and soul_obj is not None
+            and hasattr(soul_obj, "gate_decision")
+            and soul_obj.gate_decision() == "sleep"
+        ):
+            brain_state = await _build_brain_state_unlocked(state, profile, session, graph_runner)
+            return {"ok": True, "status": "sleep", **brain_state}
 
-    session.env.tick += 1
+        session.gate.advance_epoch(new_user_turn=has_pending)
+        worker_verdicts = session.workers.to_verdicts(current_epoch=session.gate.epoch)
+        phase = "dialogue" if has_pending else "idle"
+        worker_decisions = [session.gate.admit(v, phase=phase) for v in worker_verdicts]
+        inner_text = session.gate.format_inner(worker_decisions)
+        if inner_text:
+            session.last_inner = inner_text
+
+        session.env.tick += 1
+        thread_id = session.thread_id()
+
     planner = (
         _offline_habitat_planner
         if session.mode == "habitat"
@@ -256,38 +290,39 @@ async def _run_brain_tick(
     res = await graph_runner.step(
         session.agent,
         session.env,
-        thread_id=session.thread_id(),
+        thread_id=thread_id,
         fallback_planner=planner,
     )
     # Deterministic verification trail: every step appends one line to the
     # session's chronicle.jsonl (append-only, never rewritten). The UI may
     # change shape; this file does not — it is the stable ground truth to
     # read with `tail -f` and to diff "was -> now".
-    soul_snap = session.agent.soul.snapshot() if hasattr(session.agent, "soul") else {}
-    affect = soul_snap.get("affect", {}) if isinstance(soul_snap, dict) else {}
-    session.agent.capsule.append_chronicle(
-        "brain_tick",
-        {
-            "session_id": session.session_id,
-            "persona": session.persona,
-            "mode": session.mode,
-            "tick": session.env.tick,
-            "action": res.get("action", ""),
-            "arg": str(res.get("arg", ""))[:200],
-            "ok": bool(res.get("ok", False)),
-            "mode_step": res.get("mode", ""),
-            "say": str(res.get("say", ""))[:400],
-            "thought": str(res.get("thought", ""))[:240],
-            "result": str(res.get("result", ""))[:400],
-            "affect": affect,
-        },
-    )
-    session.record_life_step(res)
-    session.history.append({"tick": session.env.tick, **res})
-    session.history = session.history[-30:]
-    session.last_error = ""
-    brain_state = await _build_brain_state_unlocked(state, profile, session, graph_runner)
-    return {"ok": True, "status": "awake", **brain_state, "step": res}
+    async with session.lock:
+        soul_snap = session.agent.soul.snapshot() if hasattr(session.agent, "soul") else {}
+        affect = soul_snap.get("affect", {}) if isinstance(soul_snap, dict) else {}
+        session.agent.capsule.append_chronicle(
+            "brain_tick",
+            {
+                "session_id": session.session_id,
+                "persona": session.persona,
+                "mode": session.mode,
+                "tick": session.env.tick,
+                "action": res.get("action", ""),
+                "arg": str(res.get("arg", ""))[:200],
+                "ok": bool(res.get("ok", False)),
+                "mode_step": res.get("mode", ""),
+                "say": str(res.get("say", ""))[:400],
+                "thought": str(res.get("thought", ""))[:240],
+                "result": str(res.get("result", ""))[:400],
+                "affect": affect,
+            },
+        )
+        session.record_life_step(res)
+        session.history.append({"tick": session.env.tick, **res})
+        session.history = session.history[-30:]
+        session.last_error = ""
+        brain_state = await _build_brain_state_unlocked(state, profile, session, graph_runner)
+        return {"ok": True, "status": "awake", **brain_state, "step": res}
 
 
 def _world_async_lock(state: _RuntimeState, session_id: str) -> asyncio.Lock:
@@ -526,13 +561,14 @@ def create_fastapi_app(
         ok = False
         mode = "unknown"
         try:
-            async with session.lock:
-                session.agent.pending_user_message = text
-                if kind == "event":
-                    if hasattr(session.env, "last_event"):
-                        session.env.last_event = text
-                    elif hasattr(session.env, "dev_env"):
-                        session.env.dev_env.last_event = text
+            async with session.step_lock:
+                async with session.lock:
+                    session.agent.pending_user_message = text
+                    if kind == "event":
+                        if hasattr(session.env, "last_event"):
+                            session.env.last_event = text
+                        elif hasattr(session.env, "dev_env"):
+                            session.env.dev_env.last_event = text
                 payload = await _run_brain_tick(
                     state, profile_cfg.profile, session, graph_runner, force=True
                 )
@@ -553,7 +589,7 @@ def create_fastapi_app(
         ok = False
         mode = "unknown"
         try:
-            async with session.lock:
+            async with session.step_lock:
                 payload = await _run_brain_tick(
                     state, profile_cfg.profile, session, graph_runner, force=force
                 )
@@ -571,6 +607,7 @@ def create_fastapi_app(
         mode = _parse_brain_mode(data.get("mode"), default="free_life")
         session = _get_brain_session(brain_manager, sid)
         await session.stop_heartbeat()
+        await session.stop_workers()
         async with session.lock:
             session.reset(mode=mode)
             brain_snap = await _build_brain_state_unlocked(
@@ -579,6 +616,42 @@ def create_fastapi_app(
             payload: dict[str, object] = {"ok": True, **brain_snap}
             state.sse_hub.publish("brain", "brain.reset", payload)
             return payload
+
+    @api_router.post("/brain/rollover")
+    async def brain_rollover(data: dict[str, object] = _JSON_BODY) -> dict[str, object]:
+        brain_manager, graph_runner = _require_brain(state)
+        sid = str(data.get("session_id") or "").strip() or "default"
+        thought = str(data.get("thought") or "").strip()
+        session = _get_brain_session(brain_manager, sid)
+        async with session.step_lock:
+            async with session.lock:
+                tail = [
+                    {
+                        "role": "assistant" if item.get("say") else "step",
+                        "content": str(item.get("say") or item.get("action") or ""),
+                    }
+                    for item in session.history[-4:]
+                ]
+                handoff = session.rollover(
+                    gate=session.gate,
+                    tail_messages=tail,
+                    handoff_thought=thought,
+                )
+                session.agent.capsule.append_chronicle(
+                    "brain_rollover",
+                    {
+                        "session_id": session.session_id,
+                        "seq": session.seq,
+                        "epoch": session.gate.epoch,
+                        "thread_id": session.thread_id(),
+                    },
+                )
+                brain_snap = await _build_brain_state_unlocked(
+                    state, profile_cfg.profile, session, graph_runner
+                )
+                payload: dict[str, object] = {"ok": True, "handoff": handoff, **brain_snap}
+                state.sse_hub.publish("brain", "brain.tick", payload)
+                return payload
 
     @api_router.post("/brain/heartbeat")
     async def brain_heartbeat(data: dict[str, object] = _JSON_BODY) -> dict[str, object]:
@@ -605,7 +678,7 @@ def create_fastapi_app(
                 while True:
                     await asyncio.sleep(interval_s)
                     try:
-                        async with session.lock:
+                        async with session.step_lock:
                             payload = await _run_brain_tick(
                                 state, profile_cfg.profile, session, graph_runner
                             )
@@ -659,7 +732,7 @@ def create_fastapi_app(
                                     api_key_present=bool(state.openrouter_active),
                                 )
                                 graph_runner.monitor.run_tick(
-                                    session.agent, session.env, **inputs
+                                    session.agent, session.env, gate=session.gate, **inputs
                                 )
 
                             await asyncio.to_thread(_tick)
@@ -684,6 +757,7 @@ def create_fastapi_app(
                                 graph_runner.critic.run_tick,
                                 session.agent,
                                 session.env,
+                                gate=session.gate,
                             )
                         if reflected:
                             logger.info(

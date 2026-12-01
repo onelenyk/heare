@@ -12,10 +12,18 @@ hybrid: deterministic oversight often, LLM reflection rarely.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from sasori.core.proactive import Environment, ProactiveAgent
+
+VerdictKind = Literal["risk", "context", "urge"]
+MasterPhase = Literal["dialogue", "busy", "idle"]
+
+# Priority order when selecting at most one [inner] injection per Master turn.
+_KIND_PRIORITY: dict[VerdictKind, int] = {"risk": 0, "context": 1, "urge": 2}
 
 
 def _count_invalid_py_files(workspace_dir: Path | None) -> int:
@@ -38,33 +46,234 @@ def _count_invalid_py_files(workspace_dir: Path | None) -> int:
     return invalid
 
 
+@dataclass(frozen=True)
+class LoopVerdict:
+    """Qualitative verdict from a background spectrum or responsibility loop.
+
+    Replaces scalar `urgency` gating: a loop either stays SILENT (empty element
+    in the Master append-only stream) or emits a typed SPEAK signal with an
+    optional state-slice patch.
+    """
+
+    origin: str
+    speak: bool = False
+    kind: VerdictKind = "context"
+    text: str = ""
+    patch: dict[str, object] | None = None
+    based_on_epoch: int = 0
+    cause_event_id: str = ""
+
+    @classmethod
+    def silent(
+        cls,
+        origin: str,
+        *,
+        based_on_epoch: int = 0,
+        patch: dict[str, object] | None = None,
+    ) -> LoopVerdict:
+        return cls(origin=origin, speak=False, patch=patch, based_on_epoch=based_on_epoch)
+
+    @classmethod
+    def emit(
+        cls,
+        origin: str,
+        kind: VerdictKind,
+        text: str,
+        *,
+        patch: dict[str, object] | None = None,
+        based_on_epoch: int = 0,
+        cause_event_id: str = "",
+    ) -> LoopVerdict:
+        return cls(
+            origin=origin,
+            speak=True,
+            kind=kind,
+            text=text.strip(),
+            patch=patch,
+            based_on_epoch=based_on_epoch,
+            cause_event_id=cause_event_id,
+        )
+
+
+@dataclass(frozen=True)
+class MergeDecision:
+    """Result of passing a LoopVerdict through the qualitative MergeGate."""
+
+    admitted: bool
+    reason: str
+    origin: str
+    kind: VerdictKind
+    text: str = ""
+    patch: dict[str, object] | None = None
+
+
 @dataclass
-class Candidate:
-    """One loop's proposal to the shared state (a Global Workspace commit candidate).
+class MergeGate:
+    """Qualitative, epoch-aware gate between background loops and Master.
 
-    `source` names the loop; `urgency` (0..1) is how strongly this finding
-    presses now. The attention gate will rank candidates by urgency and admit
-    only the pressing ones; the monitor is the first loop to produce one.
+    Enforces:
+    - SILENT = empty element (no token added to Master's append-only tail).
+    - Stale-epoch rejection (TOCTOU protection across turns / Rollover).
+    - Causal Echo Chamber guard (a loop cannot trigger on its own [inner]).
+    - Phase filtering (dialogue / busy / idle) without scalar urgency.
+    - Single TTL-bounded urge slot + idle_cooldown to prevent spam in silence.
     """
 
-    source: str
-    urgency: float
-    payload: dict[str, object]
+    epoch: int = 0
+    idle_state: Literal["open", "cooldown"] = "open"
+    urge_slot: LoopVerdict | None = None
+    urge_expires_at: float = 0.0
+    _emitted_causes: dict[str, tuple[int, str]] = field(default_factory=dict)
 
+    def advance_epoch(self, *, new_user_turn: bool = False) -> int:
+        """Move to the next Master epoch; a user turn reopens idle outreach."""
+        self.epoch += 1
+        if new_user_turn:
+            self.idle_state = "open"
+        return self.epoch
 
-# Below this urgency a candidate is absorbed, not committed. The critic reflects
-# only when failure/exhaustion pressure (or episode end) clears this bar.
-CRITIC_COMMIT_THRESHOLD = 0.3
+    def record_emitted_event(self, origin: str, event_id: str) -> None:
+        """Remember the chronicle event_id emitted by `origin` in this epoch."""
+        if event_id:
+            self._emitted_causes[origin] = (self.epoch, event_id)
 
+    def _is_echo(self, verdict: LoopVerdict) -> bool:
+        if not verdict.cause_event_id:
+            return False
+        recorded = self._emitted_causes.get(verdict.origin)
+        return recorded == (self.epoch, verdict.cause_event_id)
 
-def should_commit(candidate: Candidate, *, threshold: float) -> bool:
-    """Admit a candidate whose urgency clears the bar.
+    def admit(
+        self,
+        verdict: LoopVerdict,
+        *,
+        phase: MasterPhase,
+        now: float | None = None,
+        urge_ttl_s: float = 300.0,
+    ) -> MergeDecision:
+        """Decide whether `verdict` enters Master's [inner] stream right now."""
+        ts = time.monotonic() if now is None else now
+        if not verdict.speak or not verdict.text:
+            return MergeDecision(
+                admitted=False,
+                reason="silent",
+                origin=verdict.origin,
+                kind=verdict.kind,
+                patch=verdict.patch,
+            )
+        if verdict.based_on_epoch != self.epoch:
+            return MergeDecision(
+                admitted=False,
+                reason="stale_epoch",
+                origin=verdict.origin,
+                kind=verdict.kind,
+            )
+        if self._is_echo(verdict):
+            return MergeDecision(
+                admitted=False,
+                reason="echo_chamber",
+                origin=verdict.origin,
+                kind=verdict.kind,
+            )
 
-    This is the seam where the attention gate will live: today a static
-    threshold, later the AttentionEngine's dynamic tact_threshold ranking
-    candidates from multiple loops.
-    """
-    return candidate.urgency >= threshold
+        if verdict.kind == "risk":
+            return MergeDecision(
+                admitted=True,
+                reason="admitted_risk",
+                origin=verdict.origin,
+                kind="risk",
+                text=verdict.text,
+                patch=verdict.patch,
+            )
+
+        if phase == "busy":
+            if verdict.kind == "urge":
+                self.urge_slot = verdict
+                self.urge_expires_at = ts + urge_ttl_s
+            return MergeDecision(
+                admitted=False,
+                reason="deferred_busy",
+                origin=verdict.origin,
+                kind=verdict.kind,
+                patch=verdict.patch,
+            )
+
+        if phase == "dialogue":
+            if verdict.kind == "context":
+                return MergeDecision(
+                    admitted=True,
+                    reason="admitted_context",
+                    origin=verdict.origin,
+                    kind="context",
+                    text=verdict.text,
+                    patch=verdict.patch,
+                )
+            self.urge_slot = verdict
+            self.urge_expires_at = ts + urge_ttl_s
+            return MergeDecision(
+                admitted=False,
+                reason="deferred_to_urge_slot",
+                origin=verdict.origin,
+                kind="urge",
+                patch=verdict.patch,
+            )
+
+        # phase == "idle"
+        if self.idle_state == "cooldown":
+            return MergeDecision(
+                admitted=False,
+                reason="idle_cooldown",
+                origin=verdict.origin,
+                kind=verdict.kind,
+                patch=verdict.patch,
+            )
+        if verdict.kind == "urge":
+            self.idle_state = "cooldown"
+        return MergeDecision(
+            admitted=True,
+            reason=f"admitted_{verdict.kind}",
+            origin=verdict.origin,
+            kind=verdict.kind,
+            text=verdict.text,
+            patch=verdict.patch,
+        )
+
+    def flush_urge_slot(
+        self, *, phase: MasterPhase, now: float | None = None
+    ) -> MergeDecision | None:
+        """Promote the buffered urge when Master enters open idle, or drop if expired."""
+        if self.urge_slot is None:
+            return None
+        ts = time.monotonic() if now is None else now
+        slot = self.urge_slot
+        if ts > self.urge_expires_at or slot.based_on_epoch != self.epoch:
+            self.urge_slot = None
+            return None
+        if phase != "idle" or self.idle_state == "cooldown":
+            return None
+        self.urge_slot = None
+        self.idle_state = "cooldown"
+        return MergeDecision(
+            admitted=True,
+            reason="admitted_urge",
+            origin=slot.origin,
+            kind="urge",
+            text=slot.text,
+            patch=slot.patch,
+        )
+
+    @staticmethod
+    def format_inner(decisions: list[MergeDecision]) -> str | None:
+        """Select at most one [inner] message per turn (risk > context > urge)."""
+        admitted = [d for d in decisions if d.admitted and d.text]
+        if not admitted:
+            return None
+        winner = min(admitted, key=lambda d: _KIND_PRIORITY[d.kind])
+        return (
+            f"[inner source={winner.origin} kind={winner.kind}]\n"
+            f"fact: {winner.text}\n"
+            f"[/inner]"
+        )
 
 
 def compute_monitor_inputs(
@@ -125,12 +334,13 @@ class MonitorLoop:
         known_files_count: int,
         total_files_count: int,
         active_family: str = "general",
+        gate: MergeGate | None = None,
+        phase: MasterPhase = "dialogue",
     ) -> dict[str, object]:
-        """One deterministic oversight pass: ground-truth coherence + volition gate.
+        """One deterministic oversight pass: ground-truth coherence + LoopVerdict.
 
-        Returns a report the caller (journal, UI) can consume; the side effect is
-        that `agent.umwelt` now holds coherence and gate state reflecting real
-        files on disk — facts from the world, not the agent's self-report.
+        Updates `agent.umwelt` with real file/test facts and emits a qualitative
+        `LoopVerdict` (`risk` when files fail to compile or tests break, else `SILENT`).
         """
         raw_ws = getattr(env, "workspace_dir", None)
         if raw_ws is None:
@@ -150,43 +360,81 @@ class MonitorLoop:
             has_user_msg=bool(agent.pending_user_message.strip()),
             invalid_files_count=invalid_files,
         )
+        coherence = float(intero.get("coherence", 1.0))
+        patch: dict[str, object] = {
+            "invalid_files": invalid_files,
+            "coherence": coherence,
+            "volition_gate_open": bool(agent.umwelt.will.volition_gate_open),
+        }
+        epoch = gate.epoch if gate is not None else 0
+        if invalid_files > 0 or not tests_healthy:
+            verdict = LoopVerdict.emit(
+                "monitor",
+                "risk",
+                f"invalid_files={invalid_files}; tests_healthy={tests_healthy}; coherence={coherence:.2f}",
+                patch=patch,
+                based_on_epoch=epoch,
+            )
+        else:
+            verdict = LoopVerdict.silent("monitor", based_on_epoch=epoch, patch=patch)
 
-        candidate = Candidate(
-            source="monitor",
-            urgency=round(1.0 - float(intero.get("coherence", 1.0)), 4),
-            payload={
-                "invalid_files": invalid_files,
-                "coherence": intero.get("coherence", 1.0),
-                "volition_gate_open": bool(agent.umwelt.will.volition_gate_open),
-            },
-        )
-        return {**candidate.payload, "source": candidate.source, "urgency": candidate.urgency}
+        decision = gate.admit(verdict, phase=phase) if gate is not None else None
+        return {
+            **patch,
+            "source": "monitor",
+            "speak": verdict.speak,
+            "kind": verdict.kind,
+            "admitted": decision.admitted if decision is not None else verdict.speak,
+        }
 
 
 class CriticLoop:
-    """The critic loop: rare, expensive reflection as a candidate through the gate.
+    """The critic loop: rare, qualitative reflection through MergeGate.
 
-    Unlike the monitor (deterministic ground truth), the critic reflects only
-    when failure/exhaustion pressure clears the commit threshold, or the episode
-    is done. Its commit is the agent's own reflection (`reflect_episode`), which
-    writes lessons and playbook rules — never umwelt (that slice belongs to the
-    monitor).
+    Unlike the monitor (deterministic ground truth), the critic stays SILENT
+    when calm and emits a SPEAK verdict (`risk` on failures/exhaustion,
+    `context` on episode completion) without scalar urgency thresholds.
     """
 
-    def propose(self, agent: ProactiveAgent, env: Environment) -> Candidate:
-        """Compute failure pressure without side effects (pure candidate)."""
+    def propose(
+        self,
+        agent: ProactiveAgent,
+        env: Environment,
+        *,
+        epoch: int = 0,
+        cause_event_id: str = "",
+    ) -> LoopVerdict:
+        """Evaluate trajectory health without side effects."""
         failed = int(getattr(agent, "failed_actions", 0))
         exhausted = int(getattr(agent, "exhausted_count", 0))
         done = bool(env.is_done())
-        urgency = 1.0 if done else min(1.0, failed * 0.35 + exhausted * 0.2)
-        return Candidate(
-            source="critic",
-            urgency=round(urgency, 4),
-            payload={"failed_actions": failed, "exhausted": exhausted, "done": done},
-        )
+        patch: dict[str, object] = {
+            "failed_actions": failed,
+            "exhausted": exhausted,
+            "done": done,
+        }
+        if failed > 0 or exhausted >= 2:
+            return LoopVerdict.emit(
+                "critic",
+                "risk",
+                f"failed_actions={failed}; exhausted={exhausted}; reassess approach",
+                patch=patch,
+                based_on_epoch=epoch,
+                cause_event_id=cause_event_id,
+            )
+        if done:
+            return LoopVerdict.emit(
+                "critic",
+                "context",
+                "episode completed; lessons ready for consolidation",
+                patch=patch,
+                based_on_epoch=epoch,
+                cause_event_id=cause_event_id,
+            )
+        return LoopVerdict.silent("critic", based_on_epoch=epoch, patch=patch)
 
     def commit(
-        self, agent: ProactiveAgent, env: Environment, candidate: Candidate
+        self, agent: ProactiveAgent, env: Environment, verdict: LoopVerdict
     ) -> dict[str, object]:
         """Apply the critic's reflection to the shared state (lessons + rules)."""
         return agent.reflect_episode(env)
@@ -196,10 +444,113 @@ class CriticLoop:
         agent: ProactiveAgent,
         env: Environment,
         *,
-        threshold: float = CRITIC_COMMIT_THRESHOLD,
+        gate: MergeGate | None = None,
+        phase: MasterPhase = "idle",
     ) -> dict[str, object] | None:
-        """One critic pass: propose -> gate -> commit. None when gated out."""
-        candidate = self.propose(agent, env)
-        if not should_commit(candidate, threshold=threshold):
+        """One critic pass: propose -> MergeGate -> commit. None when SILENT or gated out."""
+        active_gate = gate if gate is not None else MergeGate()
+        verdict = self.propose(agent, env, epoch=active_gate.epoch)
+        decision = active_gate.admit(verdict, phase=phase)
+        if not decision.admitted:
             return None
-        return self.commit(agent, env, candidate)
+        return self.commit(agent, env, verdict)
+
+
+@dataclass
+class ResponsibilitySlices:
+    """Factorized state S_self x S_rel x S_world with optimistic CAS revisions."""
+
+    self_slice: dict[str, object] = field(
+        default_factory=lambda: {"voice_exemplars": [], "will_mode": "", "will_commitment": ""}
+    )
+    rel_slice: dict[str, object] = field(
+        default_factory=lambda: {"live_quotes": [], "open_loops": []}
+    )
+    world_slice: dict[str, object] = field(
+        default_factory=lambda: {"recent_outcomes": [], "known_files": 0}
+    )
+    revs: dict[str, int] = field(
+        default_factory=lambda: {"self": 0, "rel": 0, "world": 0}
+    )
+
+    def apply_patch(
+        self, factor: Literal["self", "rel", "world"], patch: dict[str, object], *, expected_rev: int
+    ) -> bool:
+        """Commit `patch` only if `expected_rev` matches current slice revision (CAS)."""
+        current = self.revs.get(factor, 0)
+        if expected_rev != current:
+            return False
+        target = (
+            self.self_slice
+            if factor == "self"
+            else (self.rel_slice if factor == "rel" else self.world_slice)
+        )
+        target.update(patch)
+        self.revs[factor] = current + 1
+        return True
+
+
+class ResponsibilityLoop:
+    """Slow loop updating S_self, S_rel, and S_world without mutating Master history."""
+
+    def __init__(self, slices: ResponsibilitySlices | None = None) -> None:
+        self.slices = slices or ResponsibilitySlices()
+
+    def run_tick(
+        self,
+        agent: ProactiveAgent,
+        *,
+        gate: MergeGate | None = None,
+        recent_user_text: str = "",
+        phase: MasterPhase = "idle",
+    ) -> list[LoopVerdict]:
+        """Refresh orthogonal responsibility slices and emit SILENT/SPEAK verdicts."""
+        epoch = gate.epoch if gate is not None else 0
+        verdicts: list[LoopVerdict] = []
+
+        # 1. Self slice: preserve verbatim voice_exemplars and current will.
+        exemplars = list(getattr(agent, "recent_says", []))[-5:]
+        will = agent.umwelt.will
+        self_patch: dict[str, object] = {
+            "voice_exemplars": exemplars,
+            "will_mode": will.mode,
+            "will_commitment": will.commitment,
+        }
+        if self_patch != {
+            "voice_exemplars": self.slices.self_slice.get("voice_exemplars", []),
+            "will_mode": self.slices.self_slice.get("will_mode", ""),
+            "will_commitment": self.slices.self_slice.get("will_commitment", ""),
+        }:
+            self.slices.apply_patch("self", self_patch, expected_rev=self.slices.revs["self"])
+        verdicts.append(LoopVerdict.silent("self", based_on_epoch=epoch, patch=self_patch))
+
+        # 2. Relationship slice: capture verbatim user quotes («…»).
+        quotes = list(self.slices.rel_slice.get("live_quotes", []))  # type: ignore[arg-type]
+        clean_user = recent_user_text.strip()
+        if clean_user and clean_user not in quotes:
+            quotes = [*quotes, clean_user][-4:]
+            rel_patch: dict[str, object] = {"live_quotes": quotes}
+            self.slices.apply_patch("rel", rel_patch, expected_rev=self.slices.revs["rel"])
+            verdicts.append(
+                LoopVerdict.emit(
+                    "rel",
+                    "context",
+                    f"person_quote=«{clean_user[:120]}»",
+                    patch=rel_patch,
+                    based_on_epoch=epoch,
+                )
+            )
+        else:
+            verdicts.append(LoopVerdict.silent("rel", based_on_epoch=epoch))
+
+        # 3. World slice: track known files count.
+        known_files = len(agent.world_model.files)
+        world_patch: dict[str, object] = {"known_files": known_files}
+        if known_files != self.slices.world_slice.get("known_files", 0):
+            self.slices.apply_patch("world", world_patch, expected_rev=self.slices.revs["world"])
+        verdicts.append(LoopVerdict.silent("world", based_on_epoch=epoch, patch=world_patch))
+
+        if gate is not None:
+            for v in verdicts:
+                gate.admit(v, phase=phase)
+        return verdicts

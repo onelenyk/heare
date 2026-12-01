@@ -1,31 +1,34 @@
 # Sasori — Status
 
-> Підсумок стану на кінець роботи над двошаровою архітектурою (гілка `v2/sasori`).
+> Підсумок стану на гілці `v2/sasori` (оновлено після переходу до моделі когнітивних сесій).
 
 ## Що це
 
-Sasori — автономний когнітивний агент. Істота з реальним внутрішнім станом
-(воля, драйви, тиск), яка діє через одну руку (`shell`) на власній машині
-(Docker/Linux-контейнер) і тримає свій стан чесним через окремий нагляд.
+Sasori — автономний когнітивний агент. Істота з безперервним внутрішнім станом
+($S_{\text{self}} \times S_{\text{rel}} \times S_{\text{world}} \times S_{\text{umwelt}}$),
+що діє неблокуюче через окремих воркерів (`shell` у контейнері) і тримає цілісність
+через єдину append-only `Master`-сесію та якісний `Merge Gate`.
 
-## Архітектура — три шари
+## Архітектура — три шари + когнітивні сесії
 
 ```
-ІСТОТА (core/)       воля, душа, пам'ять, тиск — стан, не тули
-   │  виражає волю (VolitionDecision), не викликає її
-РУКИ (skills/)       shell — єдина дія на світ (повний доступ)
+ІСТОТА (core/)       факторизований стан S, пам'ять, воля, увага
+   │  Master (append-only + Rollover) ◄── Merge Gate (SILENT | SPEAK) ◄── Spectra / Responsibility
+   │  делегує неблокуюче (Workers)
+РУКИ (skills/)       shell — єдина дія на світ (повний доступ у Worker-сесіях)
    │
 МАШИНА (docker)      межа безпеки = контейнер, не кодові стіни
 ```
 
 Плюс **наглядач** (`runtime/monitor.py`) — детермінований, дивиться збоку:
-coherence (чи компілюється код), volition gate.
+coherence (чи компілюється код), volition gate, і паралельні лупи (`MonitorLoop`, `CriticLoop`).
 
-Деталі — у чотирьох дизайн-документах:
+Деталі — у п'яти дизайн-документах:
 - `architecture-two-layer.md` — межа «істота vs інструмент».
 - `architecture-mind-acts.md` — воля = стан, решта = дія.
-- `architecture-two-loops.md` — два лупи (actor + monitor), два канали, математика.
-- `architecture-multi-loop.md` — N лупи навколо одного стану: кандидат → воротар-увага → commit → broadcast.
+- `architecture-two-loops.md` — два лупи (actor + monitor), два канали, математика fast–slow.
+- `architecture-multi-loop.md` — узагальнення до N лупів навколо одного стану (Global Workspace).
+- `architecture-cognitive-sessions.md` — **актуальний план**: єдиний примітив `Session`, `Master` append-only + `Rollover`, неблокуючі `Workers`, якісний `Merge Gate` без скалярів, захист від дрейфу `S_self`.
 
 ## Що реалізовано (в коді, тестується)
 
@@ -35,8 +38,12 @@ coherence (чи компілюється код), volition gate.
 | typed протокол (без string round-trip) | `sasori/runtime/graph.py` `_execute_skill` |
 | межа internal/coordination | `sasori/core/proactive.py` `internal_acts()` / `coordination_tools()` |
 | legacy тули приховані від LLM | `graph.py` `_LEGACY_SHELL_COVERED_TOOLS` |
-| воля = structured стан | `graph.py` `_VolitionDecision` / `_WillChoice` |
-| монітор (детермінований нагляд) | `sasori/runtime/monitor.py` `MonitorLoop.run_tick` |
+| воля = structured стан (без містка `set_will`) | `graph.py` `_VolitionDecision` + `_route_after_plan` |
+| монітор, критик, відповідальності | `sasori/runtime/monitor.py` (`MonitorLoop`, `CriticLoop`, `ResponsibilityLoop`, `ResponsibilitySlices`) |
+| якісний `MergeGate` і `LoopVerdict` | `sasori/runtime/monitor.py` (`SILENT \| SPEAK`, `epoch`, `echo_chamber`, `urge_slot`, `idle_cooldown`) |
+| неблокуючі `Workers` | `sasori/runtime/workers.py` (`WorkerDispatcher`), `graph.py` (`spawn_worker`) |
+| `Master` append-only + `Rollover` | `brain_sessions.py` (`rollover`, `build_handoff`), `graph.py` (`_context_compactor` без `RemoveMessage`) |
+| розведені `step_lock` / `lock` + Console UI | `fastapi_app.py`, `sasori/runtime/static/console.{html,css,js}` |
 
 ## Ключові рішення
 
@@ -60,16 +67,15 @@ docker compose -f docker/sasori-sandbox.compose.yml up --build -d
 
 Консоль: http://127.0.0.1:8790 (slash-команди `/tick /hb /reset /help`).
 
-## Що лишилось (todo)
+## Що лишилось (todo — за `architecture-cognitive-sessions.md`)
 
-1. **Фіналізувати волю** — прибрати місток `set_will` tool_call; `commit_will`
-   напряму з `VolitionDecision.will` (вимагає routing-зміни).
-2. **Паралельний моніторний цикл** — витягнути 5 моніторних вузлів в окремий
-   `asyncio.task` (зараз `MonitorLoop.run_tick` викликається з `_plan_llm`).
-3. **Prompt caching** — стискати історію рідше (раз на N кроків), винести
-   `rules`/`lessons` зі статичного префікса.
-4. **recall/remember** — вирішити, чи лишаються тулами, чи зливаються з
-   автоматичним циклом пам'яті (`loop.py` вже робить search_fts/ingest).
+1. **Інжект `[inner]` та `[handoff]` у `Master`-промпт** (`graph.py`, `fastapi_app.py`) —
+   подавати `inner_text` з `MergeGate` та `[handoff]` після `Rollover` у хвіст `Master`.
+2. **LLM-спектри на `with_structured_output(LoopVerdict)`** (`monitor.py`) —
+   додати Pydantic-вердикт для реального LLM-виклику `Critic` / `Self` / `Relationship`
+   із `First-Token Commitment` (`SILENT` за замовчуванням).
+3. **Адаптер до протоколу `heare`** — підключити `sasori` як новий `brain` до
+   `heare-voice`, `heare-cli-hands` і `Sessions` (`/api/input`, `/api/events`, `/api/executor/*`).
 
 ## Правило, яке тримало все «в синку»
 

@@ -30,7 +30,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import RemoveMessage, add_messages
+from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 from openai import OpenAIError
 from pydantic import BaseModel, Field, ValidationError
@@ -46,6 +46,7 @@ from sasori.core.proactive import (
 )
 from sasori.runtime.config import RuntimeConfig
 from sasori.runtime.monitor import CriticLoop, MonitorLoop
+from sasori.runtime.workers import WorkerDispatcher
 from sasori.skills import SKILLS
 
 logger = logging.getLogger(__name__)
@@ -177,6 +178,14 @@ class _RecallInput(BaseModel):
     query: str = Field(description="Keyword to search in memory and lessons.")
 
 
+class _SpawnWorkerInput(BaseModel):
+    goal: str = Field(description="Concrete task description for the background worker.")
+    reply_expected: bool = Field(
+        default=True,
+        description="Whether Master should report the result back to the user.",
+    )
+
+
 _TYPED_TOOL_SCHEMAS: dict[str, type[BaseModel]] = {
     "inspect_habitat": _NoArgsInput,
     "list_files": _NoArgsInput,
@@ -196,6 +205,7 @@ _TYPED_TOOL_SCHEMAS: dict[str, type[BaseModel]] = {
     "record_journal": _RecordJournalInput,
     "remember": _RememberInput,
     "recall": _RecallInput,
+    "spawn_worker": _SpawnWorkerInput,
 }
 
 
@@ -280,6 +290,7 @@ class _StepContext:
     reflected: bool = False
     reflection_result: dict[str, object] | None = None
     observation_added: bool = False
+    workers: WorkerDispatcher | None = None
 
 
 def _summarize_message(msg: AnyMessage) -> str:
@@ -590,7 +601,14 @@ class LangGraphAgentRunner:
         )
         builder.add_edge("context_compactor", "recall_and_playbook")
         builder.add_edge("recall_and_playbook", "plan_llm")
-        builder.add_edge("plan_llm", "tool_guard_node")
+        builder.add_conditional_edges(
+            "plan_llm",
+            self._route_after_plan,
+            {
+                "volition": "reflect_and_tune",
+                "act": "tool_guard_node",
+            },
+        )
         builder.add_conditional_edges(
             "tool_guard_node",
             self._route_after_guard,
@@ -628,6 +646,13 @@ class LangGraphAgentRunner:
     def _route_after_attention(state: SasoriGraphState) -> str:
         return "done" if state.get("done") else "active"
 
+    def _route_after_plan(self, state: SasoriGraphState) -> str:
+        messages = list(state.get("messages", []))
+        last_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+        if last_ai is not None and last_ai.additional_kwargs.get("volition_committed"):
+            return "volition"
+        return "act"
+
     async def _context_compactor(
         self, state: SasoriGraphState, config: RunnableConfig
     ) -> dict[str, object]:
@@ -639,20 +664,13 @@ class LangGraphAgentRunner:
             ctx.agent,
             state.get("self_goal", ""),
         )
-        kept, updated_summary = compact_messages(
+        _, updated_summary = compact_messages(
             messages,
             pinned,
             existing_summary=state.get("compacted_summary", ""),
             char_limit=self.runtime_config.summary_char_limit,
         )
-        kept_ids = {id(m) for m in kept}
-        removals = [
-            RemoveMessage(id=m.id)
-            for m in messages
-            if id(m) not in kept_ids and m.id is not None
-        ]
         return {
-            "messages": removals,
             "pinned_invariants": pinned,
             "compacted_summary": updated_summary,
         }
@@ -998,24 +1016,27 @@ class LangGraphAgentRunner:
                 ]
                 response = await llm.ainvoke(msgs_in)
                 if volition_phase and isinstance(response, _VolitionDecision):
-                    # Will expressed as structured state — bridge it into a set_will
-                    # tool_call so the existing exec path applies commit_will. The LLM
-                    # never saw set_will as a tool; it expressed a VolitionDecision.
+                    # Apply the structured will directly — no synthetic set_will tool call.
                     w = response.will
+                    agent.umwelt.commit_will(
+                        mode=w.mode,
+                        commitment=w.commitment,
+                        rationale=w.rationale,
+                        resolve=w.resolve,
+                    )
+                    if response.say.strip():
+                        agent.recent_says.append(response.say.strip())
                     ai_msg = AIMessage(
                         content=response.say or response.thought,
-                        tool_calls=[
-                            {
-                                "name": "set_will",
-                                "args": {"arg": f"{w.mode}::{w.commitment}::{w.rationale}::{w.resolve}"},
-                                "id": f"call_{uuid4().hex[:12]}",
-                                "type": "tool_call",
-                            }
-                        ],
+                        additional_kwargs={"volition_committed": True},
                         id=f"ai_{uuid4().hex[:12]}",
                     )
                     return {
                         "messages": [ai_msg],
+                        "last_action": "commit_will",
+                        "last_arg": w.mode,
+                        "last_ok": True,
+                        "last_result": f"will={w.mode}: {w.commitment}",
                         "last_thought": response.thought[:240],
                         "say": response.say[:400],
                         "self_goal": response.self_goal or agent.self_goal or state.get("self_goal", ""),
@@ -1352,7 +1373,38 @@ class LangGraphAgentRunner:
             await self._discover_mcp_tools(ctx)
         mcp_adapter = ctx.mcp_tool_map.get(action)
         skill = ctx.skill_map.get(action)
-        if action == "delegate":
+        if action == "spawn_worker":
+            goal = (
+                str(tc_args.get("goal", "")).strip()
+                if isinstance(tc_args, dict)
+                else ""
+            ) or arg.strip()
+            reply_expected = (
+                bool(tc_args.get("reply_expected", True))
+                if isinstance(tc_args, dict)
+                else True
+            )
+            if not goal:
+                ok, result = False, "spawn_worker requires a goal."
+            elif ctx.workers is not None:
+                job = ctx.workers.spawn(
+                    goal,
+                    lambda: self._execute_delegate(ctx, goal),
+                    reply_expected=reply_expected,
+                )
+                ok = True
+                result = json.dumps(
+                    {
+                        "ok": True,
+                        "job_id": job.job_id,
+                        "status": job.status,
+                        "goal": job.goal,
+                    },
+                    ensure_ascii=False,
+                )
+            else:
+                ok, result = await self._execute_delegate(ctx, goal)
+        elif action == "delegate":
             ok, result = await self._execute_delegate(ctx, arg)
         elif skill is not None:
             ok, result = await asyncio.to_thread(_execute_skill, skill, tc_args)

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sasori — Когнітивний Мозок</title>
-  <link rel="stylesheet" href="/runtime-static/console.css" />
+  <link rel="stylesheet" href="/runtime-static/console.css?v=2" />
 </head>
 <body>
   <div class="app-shell">
@@ -12,107 +12,163 @@
       <div class="brand">
         <span class="brand-dot" id="sse-dot" title="SSE Stream"></span>
         <div>
-          <h1>Sasori — Когнітивний Мозок</h1>
-          <p class="subtitle" id="self-goal-line">Вільне життя · очікування імпульсу</p>
+          <h1>Sasori</h1>
+          <p class="subtitle" id="self-goal-line">Очікування імпульсу…</p>
         </div>
       </div>
 
-      <div class="badges">
-        <select id="session-select" class="badge badge-muted" aria-label="Сесія" title="Активна сесія мозку">
-          <option value="">default</option>
-        </select>
-        <span class="badge badge-muted" id="badge-llm">Offline</span>
-        <span class="badge badge-accent" id="badge-tick">Tick 0</span>
+      <div class="toolbar">
+        <div class="badges">
+          <select id="session-select" class="badge badge-select" aria-label="Сесія" title="Активна сесія мозку">
+            <option value="">default</option>
+          </select>
+          <span class="badge badge-mono" id="badge-epoch" title="Сегмент Master і Epoch">seg 0 · ep 0</span>
+          <span class="badge badge-muted" id="badge-idle" title="Стан тиші MergeGate">idle: open</span>
+          <span class="badge badge-muted" id="badge-llm">Offline</span>
+          <span class="badge badge-accent" id="badge-tick">Tick 0</span>
+        </div>
+        <div class="quick-actions">
+          <button type="button" class="btn btn-ghost" id="btn-tick" title="Виконати один крок (/tick)">Tick</button>
+          <button type="button" class="btn btn-ghost" id="btn-hb" title="Старт/Пауза Heartbeat">/hb</button>
+          <button type="button" class="btn btn-ghost" id="btn-rollover" title="Зробити Rollover сегмента (/rollover)">Rollover</button>
+          <button type="button" class="btn btn-danger-ghost" id="btn-reset" title="Скинути сесію (/reset)">Reset</button>
+        </div>
       </div>
     </header>
 
     <main class="grid-main">
-      <!-- Left Column -->
+      <!-- Left: Master Stream -->
       <section class="col-left">
-        <div class="card perceive-card">
+        <div class="card chat-card">
           <div class="card-header">
-            <h2>Розмова</h2>
+            <div class="header-title-row">
+              <h2>Master-сесія</h2>
+              <span class="badge badge-mono" id="badge-thread">brain:default:0</span>
+            </div>
             <span class="status-note" id="status-note">Готово</span>
           </div>
+
+          <div class="trace-list" id="trace-list">
+            <div class="empty-state">Напиши повідомлення або натисни Tick, щоб запустити діалог.</div>
+          </div>
+
           <form class="perceive-form" id="perceive-form">
             <input
               type="text"
               id="perceive-input"
-              placeholder="Повідомлення мозку… або /команда (/help для списку)"
+              placeholder="Повідомлення… або /tick /hb /pause /rollover /reset /help"
               autocomplete="off"
             />
             <button type="submit" class="btn btn-primary" id="btn-send">Send</button>
           </form>
-
-          <div class="trace-list" id="trace-list">
-            <div class="empty-state">Історія кроків порожня.</div>
-          </div>
-        </div>
-
-        <div class="card workspace-card">
-          <div class="card-header">
-            <h2>Workspace &amp; Puppets</h2>
-            <span class="pill-count" id="puppets-count">0 puppets</span>
-          </div>
-          <div class="puppets-row" id="puppets-list">
-            <span class="muted">Немає синтезованих puppet-інструментів</span>
-          </div>
-          <div class="files-list" id="files-list">
-            <div class="empty-state">Робоча директорія порожня.</div>
-          </div>
         </div>
       </section>
 
-      <!-- Right Column -->
+      <!-- Right: Cognitive State & Sessions -->
       <section class="col-right">
-        <div class="card soul-card">
+        <!-- Card 1: Cognitive Sessions & Merge Gate -->
+        <div class="card">
           <div class="card-header">
-            <h2>Душа та Воля</h2>
-            <span class="badge badge-muted" id="soul-gate">gate: —</span>
-          </div>
-          <div class="soul-bars" id="soul-bars"></div>
-          <div class="desires-list" id="desires-list">
-            <div class="empty-state">Немає активних бажань.</div>
-          </div>
-        </div>
-
-        <div class="card habitat-card" id="habitat-card">
-          <div class="card-header">
-            <h2>Середовище</h2>
-            <span class="badge badge-accent" id="mode-badge">free_life</span>
-          </div>
-          <div class="desires-list" id="habitat-temperament"></div>
-          <div class="desires-list" id="habitat-challenges"></div>
-          <div class="desires-list" id="habitat-journal"></div>
-        </div>
-
-        <div class="card memory-card">
-          <div class="card-header">
-            <h2>Пам'ять</h2>
+            <h2>Сесії, Workers та Merge Gate</h2>
+            <span class="badge badge-muted" id="workers-count">0 active</span>
           </div>
 
-          <div class="memory-section">
-            <h3>Active Context Subgraph</h3>
-            <div class="desires-list" id="graph-subgraph">
-              <div class="empty-state">Граф активації ще не запускався.</div>
+          <div class="kv-grid" id="gate-summary">
+            <div class="kv-box">
+              <span class="kv-label">Epoch</span>
+              <span class="kv-val" id="gate-epoch">0</span>
+            </div>
+            <div class="kv-box">
+              <span class="kv-label">Idle State</span>
+              <span class="kv-val" id="gate-idle">open</span>
+            </div>
+            <div class="kv-box">
+              <span class="kv-label">Urge Slot</span>
+              <span class="kv-val" id="gate-urge">порожньо</span>
             </div>
           </div>
 
-          <div class="memory-section">
-            <h3>Pinned Invariants</h3>
-            <ul class="invariants-list" id="invariants-list">
-              <li class="muted">Немає закріплених інваріантів</li>
-            </ul>
+          <div class="sub-section">
+            <h3>Активні Workers</h3>
+            <div class="list-stack" id="workers-list">
+              <div class="empty-state">Немає активних фонових воркерів.</div>
+            </div>
           </div>
 
-          <div class="memory-section">
-            <h3>Compacted Summary</h3>
-            <div class="summary-box" id="compacted-summary">Поки що порожньо.</div>
+          <div class="sub-section" id="inner-section" hidden>
+            <h3>Останній [inner]</h3>
+            <pre class="code-box" id="last-inner-box"></pre>
           </div>
 
-          <div class="memory-section">
-            <h3>Playbook</h3>
-            <div class="playbook-list" id="playbook-list">
+          <div class="sub-section" id="handoff-section" hidden>
+            <h3>Останній [handoff] (Rollover)</h3>
+            <pre class="code-box" id="last-handoff-box"></pre>
+          </div>
+        </div>
+
+        <!-- Card 2: Soul, Will & Environment -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Воля, Інтероцепція та Середовище</h2>
+            <div class="header-badges">
+              <span class="badge badge-accent" id="mode-badge">free_life</span>
+              <span class="badge badge-muted" id="soul-gate">gate: —</span>
+            </div>
+          </div>
+          <div id="will-banner" class="will-banner">WILL: —</div>
+          <div class="soul-bars" id="soul-bars"></div>
+          <div class="sub-section">
+            <h3>Темперамент і Стан</h3>
+            <div class="chips-row" id="habitat-temperament"></div>
+          </div>
+        </div>
+
+        <!-- Card 3: Tabbed Memory & Workspace -->
+        <div class="card">
+          <div class="card-header">
+            <div class="tab-bar" role="tablist">
+              <button type="button" class="tab-btn active" data-tab="memory">Пам'ять і Граф</button>
+              <button type="button" class="tab-btn" data-tab="workspace">Workspace (<span id="files-count">0</span>)</button>
+              <button type="button" class="tab-btn" data-tab="playbook">Playbook</button>
+            </div>
+          </div>
+
+          <div class="tab-panel active" id="tab-memory">
+            <div class="sub-section">
+              <h3>ContextGraph (PPR)</h3>
+              <div class="list-stack" id="graph-subgraph">
+                <div class="empty-state">Граф активації ще не запускався.</div>
+              </div>
+            </div>
+            <div class="sub-section">
+              <h3>Pinned Invariants</h3>
+              <ul class="invariants-list" id="invariants-list">
+                <li class="muted">Немає закріплених інваріантів</li>
+              </ul>
+            </div>
+            <div class="sub-section">
+              <h3>Compacted Summary</h3>
+              <div class="summary-box" id="compacted-summary">Поки що порожньо.</div>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="tab-workspace" hidden>
+            <div class="sub-section">
+              <h3>Puppets (<span id="puppets-count">0</span>)</h3>
+              <div class="chips-row" id="puppets-list">
+                <span class="muted">Немає синтезованих puppet-інструментів</span>
+              </div>
+            </div>
+            <div class="sub-section">
+              <h3>Файли</h3>
+              <div class="list-stack" id="files-list">
+                <div class="empty-state">Робоча директорія порожня.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="tab-playbook" hidden>
+            <div class="list-stack" id="playbook-list">
               <div class="empty-state">Правил ще немає.</div>
             </div>
           </div>
@@ -121,6 +177,6 @@
     </main>
   </div>
 
-  <script src="/runtime-static/console.js"></script>
+  <script src="/runtime-static/console.js?v=3"></script>
 </body>
 </html>
