@@ -23,6 +23,8 @@
     gateEpoch: document.getElementById("gate-epoch"),
     gateIdle: document.getElementById("gate-idle"),
     gateUrge: document.getElementById("gate-urge"),
+    sessionsRoster: document.getElementById("sessions-roster"),
+    slicesView: document.getElementById("slices-view"),
     workersList: document.getElementById("workers-list"),
     innerSection: document.getElementById("inner-section"),
     lastInnerBox: document.getElementById("last-inner-box"),
@@ -126,6 +128,45 @@
     el.gateEpoch.textContent = String(gate.epoch ?? 0);
     el.gateIdle.textContent = String(gate.idle_state || "open");
     el.gateUrge.textContent = gate.urge_slot ? `${gate.urge_slot.origin}` : "порожньо";
+
+    const roster = state.sessions_roster || {};
+    const rosterEntries = Object.entries(roster);
+    if (!rosterEntries.length) {
+      el.sessionsRoster.innerHTML = `<div class="empty-state">Немає активних сесій.</div>`;
+    } else {
+      el.sessionsRoster.innerHTML = rosterEntries
+        .map(([id, info]) => {
+          const st = String(info.status || "SILENT");
+          const badgeCls =
+            st === "active" || st.startsWith("SPEAK")
+              ? st.includes("risk")
+                ? "badge-warn"
+                : "badge-ok"
+              : "badge-muted";
+          const revPart = info.rev !== undefined ? `rev ${info.rev}` : "";
+          const detailPart = info.detail ? String(info.detail) : "";
+          const meta = [revPart, detailPart].filter(Boolean).join(" · ") || String(info.role || "");
+          return `<div class="row-item">
+            <span><strong>${esc(id)}</strong> <span class="muted">(${esc(info.role)})</span> · ${esc(meta)}</span>
+            <span class="badge ${badgeCls}">${esc(st)}</span>
+          </div>`;
+        })
+        .join("");
+    }
+
+    const slices = state.slices || {};
+    const rel = slices.rel || {};
+    const self = slices.self || {};
+    const world = slices.world || {};
+    const revs = slices.revs || {};
+    const quotes = Array.isArray(rel.live_quotes) ? rel.live_quotes : [];
+    const exemplars = Array.isArray(self.voice_exemplars) ? self.voice_exemplars : [];
+    const sliceRows = [
+      `<div class="row-item"><span><strong>S_self</strong> (rev ${esc(revs.self ?? 0)}) · voice: ${esc(exemplars.length)} · will: ${esc(self.will_mode || "—")}</span></div>`,
+      `<div class="row-item"><span><strong>S_rel</strong> (rev ${esc(revs.rel ?? 0)}) · quotes: ${esc(quotes.slice(-1)[0] ? "«" + quotes.slice(-1)[0].slice(0, 60) + "»" : "—")}</span></div>`,
+      `<div class="row-item"><span><strong>S_world</strong> (rev ${esc(revs.world ?? 0)}) · known_files: ${esc(world.known_files ?? 0)}</span></div>`,
+    ];
+    el.slicesView.innerHTML = sliceRows.join("");
 
     const workers = Array.isArray(state.workers) ? state.workers : [];
     el.workersCount.textContent = `${workers.length} active`;

@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from pydantic import BaseModel, Field
+
 from sasori.core.proactive import Environment, ProactiveAgent
 
 VerdictKind = Literal["risk", "context", "urge"]
@@ -95,6 +97,47 @@ class LoopVerdict:
         )
 
 
+class LoopVerdictSchema(BaseModel):
+    """Pydantic schema for LLM spectra (`with_structured_output`).
+
+    `verdict` is intentionally the first field (First-Token Commitment) so the
+    model commits to SILENT before generating any justification text.
+    """
+
+    verdict: Literal["SILENT", "SIGNAL"] = Field(
+        default="SILENT",
+        description="SILENT unless novel, urgent right now, and high-confidence.",
+    )
+    kind: VerdictKind = Field(
+        default="context",
+        description="Nature of the signal when verdict is SIGNAL.",
+    )
+    text: str = Field(
+        default="",
+        description="1-3 concise telegraph sentences when verdict is SIGNAL; empty when SILENT.",
+    )
+
+    def to_verdict(
+        self,
+        origin: str,
+        *,
+        based_on_epoch: int = 0,
+        cause_event_id: str = "",
+        patch: dict[str, object] | None = None,
+    ) -> LoopVerdict:
+        """Convert LLM structured output into a MergeGate-ready LoopVerdict."""
+        if self.verdict == "SILENT" or not self.text.strip():
+            return LoopVerdict.silent(origin, based_on_epoch=based_on_epoch, patch=patch)
+        return LoopVerdict.emit(
+            origin,
+            self.kind,
+            self.text,
+            patch=patch,
+            based_on_epoch=based_on_epoch,
+            cause_event_id=cause_event_id,
+        )
+
+
 @dataclass(frozen=True)
 class MergeDecision:
     """Result of passing a LoopVerdict through the qualitative MergeGate."""
@@ -123,6 +166,7 @@ class MergeGate:
     idle_state: Literal["open", "cooldown"] = "open"
     urge_slot: LoopVerdict | None = None
     urge_expires_at: float = 0.0
+    pending_decisions: list[MergeDecision] = field(default_factory=list)
     _emitted_causes: dict[str, tuple[int, str]] = field(default_factory=dict)
 
     def advance_epoch(self, *, new_user_turn: bool = False) -> int:
@@ -177,7 +221,7 @@ class MergeGate:
             )
 
         if verdict.kind == "risk":
-            return MergeDecision(
+            decision = MergeDecision(
                 admitted=True,
                 reason="admitted_risk",
                 origin=verdict.origin,
@@ -185,6 +229,8 @@ class MergeGate:
                 text=verdict.text,
                 patch=verdict.patch,
             )
+            self.pending_decisions.append(decision)
+            return decision
 
         if phase == "busy":
             if verdict.kind == "urge":
@@ -200,7 +246,7 @@ class MergeGate:
 
         if phase == "dialogue":
             if verdict.kind == "context":
-                return MergeDecision(
+                decision = MergeDecision(
                     admitted=True,
                     reason="admitted_context",
                     origin=verdict.origin,
@@ -208,6 +254,8 @@ class MergeGate:
                     text=verdict.text,
                     patch=verdict.patch,
                 )
+                self.pending_decisions.append(decision)
+                return decision
             self.urge_slot = verdict
             self.urge_expires_at = ts + urge_ttl_s
             return MergeDecision(
@@ -229,7 +277,7 @@ class MergeGate:
             )
         if verdict.kind == "urge":
             self.idle_state = "cooldown"
-        return MergeDecision(
+        decision = MergeDecision(
             admitted=True,
             reason=f"admitted_{verdict.kind}",
             origin=verdict.origin,
@@ -237,6 +285,8 @@ class MergeGate:
             text=verdict.text,
             patch=verdict.patch,
         )
+        self.pending_decisions.append(decision)
+        return decision
 
     def flush_urge_slot(
         self, *, phase: MasterPhase, now: float | None = None
@@ -253,7 +303,7 @@ class MergeGate:
             return None
         self.urge_slot = None
         self.idle_state = "cooldown"
-        return MergeDecision(
+        decision = MergeDecision(
             admitted=True,
             reason="admitted_urge",
             origin=slot.origin,
@@ -261,6 +311,16 @@ class MergeGate:
             text=slot.text,
             patch=slot.patch,
         )
+        self.pending_decisions.append(decision)
+        return decision
+
+    def drain_inner(self) -> str | None:
+        """Consume queued admitted decisions and return at most one [inner] block."""
+        if not self.pending_decisions:
+            return None
+        items = list(self.pending_decisions)
+        self.pending_decisions.clear()
+        return self.format_inner(items)
 
     @staticmethod
     def format_inner(decisions: list[MergeDecision]) -> str | None:

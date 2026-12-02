@@ -32,6 +32,7 @@ from sasori.runtime.observability import (
     record_tick_metric,
 )
 from sasori.runtime.sse import SseHub, SseTelemetryAdapter
+from sasori.runtime.team_api import create_team_router
 from sasori.sandbox.dev_sandbox import DevSandboxRunner, _offline_dev_planner
 from sasori.sandbox.digital_habitat import _offline_habitat_planner
 from sasori.sandbox.life_world import _offline_life_planner
@@ -245,7 +246,20 @@ async def _build_brain_state_unlocked(
         for j in session.workers.active_jobs()
     ]
     snap["last_handoff"] = session.last_handoff
-    snap["last_inner"] = session.last_inner
+    pending_preview = (
+        session.gate.format_inner(session.gate.pending_decisions)
+        if session.gate.pending_decisions
+        else None
+    )
+    snap["last_inner"] = pending_preview or session.last_inner
+    snap["sessions_roster"] = session.session_statuses
+    slices = session.responsibility.slices
+    snap["slices"] = {
+        "self": slices.self_slice,
+        "rel": slices.rel_slice,
+        "world": slices.world_slice,
+        "revs": slices.revs,
+    }
     return snap
 
 
@@ -274,13 +288,17 @@ async def _run_brain_tick(
         session.gate.advance_epoch(new_user_turn=has_pending)
         worker_verdicts = session.workers.to_verdicts(current_epoch=session.gate.epoch)
         phase = "dialogue" if has_pending else "idle"
-        worker_decisions = [session.gate.admit(v, phase=phase) for v in worker_verdicts]
-        inner_text = session.gate.format_inner(worker_decisions)
+        for v in worker_verdicts:
+            session.gate.admit(v, phase=phase)
+        inner_text = session.gate.drain_inner() or ""
         if inner_text:
             session.last_inner = inner_text
 
         session.env.tick += 1
         thread_id = session.thread_id()
+        pending_handoff = session.pending_handoff
+        session.pending_handoff = ""
+        user_text_snapshot = str(getattr(session.agent, "pending_user_message", "") or "")
 
     planner = (
         _offline_habitat_planner
@@ -292,6 +310,9 @@ async def _run_brain_tick(
         session.env,
         thread_id=thread_id,
         fallback_planner=planner,
+        workers=session.workers,
+        inner_text=inner_text or "",
+        handoff_text=pending_handoff,
     )
     # Deterministic verification trail: every step appends one line to the
     # session's chronicle.jsonl (append-only, never rewritten). The UI may
@@ -320,6 +341,31 @@ async def _run_brain_tick(
         session.record_life_step(res)
         session.history.append({"tick": session.env.tick, **res})
         session.history = session.history[-30:]
+        resp_verdicts = session.responsibility.run_tick(
+            session.agent,
+            gate=session.gate,
+            recent_user_text=user_text_snapshot,
+            phase="dialogue" if user_text_snapshot else "idle",
+        )
+        session.session_statuses["master"] = {
+            "role": "master",
+            "status": "active",
+            "detail": str(res.get("action") or "reply"),
+        }
+        revs = session.responsibility.slices.revs
+        slices = session.responsibility.slices
+        default_details = {
+            "self": f"will={slices.self_slice.get('will_mode') or '—'} · voice={len(slices.self_slice.get('voice_exemplars') or [])}",
+            "rel": f"quotes={len(slices.rel_slice.get('live_quotes') or [])}",
+            "world": f"files={slices.world_slice.get('known_files', 0)}",
+        }
+        for v in resp_verdicts:
+            session.session_statuses[v.origin] = {
+                "role": "responsibility",
+                "status": f"SPEAK({v.kind})" if v.speak else "SILENT",
+                "rev": revs.get(v.origin, 0),
+                "detail": v.text if v.speak else default_details.get(v.origin, ""),
+            }
         session.last_error = ""
         brain_state = await _build_brain_state_unlocked(state, profile, session, graph_runner)
         return {"ok": True, "status": "awake", **brain_state, "step": res}
@@ -474,6 +520,10 @@ def create_fastapi_app(
     @app.get("/console")
     async def page_console() -> FileResponse:
         return _html_page("console.html", base_dir=RUNTIME_STATIC_DIR)
+
+    @app.get("/team")
+    async def page_team() -> FileResponse:
+        return _html_page("team.html", base_dir=RUNTIME_STATIC_DIR)
 
     @app.get("/lab")
     async def page_lab() -> FileResponse:
@@ -731,9 +781,14 @@ def create_fastapi_app(
                                     session.env,
                                     api_key_present=bool(state.openrouter_active),
                                 )
-                                graph_runner.monitor.run_tick(
+                                report = graph_runner.monitor.run_tick(
                                     session.agent, session.env, gate=session.gate, **inputs
                                 )
+                                session.session_statuses["monitor"] = {
+                                    "role": "spectrum",
+                                    "status": "SPEAK(risk)" if report.get("speak") else "SILENT",
+                                    "detail": f"coherence={float(report.get('coherence', 1.0)):.2f}",
+                                }
 
                             await asyncio.to_thread(_tick)
                     except asyncio.CancelledError:
@@ -759,6 +814,11 @@ def create_fastapi_app(
                                 session.env,
                                 gate=session.gate,
                             )
+                            session.session_statuses["critic"] = {
+                                "role": "spectrum",
+                                "status": "SPEAK" if reflected else "SILENT",
+                                "detail": "reflected" if reflected else "calm",
+                            }
                         if reflected:
                             logger.info(
                                 "Critic reflected for session %s",
@@ -1079,4 +1139,5 @@ def create_fastapi_app(
         return payload
 
     app.include_router(api_router)
+    app.include_router(create_team_router(target_dir))
     return app

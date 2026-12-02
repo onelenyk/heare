@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from sasori.core.llm_openrouter import OpenRouterClient
 from sasori.core.ports import LocalJsonStateStore
 from sasori.core.proactive import ProactiveAgent
-from sasori.runtime.monitor import MergeGate
+from sasori.runtime.monitor import MergeGate, ResponsibilityLoop
 from sasori.runtime.workers import WorkerDispatcher
 from sasori.sandbox.dev_sandbox import DevSandboxEnv
 from sasori.sandbox.digital_habitat import DigitalHabitatEnv
@@ -48,6 +48,17 @@ def sanitize_session_id(raw: str | None, *, default: str = "default") -> str:
     return val
 
 
+def _default_session_statuses() -> dict[str, dict[str, object]]:
+    return {
+        "master": {"role": "master", "status": "idle", "detail": "ready"},
+        "monitor": {"role": "spectrum", "status": "SILENT", "detail": "deterministic"},
+        "critic": {"role": "spectrum", "status": "SILENT", "detail": "trajectory"},
+        "self": {"role": "responsibility", "status": "SILENT", "rev": 0},
+        "rel": {"role": "responsibility", "status": "SILENT", "rev": 0},
+        "world": {"role": "responsibility", "status": "SILENT", "rev": 0},
+    }
+
+
 @dataclass
 class BrainSession:
     """Dedicated per-session container for an independent Brain instance."""
@@ -69,7 +80,12 @@ class BrainSession:
     critic_task: asyncio.Task[None] | None = None
     gate: MergeGate = field(default_factory=MergeGate)
     workers: WorkerDispatcher = field(default_factory=WorkerDispatcher)
+    responsibility: ResponsibilityLoop = field(default_factory=ResponsibilityLoop)
+    session_statuses: dict[str, dict[str, object]] = field(
+        default_factory=_default_session_statuses
+    )
     last_handoff: str = ""
+    pending_handoff: str = ""
     last_inner: str = ""
     last_error: str = ""
 
@@ -138,6 +154,7 @@ class BrainSession:
             handoff_thought=handoff_thought,
         )
         self.last_handoff = handoff
+        self.pending_handoff = handoff
         return handoff
 
     def reset(self, mode: str | None = None) -> None:
@@ -160,7 +177,10 @@ class BrainSession:
         self.reflected = False
         self.seq += 1
         self.gate = MergeGate()
+        self.responsibility = ResponsibilityLoop()
+        self.session_statuses = _default_session_statuses()
         self.last_handoff = ""
+        self.pending_handoff = ""
         self.last_inner = ""
         self.last_error = ""
         self.agent.recent_actions.clear()

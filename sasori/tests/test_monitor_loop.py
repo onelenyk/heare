@@ -8,6 +8,7 @@ from sasori.core.proactive import ProactiveAgent
 from sasori.runtime.monitor import (
     CriticLoop,
     LoopVerdict,
+    LoopVerdictSchema,
     MergeGate,
     MonitorLoop,
     ResponsibilityLoop,
@@ -200,3 +201,19 @@ def test_responsibility_loop_captures_quotes_and_voice_exemplars(tmp_path: Path)
     assert loop.slices.rel_slice["live_quotes"] == ["не переписуй історію"]
     assert any(v.origin == "rel" and v.speak and "«не переписуй історію»" in v.text for v in verdicts)
     agent.close()
+
+
+def test_loop_verdict_schema_first_token_commitment() -> None:
+    props = list(LoopVerdictSchema.model_json_schema()["properties"].keys())
+    assert props[0] == "verdict"
+
+    silent_v = LoopVerdictSchema(verdict="SILENT").to_verdict("critic", based_on_epoch=2)
+    assert silent_v.speak is False
+    assert silent_v.based_on_epoch == 2
+
+    signal_v = LoopVerdictSchema(
+        verdict="SIGNAL", kind="risk", text="fact: tests failed twice"
+    ).to_verdict("critic", based_on_epoch=2, cause_event_id="e-9")
+    assert signal_v.speak is True
+    assert signal_v.kind == "risk"
+    assert signal_v.cause_event_id == "e-9"

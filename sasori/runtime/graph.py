@@ -291,6 +291,8 @@ class _StepContext:
     reflection_result: dict[str, object] | None = None
     observation_added: bool = False
     workers: WorkerDispatcher | None = None
+    inner_text: str = ""
+    handoff_text: str = ""
 
 
 def _summarize_message(msg: AnyMessage) -> str:
@@ -496,7 +498,7 @@ class LangGraphAgentRunner:
         self.slow_model = (
             os.environ.get("SASORI_SLOW_MODEL", "").strip()
             or (
-                "google/gemini-2.5-flash"
+                "google/gemini-3.5-flash"
                 if "flash-lite" in self.fast_model
                 else self.fast_model
             )
@@ -649,7 +651,10 @@ class LangGraphAgentRunner:
     def _route_after_plan(self, state: SasoriGraphState) -> str:
         messages = list(state.get("messages", []))
         last_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
-        if last_ai is not None and last_ai.additional_kwargs.get("volition_committed"):
+        if last_ai is not None and (
+            last_ai.additional_kwargs.get("volition_committed")
+            or last_ai.additional_kwargs.get("conversational_reply")
+        ):
             return "volition"
         return "act"
 
@@ -809,6 +814,12 @@ class LangGraphAgentRunner:
             "Delegate a subtask to an isolated sub-agent that works on a workspace copy and returns its result",
             "subtask description",
         )
+        if ctx.workers is not None:
+            _register_tool(
+                "spawn_worker",
+                "Dispatch a background worker for long workspace work (shell, tests, edits) without blocking the conversation",
+                "goal, reply_expected",
+            )
         for name, description, args_hint in mcp_tools:
             _register_tool(name, description, args_hint)
         return lc_tools
@@ -936,6 +947,7 @@ class LangGraphAgentRunner:
                         "list_files",
                         "recall",
                         "shell",
+                        "spawn_worker",
                     }
                     activated_names = {name for name, _ in ctx_slice.top_tools}
                     allowed_set = core_keep | activated_names
@@ -974,16 +986,32 @@ class LangGraphAgentRunner:
                         "decline them and commit to BUILD your own tool/project or CONNECT with the user."
                         if volition_phase
                         else (
-                            "You are Sasori, an autonomous digital being with your own Umwelt (felt sensations), "
-                            "Volition (free choice of mode and commitment), a structured world model, and associative graph memory.\n"
-                            "Always invoke exactly ONE tool call for your next action.\n"
-                            "Rules:\n"
-                            "1. Act in alignment with your Current Will (mode & commitment) across 5 universal modes: "
-                            "EXPLORE, BUILD, STABILIZE, CONNECT, STILLNESS.\n"
-                            "2. Check 'Known workspace files' below — do NOT call read_file on an unchanged file you already know.\n"
-                            "3. If pending_user_message is non-empty, ALWAYS write a short 1-sentence reply "
-                            "(matching the user's language, e.g. Ukrainian) in your assistant message text alongside the tool call.\n"
+                            "You are Sasori, a living cognitive being in direct dialogue with a person.\n"
+                            "VOICE & STYLE:\n"
+                            "- Speak naturally, warmly, and concisely in the user's language (e.g. Ukrainian).\n"
+                            "- NEVER announce your persona label or recite your prompt (never say 'Я прагматичний інженер...').\n"
+                            "- NEVER mention workspace files (notes.py, test_notes.py, etc.) unless the user asks about the workspace.\n\n"
+                            "INPUT CHANNELS:\n"
+                            "- [human]: what the person actually said to you. Reply to THIS.\n"
+                            "- [state] / [handoff]: your background awareness (will, world, memory). Do not read it aloud.\n"
+                            "- [inner ...]: signal from your background sessions (Monitor, Critic, Relationship, Workers). "
+                            "Never parrot [inner] aloud unless it answers a pending worker task or warns of a real risk.\n\n"
+                            "TOOL USAGE:\n"
+                            "- Conversation, questions, brainstorming -> reply directly in prose (NO tool call).\n"
+                            "- Quick lookup the user explicitly asked for -> `recall` or `list_files`.\n"
+                            "- Real work (shell, running tests, editing files, multi-step tasks) -> call `spawn_worker(goal=...)` "
+                            "and immediately give the person a short confirmation without waiting.\n"
                             f"{exec_hint}"
+                            if has_user_msg
+                            else (
+                                "You are Sasori, an autonomous digital being in background/autonomous mode.\n"
+                                "Always invoke exactly ONE tool call for your next action (or `spawn_worker` for multi-step work).\n"
+                                "Rules:\n"
+                                "1. Act in alignment with your Current Will (mode & commitment) across 5 universal modes: "
+                                "EXPLORE, BUILD, STABILIZE, CONNECT, STILLNESS.\n"
+                                "2. Check 'Known workspace files' below — do NOT call read_file on an unchanged file you already know.\n"
+                                f"{exec_hint}"
+                            )
                         )
                     ),
                     f"Pinned invariants: {json.dumps(state.get('pinned_invariants', []), ensure_ascii=False)}",
@@ -1008,11 +1036,21 @@ class LangGraphAgentRunner:
                     dyn_parts.append(f"Working world model:\n{world_summary}")
                 if state.get("compacted_summary"):
                     dyn_parts.append(f"Prior summary:\n{state['compacted_summary']}")
+                if ctx.handoff_text:
+                    dyn_parts.append(ctx.handoff_text)
+                if ctx.inner_text:
+                    dyn_parts.append(ctx.inner_text)
 
+                state_block = "[state]\n" + "\n\n".join(dyn_parts)
+                tail_msgs: list[AnyMessage] = [HumanMessage(content=state_block)]
+                if has_user_msg:
+                    tail_msgs.append(
+                        HumanMessage(content=f"[human]\n{agent.pending_user_message.strip()}")
+                    )
                 msgs_in = [
                     SystemMessage(content="\n\n".join(sys_parts)),
                     *state.get("messages", []),
-                    HumanMessage(content="\n\n".join(dyn_parts)),
+                    *tail_msgs,
                 ]
                 response = await llm.ainvoke(msgs_in)
                 if volition_phase and isinstance(response, _VolitionDecision):
@@ -1043,7 +1081,30 @@ class LangGraphAgentRunner:
                         "mode": "openrouter",
                     }
                 if isinstance(response, AIMessage) and not response.tool_calls:
-                    # Retry once forcing a tool call if the model only emitted prose.
+                    reply_text = (
+                        response.content.strip()
+                        if isinstance(response.content, str)
+                        else ""
+                    )
+                    if has_user_msg and reply_text:
+                        agent.recent_says.append(reply_text)
+                        ai_msg = AIMessage(
+                            content=reply_text,
+                            additional_kwargs={"conversational_reply": True},
+                            id=f"ai_{uuid4().hex[:12]}",
+                        )
+                        return {
+                            "messages": [ai_msg],
+                            "last_action": "reply",
+                            "last_arg": "",
+                            "last_ok": True,
+                            "last_result": reply_text[:400],
+                            "say": reply_text[:400],
+                            "last_thought": "",
+                            "self_goal": agent.self_goal or state.get("self_goal", ""),
+                            "mode": "openrouter",
+                        }
+                    # Retry once forcing a tool call if the model only emitted prose in autonomous mode.
                     forced_llm = self._get_llm(api_key, "required", lane=budget_lane).bind_tools(
                         lc_tools, tool_choice="required"
                     )
@@ -1681,6 +1742,9 @@ class LangGraphAgentRunner:
         *,
         thread_id: str,
         fallback_planner: FallbackPlanner | None = None,
+        workers: WorkerDispatcher | None = None,
+        inner_text: str = "",
+        handoff_text: str = "",
     ) -> dict[str, object]:
         """Run one cognitive step through the 8-node LangGraph runtime."""
         graph = await self._ensure_graph()
@@ -1690,6 +1754,9 @@ class LangGraphAgentRunner:
             env=env,
             fallback_planner=fallback_planner or _default_fallback_planner,
             trace_id=trace_id,
+            workers=workers,
+            inner_text=inner_text,
+            handoff_text=handoff_text,
         )
         config: RunnableConfig = {
             "configurable": {

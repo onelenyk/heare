@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sasori — Когнітивний Мозок</title>
-  <link rel="stylesheet" href="/runtime-static/console.css?v=2" />
+  <link rel="stylesheet" href="/runtime-static/console.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -85,6 +85,20 @@
             <div class="kv-box">
               <span class="kv-label">Urge Slot</span>
               <span class="kv-val" id="gate-urge">порожньо</span>
+            </div>
+          </div>
+
+          <div class="sub-section">
+            <h3>Когнітивні Сесії (Ролі)</h3>
+            <div class="list-stack" id="sessions-roster">
+              <div class="empty-state">Завантаження ролей…</div>
+            </div>
+          </div>
+
+          <div class="sub-section">
+            <h3>Зрізи Відповідальностей (S_self / S_rel / S_world)</h3>
+            <div class="list-stack" id="slices-view">
+              <div class="empty-state">Ще немає оновлень.</div>
             </div>
           </div>
 
@@ -177,6 +191,6 @@
     </main>
   </div>
 
-  <script src="/runtime-static/console.js?v=3"></script>
+  <script src="/runtime-static/console.js?v=5"></script>
 </body>
 </html>
