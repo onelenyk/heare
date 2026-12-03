@@ -21,6 +21,7 @@ from heare.tools import recall, reminders as reminder_tools
 from heare.tools import schemas
 from heare.tools import session_search as session_search_tool
 from heare.tools import skills as skills_tool
+from heare.tools import web as web_tool
 from heare.tools import plan as plan_tool
 from heare.tools import sessions as sessions_tool
 from heare.tools import undo as undo_tool
@@ -40,7 +41,23 @@ from heare.tools.schemas import (
     _SKILLS,
     _STOP,
     _UNDO,
+    _WEB_FETCH,
+    _WEB_SEARCH,
 )
+
+TOOLSETS: dict[str, frozenset[str]] = {
+    "voice": frozenset({
+        "session_search", "memory", "skills", "schedule_wakeup",
+        "web_search", "web_fetch", "delegate", "stop_work",
+        "read_body", "plans", "merge_plans", "pin",
+    }),
+    "research": frozenset({
+        "session_search", "skills", "web_search", "web_fetch", "read_body",
+    }),
+    "minimal": frozenset({
+        "session_search", "web_search", "plans",
+    }),
+}
 
 
 class Toolbox:
@@ -98,7 +115,9 @@ class Toolbox:
         if self._memory_tool is not None:
             self._memory_tool.reset_turn()
 
-    def verbs(self) -> dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]]:
+    def verbs(
+        self, toolset: str | None = None
+    ) -> dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]]:
         verbs: dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]] = {}
         if self._memory is not None:
             verbs["session_search"] = (_SESSION_SEARCH, self._run_session_search)
@@ -106,6 +125,8 @@ class Toolbox:
             verbs["memory"] = (_MEMORY, self._memory_tool.run)
         if self._skills_dir is not None:
             verbs["skills"] = (_SKILLS, self._run_skills)
+        verbs["web_search"] = (_WEB_SEARCH, self._run_web_search)
+        verbs["web_fetch"] = (_WEB_FETCH, self._run_web_fetch)
         verbs["send_message"] = (_SEND_MESSAGE, self._run_send_message)
         if self._has_executors():
             verbs["delegate"] = (schemas.delegate(self._hands()), self._run_delegate)
@@ -132,6 +153,10 @@ class Toolbox:
             verbs["read_body"] = (_READ_BODY, self._run_read_body)
         if self._pins is not None:
             verbs["pin"] = (_PIN, self._run_pin)
+        if toolset and toolset != "all":
+            allowed = TOOLSETS.get(toolset)
+            if allowed is not None:
+                return {k: v for k, v in verbs.items() if k in allowed}
         return verbs
 
     def acknowledging(self) -> set[str]:
@@ -139,13 +164,20 @@ class Toolbox:
                 "stop_work", "schedule_wakeup", "merge_plans"}
 
     def read_only(self, name: str) -> bool:
-        return name in {"session_search", "read_body", "plans"}
+        return name in {"session_search", "web_search", "web_fetch", "read_body", "plans"}
 
     def lookup(self, name: str) -> bool:
         return name in {
-            "session_search", "memory", "skills", "schedule_wakeup",
-            "send_message", "read_body", "pin", "plans", "merge_plans",
+            "session_search", "memory", "skills", "web_search", "web_fetch",
+            "schedule_wakeup", "send_message", "read_body", "pin", "plans",
+            "merge_plans",
         }
+
+    async def _run_web_search(self, arguments: dict) -> str:
+        return await web_tool.web_search(arguments)
+
+    async def _run_web_fetch(self, arguments: dict) -> str:
+        return await web_tool.web_fetch(arguments)
 
     async def _run_send_message(self, arguments: dict) -> str:
         text = str(arguments.get("text") or "").strip()

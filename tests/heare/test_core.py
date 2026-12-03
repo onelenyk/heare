@@ -268,13 +268,13 @@ async def test_a_verb_is_offered_only_when_it_can_work():
     room.model.will_say("Привіт.")
     room.says("Привіт")
     await room.settled()
-    assert room.model.offered == [["send_message", "schedule_wakeup"]]
+    assert room.model.offered == [["web_search", "web_fetch", "send_message", "schedule_wakeup"]]
     room.core.add_executor(Worker())
     room.model.will_say("Привіт ще раз.")
     room.says("Привіт")
     await room.settled()
     assert room.model.offered[-1] == [
-        "send_message", "delegate", "schedule_wakeup",
+        "web_search", "web_fetch", "send_message", "delegate", "schedule_wakeup",
     ]
     await room.close()
 

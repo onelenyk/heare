@@ -241,6 +241,13 @@ async def test_critic_deterministic_rule_and_llm_fallback():
     v3 = await critic3.evaluate(["anything"])
     assert v3.verdict == "SILENT"
 
+    async def fake_structured(sys_p: str, usr_p: str, schema: type[LoopVerdictSchema]) -> LoopVerdictSchema:
+        return schema(verdict="SIGNAL", kind="urge", text="Structured signal")
+
+    critic4 = Critic(structured_call=fake_structured)
+    v4 = await critic4.evaluate(["reminder check"])
+    assert v4.verdict == "SIGNAL" and v4.kind == "urge" and v4.text == "Structured signal"
+
 
 def test_engine_consume_inner_note_pops_buffered_urge(tmp_path: Path):
     store = Intents(tmp_path / "intents.json")

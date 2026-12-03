@@ -218,22 +218,20 @@ class Brain:
         # Hands are a body: they register over the door and are added then.
         # The brain itself holds no agent's process.
         from heare.engine.critic import Critic
+        from heare.engine.gate import LoopVerdictSchema
 
-        async def _critic_llm(system_prompt: str, user_prompt: str) -> str:
-            buf: list[str] = []
-            async for ev in self._chat.reply(
+        async def _critic_structured(
+            system_prompt: str, user_prompt: str, schema: type[LoopVerdictSchema]
+        ) -> LoopVerdictSchema:
+            return await self._chat.structured(
                 [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
-                [],
-                is_background=True,
-            ):
-                if ev.get("type") == "delta":
-                    buf.append(str(ev.get("text") or ""))
-            return "".join(buf)
+                schema,
+            )
 
-        self.critic = Critic(llm_call=_critic_llm)
+        self.critic = Critic(structured_call=_critic_structured)
 
         self.engine = Engine(
             self.intents, state=self.core.state, speak=self.core.hear,
@@ -321,10 +319,21 @@ class Brain:
                         "daily review for %s added %d fact(s)",
                         due, report.added,
                     )
+                await self.reflect_once()
             else:
                 logger.warning(
                     "daily review for %s failed: %s", due, report.error)
             return ReviewRun(day=due, report=report)
+
+    async def reflect_once(self):
+        from heare.tools.reflect import reflect_once as _reflect_once
+
+        return await _reflect_once(
+            self._chat,
+            profile=self.memory.profile,
+            facts=self.facts,
+            skills_dir=self._skills_dir,
+        )
 
     async def review_now(self, day: date | None = None) -> ReviewReport:
         from heare.memory.review import review_day

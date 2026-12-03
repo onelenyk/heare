@@ -25,6 +25,7 @@ logger = logging.getLogger("heare.engine.critic")
 
 DeterministicRule = Callable[[Sequence[Any]], str | None]
 LLMRunner = Callable[[str, str], Awaitable[str]]
+StructuredRunner = Callable[[str, str, type[LoopVerdictSchema]], Awaitable[LoopVerdictSchema]]
 
 _CRITIC_SYSTEM_PROMPT = (
     "You are a strict heartbeat gate and silent advisor. "
@@ -37,6 +38,7 @@ class Critic:
     """Two-tier Phase-2 evaluator: deterministic risk rules first, LLM second."""
 
     llm_call: LLMRunner | None = None
+    structured_call: StructuredRunner | None = None
     rules: list[DeterministicRule] = field(default_factory=list)
 
     def add_rule(self, rule: DeterministicRule) -> None:
@@ -61,13 +63,24 @@ class Critic:
                     text=risk_text.strip(),
                 )
 
-        if self.llm_call is None:
+        if self.structured_call is None and self.llm_call is None:
             return LoopVerdictSchema(verdict="SILENT", text="")
 
         summary = "; ".join(
             f"[{getattr(i, 'why', 'trigger')}] {getattr(i, 'what', i)}"
             for i in items
         )
+        if self.structured_call is not None:
+            prompt = (
+                "Decide whether to interrupt the owner right now or stay SILENT.\n"
+                f"Pending triggers: {summary}"
+            )
+            try:
+                return await self.structured_call(_CRITIC_SYSTEM_PROMPT, prompt, LoopVerdictSchema)
+            except Exception:
+                logger.exception("phase-2 structured critic failed; defaulting to SILENT")
+                return LoopVerdictSchema(verdict="SILENT", text="")
+
         prompt = (
             "Decide whether to interrupt the owner right now or stay SILENT.\n"
             'Return JSON only: {"verdict": "SILENT" | "SIGNAL", '
@@ -75,6 +88,7 @@ class Critic:
             f"Pending triggers: {summary}"
         )
         try:
+            assert self.llm_call is not None
             raw = (await self.llm_call(_CRITIC_SYSTEM_PROMPT, prompt)).strip()
             start, end = raw.find("{"), raw.rfind("}")
             if start != -1 and end > start:

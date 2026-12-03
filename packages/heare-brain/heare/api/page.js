@@ -945,6 +945,8 @@ const LOOK = {
   session_search: tr("searching past sessions"),
   memory: tr("updating memory"),
   skills: tr("reading local skills"),
+  web_search: tr("searching the web"),
+  web_fetch: tr("reading a web page"),
   list_reminders: tr("checking the reminders"),
   read_body: tr("looking at a part"),
   canvas_view: tr("looking at the screen"),

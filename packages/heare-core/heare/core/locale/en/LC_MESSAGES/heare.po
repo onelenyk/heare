@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 15:32+0200\n"
+"POT-Creation-Date: 2026-12-03 16:32+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -1180,6 +1180,12 @@ msgid "updating memory"
 msgstr ""
 
 msgid "reading local skills"
+msgstr ""
+
+msgid "searching the web"
+msgstr ""
+
+msgid "reading a web page"
 msgstr ""
 
 msgid "checking the reminders"

@@ -275,6 +275,49 @@ _REMIND = {
     },
 }
 
+_WEB_SEARCH = {
+    "type": "function",
+    "function": {
+        "name": "web_search",
+        "description": (
+            "Search the public web for up-to-date facts, news, or documentation. "
+            "Use this directly for quick lookups instead of delegating to CLI hands."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Search query."},
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum results to return (1-10, default 5).",
+                },
+            },
+            "required": ["query"],
+        },
+    },
+}
+
+_WEB_FETCH = {
+    "type": "function",
+    "function": {
+        "name": "web_fetch",
+        "description": (
+            "Fetch a public http:// or https:// web page and return its cleaned plain text."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "Public URL to fetch."},
+                "max_chars": {
+                    "type": "integer",
+                    "description": "Maximum characters to return (default 6000).",
+                },
+            },
+            "required": ["url"],
+        },
+    },
+}
+
 _LIST_REMINDERS = {
     "type": "function",
     "function": {
@@ -553,6 +596,49 @@ _SEND_MESSAGE = {
                 },
             },
             "required": ["text"],
+        },
+    },
+}
+
+_WEB_SEARCH = {
+    "type": "function",
+    "function": {
+        "name": "web_search",
+        "description": (
+            "Search the public web for up-to-date facts, news, or documentation. "
+            "Use this directly for quick lookups instead of delegating to CLI hands."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Search query."},
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum results to return (1-10, default 5).",
+                },
+            },
+            "required": ["query"],
+        },
+    },
+}
+
+_WEB_FETCH = {
+    "type": "function",
+    "function": {
+        "name": "web_fetch",
+        "description": (
+            "Fetch a public http:// or https:// web page and return its cleaned plain text."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "Public URL to fetch."},
+                "max_chars": {
+                    "type": "integer",
+                    "description": "Maximum characters to return (default 6000).",
+                },
+            },
+            "required": ["url"],
         },
     },
 }

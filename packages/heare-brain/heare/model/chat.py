@@ -7,6 +7,7 @@ and LangChain are imported lazily on the first ``reply()`` call.
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable
@@ -69,6 +70,32 @@ class Chat:
     async def aclose(self) -> None:
         """Close any open checkpoint database connection."""
         await self._runtime.aclose()
+
+    async def structured(self, messages: list[dict], schema: type[Any]) -> Any:
+        """Ask the active model for a structured response validated against ``schema``."""
+        schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        prompt_msgs = [
+            *messages,
+            {
+                "role": "system",
+                "content": (
+                    "Respond with a single valid JSON object matching this JSON Schema "
+                    f"(no markdown, no prose): {schema_json}"
+                ),
+            },
+        ]
+        buf: list[str] = []
+        async for ev in self.reply(prompt_msgs, [], is_background=True):
+            if ev.get("type") == "delta":
+                buf.append(str(ev.get("text") or ""))
+        raw = "".join(buf).strip()
+        try:
+            return schema.model_validate_json(raw)
+        except Exception:
+            start, end = raw.find("{"), raw.rfind("}")
+            if start != -1 and end > start:
+                return schema.model_validate_json(raw[start : end + 1])
+            raise
 
     async def reply(
         self,
