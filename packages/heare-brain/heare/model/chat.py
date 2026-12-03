@@ -1,39 +1,164 @@
-"""A model in the form the core asks for.
+"""A model in the form the core asks for, backed by the 4-node LangGraph engine.
 
 The provider, the model and the key are looked up on every reply, so a
-change in settings is heard on the next turn without a restart. A chosen
-provider with no key falls back to one that has, loudly (``resolve_llm``).
+change in settings is heard on the next turn without a restart. LangGraph
+and LangChain are imported lazily on the first ``reply()`` call.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Any, AsyncIterator
+from pathlib import Path
+from typing import Any, AsyncIterator, Callable
 
 import httpx
 
-from heare.model.llm import resolve_llm, stream_chat_events
+from heare.core.forms import Tools
+from heare.model.graph_nodes import GraphRuntime
+from heare.model.llm import resolve_llm
+from heare.model.ttsr import DEFAULT_RULES, StreamGuard, StreamRule
 
 logger = logging.getLogger("heare.model")
 
 
 class Chat:
-    def __init__(self, settings: Any, *, provider: str | None = None) -> None:
+    def __init__(
+        self,
+        settings: Any,
+        *,
+        provider: str | None = None,
+        tools: Tools | None = None,
+        checkpoint_db: Path | None = None,
+        session_id: str = "default",
+        pinned_invariants: list[str] | tuple[str, ...] = (),
+        on_verb: Callable[[str, dict[str, Any]], None] | None = None,
+        stream_rules: tuple[StreamRule, ...] = DEFAULT_RULES,
+    ) -> None:
         """provider: pin this place to one provider; None follows settings."""
         self._settings = settings
         self._provider = provider
+        self._session_id = session_id
+        self._session_epoch = 0
+        self._handoff_summary = ""
+        self._pinned_invariants = list(pinned_invariants)
+        self._stream_rules = tuple(stream_rules)
+        self._runtime = GraphRuntime(
+            settings,
+            provider=provider,
+            tools=tools,
+            checkpoint_db=checkpoint_db,
+            on_verb=on_verb,
+        )
 
-    async def reply(self, messages: list[dict], verbs: list[dict]) -> AsyncIterator[dict]:
-        """One more try when the connection drops before a single word:
+    def add_stream_rule(self, rule: StreamRule) -> None:
+        """Register an additional TTSR stream guardrail."""
+        self._stream_rules = (*self._stream_rules, rule)
+
+    def set_session(self, session_id: str) -> None:
+        """Switch active session thread id and reset per-session epoch state."""
+        clean = (session_id or "default").strip() or "default"
+        if clean != self._session_id:
+            self._session_id = clean
+            self._session_epoch = 0
+            self._handoff_summary = ""
+
+    def attach_tools(self, tools: Tools) -> None:
+        """Bind a ``Tools`` catalog so fast ``lookup`` tools run inside the graph."""
+        self._runtime._tools = tools
+
+    async def aclose(self) -> None:
+        """Close any open checkpoint database connection."""
+        await self._runtime.aclose()
+
+    async def reply(
+        self,
+        messages: list[dict],
+        verbs: list[dict],
+        *,
+        channel: str = "",
+        is_urgent_voice: bool = False,
+        is_background: bool = False,
+    ) -> AsyncIterator[dict]:
+        """Stream ``delta``, ``tool_call``, and ``usage`` events from LangGraph.
+
+        One more try when the connection drops before a single word:
         a dropped socket is not a reason to say «щось пішло не так». Once
-        something has been said, a break is a break."""
+        something has been said, a break is a break.
+        """
+        effective_messages = list(messages)
+        ttsr_retried = False
         for attempt in (1, 2):
             cfg = resolve_llm(self._settings, self._provider)
             started = False
+            guard = StreamGuard(
+                rules=self._stream_rules,
+                channel="voice" if is_urgent_voice else channel,
+            )
+            correction_rule: StreamRule | None = None
             try:
-                async for event in stream_chat_events(messages, cfg, tools=verbs or None):
-                    started = True
-                    yield event
+                graph = await self._runtime.ensure_graph()
+                thread_id = f"{self._session_id}:{self._session_epoch}"
+                initial_input: dict[str, Any] = {
+                    "pinned_invariants": list(self._pinned_invariants),
+                    "handoff_summary": self._handoff_summary,
+                    "session_id": self._session_id,
+                    "session_epoch": self._session_epoch,
+                }
+                run_config: dict[str, Any] = {
+                    "configurable": {
+                        "thread_id": thread_id,
+                        "raw_messages": effective_messages,
+                        "verbs": verbs or [],
+                        "api_style": cfg.api_style,
+                        "channel": channel,
+                        "is_urgent_voice": is_urgent_voice,
+                        "is_background": is_background,
+                    }
+                }
+                async for mode, payload in graph.astream(
+                    initial_input,
+                    config=run_config,
+                    stream_mode=["messages", "updates"],
+                ):
+                    if mode == "messages":
+                        chunk, meta = payload
+                        if (
+                            meta.get("langgraph_node") != "model"
+                            or chunk.__class__.__name__ != "AIMessageChunk"
+                        ):
+                            continue
+                        content = getattr(chunk, "content", "")
+                        if isinstance(content, str) and content:
+                            violated = guard.check(content)
+                            if violated is not None and not started and not ttsr_retried:
+                                correction_rule = violated
+                                break
+                            started = True
+                            yield {"type": "delta", "text": content}
+                    elif mode == "updates" and isinstance(payload, dict):
+                        if "model" in payload:
+                            usage = (payload["model"] or {}).get("usage") or {}
+                            if usage:
+                                yield {"type": "usage", **usage}
+                        if "finalize" in payload:
+                            fin = payload["finalize"] or {}
+                            for call in fin.get("pending_external_calls") or []:
+                                yield call
+                            new_epoch = int(fin.get("session_epoch") or self._session_epoch)
+                            if new_epoch > self._session_epoch:
+                                self._session_epoch = new_epoch
+                                self._handoff_summary = str(fin.get("handoff_summary") or "")
+                if correction_rule is not None:
+                    ttsr_retried = True
+                    logger.info("TTSR rule %r triggered; retrying with inline correction", correction_rule.id)
+                    effective_messages = [
+                        *effective_messages,
+                        {
+                            "role": "system",
+                            "content": f"[stream_correction]{correction_rule.correction}[/stream_correction]",
+                        },
+                    ]
+                    continue
                 return
             except (httpx.TransportError, httpx.HTTPStatusError) as exc:
                 if started or attempt == 2:

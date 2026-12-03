@@ -18,7 +18,6 @@ import sys
 import time as clock
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +25,7 @@ from heare import layout, logs
 from heare import lifeline
 from heare.core import i18n
 from heare.core.i18n import _
-from heare.prompt import budget, persona
+from heare.prompt import persona
 from heare.tools.ports import Bodies
 from heare.api import backup
 from heare.api import notify
@@ -155,36 +154,103 @@ class Brain:
         i18n.choose(lambda: str(self.settings.language))
         # The door owns the registry and hands its reader over when it opens.
         self.bodies: Bodies | None = None
+        self._skills_dir = Path(self.settings.memory_dir).parent / "skills"
+        self._chat = Chat(
+            self.settings,
+            checkpoint_db=Path(self.settings.memory_dir) / "graph_checkpoints.sqlite",
+            on_verb=lambda name, args: self.core.state.emit("verb", name=name, arguments=args),
+        )
+        async def _build_prompt() -> str:
+            from heare.tools.skills import render_index
+
+            base = await persona.prompt(
+                self.core.state.around, self.bodies.parts() if self.bodies else None,
+                identity=self.settings.identity_file,
+                mood=lambda: self.engine.mood(),
+                hands=bool(self.core.executors),
+            )
+            extras: list[str] = []
+            index = render_index(self._skills_dir, max_chars=256)
+            if index:
+                extras.append(f"[local skills]\n{index}\n[/local skills]")
+            inner = self.engine.consume_inner_note()
+            if inner:
+                extras.append(inner)
+            if extras:
+                return f"{base}\n\n" + "\n\n".join(extras)
+            return base
+
+        def _delegate_context() -> str:
+            from heare.tools.skills import render_index
+
+            parts: list[str] = []
+            prof = self.memory.profile.render()
+            if prof:
+                parts.append(prof[:1200])
+            top_facts = self.facts.current()[:5]
+            if top_facts:
+                parts.append(
+                    "[confirmed facts]\n"
+                    + "\n".join(f"- {f.predicate}: {f.value}" for f in top_facts)
+                    + "\n[/confirmed facts]"
+                )
+            sk = render_index(self._skills_dir, max_chars=256)
+            if sk:
+                parts.append(f"[local skills]\n{sk}\n[/local skills]")
+            return "\n\n".join(parts)
+
         self.core = Core(
-            Chat(self.settings),
+            self._chat,
             memory=self.memory,
             delegator=Router(
                 self.settings, lambda: self.core.state.tasks,
                 expected=lambda: (Path(self.settings.parts_dir) / route_native / "heare.json").is_file(),
-                present=lambda: list(self.core.executors.values())),
+                present=lambda: list(self.core.executors.values()),
+                context=_delegate_context),
             gate=Judge(self.settings),
-            prompt=lambda: persona.prompt(
-                self.core.state.around, self.bodies.parts() if self.bodies else None,
-                identity=self.settings.identity_file,
-                mood=lambda: self.engine.mood(),
-                hands=bool(self.core.executors)),
+            prompt=_build_prompt,
             names=names, judge=lambda: persona.JUDGE,
             words=lambda: for_language(self.settings.language),
-            fit=partial(budget.fit, limit=int(self.settings.context_tokens)),
+            # LangGraph owns compaction, epoch handoff, and session_search; avoid duplicates in Core.
+            fit=None,
+            auto_recall=False,
         )
         # Hands are a body: they register over the door and are added then.
         # The brain itself holds no agent's process.
+        from heare.engine.critic import Critic
+
+        async def _critic_llm(system_prompt: str, user_prompt: str) -> str:
+            buf: list[str] = []
+            async for ev in self._chat.reply(
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                [],
+                is_background=True,
+            ):
+                if ev.get("type") == "delta":
+                    buf.append(str(ev.get("text") or ""))
+            return "".join(buf)
+
+        self.critic = Critic(llm_call=_critic_llm)
+
         self.engine = Engine(
             self.intents, state=self.core.state, speak=self.core.hear,
             quiet=(self.settings.quiet_from, self.settings.quiet_to),
             daily_limit=int(self.settings.unsolicited_per_day),
             attention_path=self.settings.intents_path.with_name("attention.json"),
             open_loop=lambda text: for_language(self.settings.language).open_loop(text),
+            evaluator=self.critic.evaluate,
         )
         from heare.api.pins import PinStore
         self.pins = PinStore(Path(self.settings.memory_dir) / "sessions" / "pins.json",
                              self.core.state.emit)
-        self.core.attach_tools(Toolbox(
+        async def _record_said(text: str, channel: str) -> None:
+            self.core.history.append({"role": "assistant", "content": text})
+            await self.memory.keep("assistant", text, channel)
+
+        toolbox = Toolbox(
             memory=self.core.memory, state=self.core.state,
             delegate=self.core.delegate, stop=self.core.stop_all,
             undo=lambda hand: self.core.delegate(
@@ -204,7 +270,13 @@ class Brain:
             bodies=lambda: self.bodies,
             pins=self.pins,
             plans=self.engine,
-        ))
+            profile=self.memory.profile,
+            facts=self.facts,
+            skills_dir=self._skills_dir,
+            record_said=_record_said,
+        )
+        self.core.attach_tools(toolbox)
+        self._chat.attach_tools(toolbox)
         self._review_lock = asyncio.Lock()
         self._consolidate_lock = asyncio.Lock()
         self.features = build_features(self)
@@ -325,10 +397,13 @@ class Brain:
             pins=self.pins,
         )
         logs.say(_("the brain is at {url}").format(url=f"http://127.0.0.1:{self.settings.api_port}/"))
-        await asyncio.gather(
-            self.core.run(), self.engine.run(), self.journal.run(self.core.state),
-            self._consolidate(), self._review(),
-        )
+        try:
+            await asyncio.gather(
+                self.core.run(), self.engine.run(), self.journal.run(self.core.state),
+                self._consolidate(), self._review(),
+            )
+        finally:
+            await self._chat.aclose()
 
 
 def _unpair(machine: str | None, pid: str | None) -> int:

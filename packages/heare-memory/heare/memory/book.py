@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Sequence
 
-from heare.memory import search
+from heare.memory import fts, search, when as when_mod
 from heare.memory.contracts import Fact
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
@@ -346,6 +346,11 @@ class Book:
                 )
         deleted = await asyncio.to_thread(self._store.forget_texts, texts)
         surviving = list(self._journal.visible_events())
+        before_facts = {
+            f.id: f.value
+            for f in await asyncio.to_thread(self._facts.current, include_pending=True)
+            if f.id is not None
+        }
         await asyncio.to_thread(
             self._facts.forget_derived,
             wanted,
@@ -359,6 +364,13 @@ class Book:
                 if event.get("kind") == "heard"
             ],
         )
+        after_ids = {
+            f.id
+            for f in await asyncio.to_thread(self._facts.current, include_pending=True)
+            if f.id is not None
+        }
+        dropped_values = [val for fid, val in before_facts.items() if fid not in after_ids]
+        await asyncio.to_thread(Profile(self._profile_dir).forget_texts, [*texts, *dropped_values])
         return deleted
 
     async def always(self) -> str:
@@ -382,8 +394,91 @@ class Book:
             return f"{profile}\n\n{block}" if profile else block
         return profile
 
+    @property
+    def profile(self) -> Profile:
+        return Profile(self._profile_dir)
+
+    @property
+    def facts_store(self) -> SQLiteFacts:
+        return self._facts
+
+    async def search_sessions(
+        self,
+        *,
+        query: str = "",
+        when: str = "",
+        session_id: int | None = None,
+        around_message_id: int | None = None,
+        window: int = 5,
+        limit: int = 8,
+    ) -> dict:
+        """Multi-mode session search over ``heare.db`` + confirmed facts."""
+        return await asyncio.to_thread(
+            self._search_sessions_sync,
+            query=query,
+            when=when,
+            session_id=session_id,
+            around_message_id=around_message_id,
+            window=window,
+            limit=limit,
+        )
+
+    def _search_sessions_sync(
+        self,
+        *,
+        query: str,
+        when: str,
+        session_id: int | None,
+        around_message_id: int | None,
+        window: int,
+        limit: int,
+    ) -> dict:
+        if session_id is not None and around_message_id is not None:
+            rows = self._store.messages_around(session_id, around_message_id, window=window)
+            return {"mode": "window", "session_id": session_id, "messages": rows, "facts": []}
+
+        q = (query or "").strip()
+        w = (when or "").strip()
+        if not q and not w:
+            return {"mode": "recent", "sessions": self._store.list_sessions(limit=limit), "facts": []}
+
+        since, until = _parse_when_bounds(w, datetime.now())
+        match: str | None = None
+        if q:
+            match = fts._sanitize_fts_query(q)
+            if not match:
+                return {"mode": "search", "messages": [], "facts": []}
+
+        rows = self._store.search_session_rows(match, since=since, until=until, limit=limit)
+        facts = (
+            [
+                {"id": f.id, "subject": f.subject, "predicate": f.predicate, "value": f.value, "text": f.text}
+                for f in self._facts.search(q, limit=5, include_pending=False)
+            ]
+            if q
+            else []
+        )
+        return {"mode": "search", "messages": rows, "facts": facts}
+
     def close(self) -> None:
         self._store.close()
+
+
+def _parse_when_bounds(when: str, now: datetime) -> tuple[float | None, float | None]:
+    raw = (when or "").strip().lower()
+    if not raw:
+        return None, None
+    span = when_mod.parse(raw, now=now)
+    if span is not None:
+        return span.since, span.until
+    if raw.endswith("d") and raw[:-1].isdigit():
+        days = max(int(raw[:-1]), 1)
+        return (now - timedelta(days=days)).timestamp(), now.timestamp()
+    try:
+        day = datetime.strptime(raw, "%Y-%m-%d")
+        return day.timestamp(), (day + timedelta(days=1)).timestamp()
+    except ValueError:
+        return None, None
 
 
 def _fact_line(fact: Fact) -> str:

@@ -141,6 +141,10 @@
   <div class="field"><label for="keyname" data-t>your own key</label><select id="keyname"></select></div>
   <div class="field"><label for="keyvalue" data-t>value</label><div class="pair"><input id="keyvalue" type="password" data-t-placeholder placeholder="paste the token" autocomplete="off"><button class="btn" id="save-key" data-t>Save</button></div></div>
   <p class="note" id="keynote" data-t>Values are never shown — only where a key comes from.</p>
+  <h3 data-t>Telegram</h3>
+  <div class="field"><label><input id="tg-enabled" type="checkbox"> <span data-t>enable Telegram gateway</span></label></div>
+  <div class="field"><label for="tg-allow" data-t>allowed Telegram IDs</label><div class="pair"><input id="tg-allow" data-t-placeholder placeholder="e.g. 123456789" autocomplete="off" spellcheck="false"><button class="btn" id="save-tg" data-t>Save</button></div></div>
+  <p class="note" id="tgnote" data-t>Set TELEGRAM_BOT_TOKEN under Keys above.</p>
   <h3 data-t>Devices</h3>
   <p class="note devicehint" data-t>A new browser or phone: take a code here and enter it there.</p>
   <button type="button" class="btn quiet" id="pair-code" data-t>Connect a device</button>

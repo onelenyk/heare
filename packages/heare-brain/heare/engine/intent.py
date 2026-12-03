@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 # stores and pages written before the name changed still agree.
 ATTENTION = "soma"
 REMINDER = "reminder"
+CHECK = "check"
 TASK_DONE = "task_done"
 TASK_FAILED = "task_failed"
 ANSWERS = frozenset({TASK_DONE, TASK_FAILED})
@@ -50,6 +51,7 @@ class Intent:
     status: str = "held"         # held · delivered · stale · dropped
     made: float = field(default_factory=time.time)
     delivered_at: float | None = None  # when it was told, for the daily budget
+    quiet_override: bool = False       # allow Phase-2 wakeup during quiet hours
 
     def alive(self, now: float) -> bool:
         """Still worth saying: not yet told, due, and not too late."""

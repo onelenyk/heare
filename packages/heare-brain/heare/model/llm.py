@@ -396,7 +396,20 @@ async def _anthropic_events(
         "max_tokens": max_tokens,
     }
     if system:
-        payload["system"] = system
+        cache_control = next(
+            (
+                m.get("cache_control")
+                for m in messages
+                if m.get("role") == "system" and m.get("cache_control")
+            ),
+            None,
+        )
+        if isinstance(cache_control, dict):
+            payload["system"] = [
+                {"type": "text", "text": system, "cache_control": cache_control}
+            ]
+        else:
+            payload["system"] = system
     if declared is not None:
         payload["tools"] = declared
 

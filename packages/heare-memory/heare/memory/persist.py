@@ -955,6 +955,138 @@ class SpinePersistence:
                     exchange["user"] = text
             return list(exchanges.values())
 
+    def list_sessions(self, limit: int = 10) -> list[dict]:
+        """Recent conversations with message counts and last snippet."""
+        with self._lock:
+            cur = self._conn.execute(
+                "SELECT COALESCE(u.conversation_id, 0) AS conv_id,"
+                " MIN(t.ts) AS first_ts, MAX(t.ts) AS last_ts,"
+                " COUNT(*) AS cnt, MIN(t.id) AS first_id, MAX(t.id) AS last_id"
+                " FROM transcripts t"
+                " LEFT JOIN turns u ON u.id = t.turn_id"
+                " WHERE (t.source IS NULL OR t.source != ?)"
+                " AND t.text NOT LIKE ? AND t.text NOT LIKE ?"
+                " GROUP BY COALESCE(u.conversation_id, 0)"
+                " ORDER BY last_ts DESC LIMIT ?",
+                (OVERHEARD, f"{WORKER_RESULT_MARK}%", f"{OLD_RESULT_MARK}%", int(limit)),
+            )
+            rows = cur.fetchall()
+            out: list[dict] = []
+            for conv_id, first_ts, last_ts, cnt, first_id, last_id in rows:
+                sample = self._conn.execute(
+                    "SELECT text FROM transcripts WHERE id = ?", (last_id,)
+                ).fetchone()
+                out.append(
+                    {
+                        "session_id": int(conv_id) if conv_id is not None else 0,
+                        "first_ts": float(first_ts or 0.0),
+                        "last_ts": float(last_ts or 0.0),
+                        "count": int(cnt or 0),
+                        "first_message_id": int(first_id or 0),
+                        "last_message_id": int(last_id or 0),
+                        "preview": str(sample[0])[:160] if sample else "",
+                    }
+                )
+            return out
+
+    def messages_around(
+        self,
+        session_id: int,
+        around_message_id: int,
+        window: int = 5,
+    ) -> list[dict]:
+        """Return messages in ``[anchor - window, anchor + window]`` for a session."""
+        win = max(int(window), 0)
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT t.id, t.ts, t.text, COALESCE(t.agent_spoken, 0)"
+                " FROM transcripts t"
+                " LEFT JOIN turns u ON u.id = t.turn_id"
+                " WHERE COALESCE(u.conversation_id, 0) = ?"
+                " AND (t.source IS NULL OR t.source != ?)"
+                " ORDER BY t.id ASC",
+                (int(session_id), OVERHEARD),
+            ).fetchall()
+        if not rows:
+            return []
+        anchor_idx = 0
+        for idx, row in enumerate(rows):
+            if int(row[0]) >= int(around_message_id):
+                anchor_idx = idx
+                break
+        else:
+            anchor_idx = len(rows) - 1
+        lo = max(0, anchor_idx - win)
+        hi = min(len(rows), anchor_idx + win + 1)
+        return [
+            {
+                "id": int(r[0]),
+                "session_id": int(session_id),
+                "ts": float(r[1]),
+                "role": "assistant" if r[3] else "user",
+                "text": str(r[2]),
+            }
+            for r in rows[lo:hi]
+        ]
+
+    def search_session_rows(
+        self,
+        match: str | None,
+        *,
+        since: float | None = None,
+        until: float | None = None,
+        limit: int = 10,
+    ) -> list[dict]:
+        """FTS5 or date-range search returning rows with message & session ids."""
+        params: list[Any] = []
+        where: list[str] = []
+        if match is not None:
+            if not self.fts_ready or not match.strip():
+                return []
+            where.append("transcripts_fts MATCH ?")
+            params.append(match)
+        where.append("(t.source IS NULL OR t.source != ?)")
+        params.append(OVERHEARD)
+        where.append("t.text NOT LIKE ? AND t.text NOT LIKE ?")
+        params.extend([f"{WORKER_RESULT_MARK}%", f"{OLD_RESULT_MARK}%"])
+        if since is not None:
+            where.append("t.ts >= ?")
+            params.append(float(since))
+        if until is not None:
+            where.append("t.ts < ?")
+            params.append(float(until))
+        if match is None:
+            sql = (
+                "SELECT t.id, COALESCE(u.conversation_id, 0), t.ts, t.text,"
+                " COALESCE(t.agent_spoken, 0) FROM transcripts t"
+                " LEFT JOIN turns u ON u.id = t.turn_id"
+                f" WHERE {' AND '.join(where)} ORDER BY t.ts DESC LIMIT ?"
+            )
+        else:
+            sql = (
+                "SELECT t.id, COALESCE(u.conversation_id, 0), t.ts, t.text,"
+                " COALESCE(t.agent_spoken, 0)"
+                " FROM transcripts_fts JOIN transcripts t ON t.id = transcripts_fts.rowid"
+                " LEFT JOIN turns u ON u.id = t.turn_id"
+                f" WHERE {' AND '.join(where)} ORDER BY t.ts DESC LIMIT ?"
+            )
+        params.append(int(limit))
+        try:
+            with self._lock:
+                rows = self._conn.execute(sql, params).fetchall()
+        except sqlite3.OperationalError:
+            return []
+        return [
+            {
+                "id": int(r[0]),
+                "session_id": int(r[1]),
+                "ts": float(r[2]),
+                "role": "assistant" if r[4] else "user",
+                "text": str(r[3]),
+            }
+            for r in rows
+        ]
+
     # -- role sessions -------------------------------------------------
     #
     # A role session is a meeting: it starts on a voice trigger and ends

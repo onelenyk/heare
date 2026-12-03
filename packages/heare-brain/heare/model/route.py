@@ -47,18 +47,24 @@ class Router(Dispatcher):
 
     def __init__(self, settings: Any, tasks: Callable[[], dict[int, Task]],
                  expected: Callable[[], bool] = lambda: False,
-                 present: Callable[[], list[Executor]] = list) -> None:
+                 present: Callable[[], list[Executor]] = list,
+                 context: Callable[[], str] | None = None) -> None:
         """expected: whether native hands are turned on here; present: the
         hands there are now, looked at again while waiting for them."""
         super().__init__(settings)
         self._tasks = tasks
         self._expected = expected
         self._present = present
+        self._context = context
 
     async def assign(
         self, request: str, history: list[dict], executors: list[Executor]
     ) -> tuple[str, str]:
         task = with_talk(request, history)
+        if self._context is not None:
+            extra = self._context().strip()
+            if extra:
+                task = f"{task}\n\n{extra}"
         tasks = list(self._tasks().values())
         ids = [e.id for e in executors]
         # The one being assigned is the newest with nobody on it yet.

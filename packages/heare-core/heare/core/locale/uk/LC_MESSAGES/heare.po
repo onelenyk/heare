@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-15 21:14+0200\n"
+"POT-Creation-Date: 2026-12-03 15:32+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -648,6 +648,21 @@ msgstr "встав токен"
 msgid "Values are never shown — only where a key comes from."
 msgstr "Значення не показуються ніколи — тільки те, звідки ключ."
 
+msgid "Telegram"
+msgstr "Telegram"
+
+msgid "enable Telegram gateway"
+msgstr "увімкнути шлюз Telegram"
+
+msgid "allowed Telegram IDs"
+msgstr "дозволені Telegram ID"
+
+msgid "e.g. 123456789"
+msgstr "напр. 123456789"
+
+msgid "Set TELEGRAM_BOT_TOKEN under Keys above."
+msgstr "Вкажіть TELEGRAM_BOT_TOKEN у розділі «Ключі» вище."
+
 msgid "Devices"
 msgstr "Пристрої"
 
@@ -1158,6 +1173,15 @@ msgstr "відповідей: {n}"
 msgid "looking in memory"
 msgstr "шукаю в памʼяті"
 
+msgid "searching past sessions"
+msgstr "шукає в минулих сесіях"
+
+msgid "updating memory"
+msgstr "оновлює пам'ять"
+
+msgid "reading local skills"
+msgstr "читає локальні скіли"
+
 msgid "checking the reminders"
 msgstr "перевіряю нагадування"
 
@@ -1172,6 +1196,9 @@ msgstr "ставлю нагадування"
 
 msgid "cancelling a reminder"
 msgstr "скасовую нагадування"
+
+msgid "scheduling a wakeup"
+msgstr "планує пробудження"
 
 msgid "Earlier"
 msgstr "Раніше"
@@ -1912,12 +1939,15 @@ msgstr "— типова —"
 msgid "the list did not come — type the id."
 msgstr "список не прийшов — впиши id вручну."
 
-msgid "Saved. It counts from the next reply."
-msgstr "Збережено. Діє з наступної відповіді."
+msgid "Saved."
+msgstr "Збережено."
 
 #, python-brace-format
 msgid "Not saved: {why}"
 msgstr "Не збережено: {why}"
+
+msgid "Saved. It counts from the next reply."
+msgstr "Збережено. Діє з наступної відповіді."
 
 #, python-brace-format
 msgid "{name} is saved. It counts from the next reply."
@@ -2168,9 +2198,6 @@ msgstr "Попросив руки скласти план."
 msgid "What exactly should I recall?"
 msgstr "Що саме згадати?"
 
-msgid "What should I remind you of?"
-msgstr "Що саме нагадати?"
-
 msgid "Say when to remind you."
 msgstr "Скажи, коли нагадати."
 
@@ -2179,6 +2206,9 @@ msgstr "Це вже минуло."
 
 msgid "I do not remind that far ahead."
 msgstr "Так далеко я не нагадую."
+
+msgid "What should I remind you of?"
+msgstr "Що саме нагадати?"
 
 msgid "Say which reminder to cancel."
 msgstr "Скажи, яке нагадування скасувати."
@@ -2488,6 +2518,82 @@ msgstr "Бачить"
 
 msgid "eyes: looking around"
 msgstr "очі: дивлюсь навколо"
+
+msgid "Deliver"
+msgstr "Доставляти"
+
+msgid "The brain is not connected yet."
+msgstr "Мозок ще не підключений."
+
+msgid "Could not read brain state."
+msgstr "Не вдалося прочитати стан мозку."
+
+#, python-brace-format
+msgid "Brain: {name} | phase: {phase} | running tasks: {count}"
+msgstr "Мозок: {name} | фаза: {phase} | активних задач: {count}"
+
+#, python-brace-format
+msgid "Working: {verb}…"
+msgstr "Виконую: {verb}…"
+
+#, python-brace-format
+msgid "Permission required: {what}"
+msgstr "Потрібен дозвіл: {what}"
+
+msgid "Deny"
+msgstr "Заборонити"
+
+msgid "Your input is needed."
+msgstr "Потрібна твоя відповідь."
+
+#, python-brace-format
+msgid "Access denied. Your Telegram ID: {id}"
+msgstr "Доступ заборонено. Твій Telegram ID: {id}"
+
+msgid "Access denied."
+msgstr "Доступ заборонено."
+
+msgid "Allowed."
+msgstr "Дозволено."
+
+msgid "Denied."
+msgstr "Заборонено."
+
+msgid "Could not send decision."
+msgstr "Не вдалося надіслати рішення."
+
+msgid "Session switched."
+msgstr "Сесію перемкнуто."
+
+msgid "Failed to switch session."
+msgstr "Не вдалося перемкнути сесію."
+
+#, python-brace-format
+msgid "Switched to session {id}."
+msgstr "Перемкнуто на сесію {id}."
+
+#, python-brace-format
+msgid ""
+"Connected to {name}.\n"
+"Commands: /status, /stop, /new, /sessions, /help"
+msgstr ""
+"Підключено до {name}.\n"
+"Команди: /status, /stop, /new, /sessions, /help"
+
+msgid "Nothing is running."
+msgstr "Зараз нічого не виконується."
+
+msgid "Started a new session."
+msgstr "Почато нову сесію."
+
+msgid "Could not create a session."
+msgstr "Не вдалося створити сесію."
+
+msgid "No sessions yet."
+msgstr "Сесій ще немає."
+
+msgid "Choose a session:"
+msgstr "Обери сесію:"
 
 msgid "Role"
 msgstr "Роль"
@@ -3232,4 +3338,19 @@ msgstr "я перестав чути {s} секунд тому — схоже, �
 
 #~ msgid "{count} files"
 #~ msgstr ""
+
+#~ msgid "Say when to remind you."
+#~ msgstr "Скажи, коли нагадати."
+
+#~ msgid "That time has passed."
+#~ msgstr "Це вже минуло."
+
+#~ msgid "I do not remind that far ahead."
+#~ msgstr "Так далеко я не нагадую."
+
+#~ msgid "Gateway"
+#~ msgstr "Шлюз"
+
+#~ msgid "Telegram and messaging channels"
+#~ msgstr "Telegram і канали повідомлень"
 

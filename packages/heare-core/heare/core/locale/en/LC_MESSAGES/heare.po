@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-15 21:14+0200\n"
+"POT-Creation-Date: 2026-12-03 15:32+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -648,6 +648,21 @@ msgstr ""
 msgid "Values are never shown — only where a key comes from."
 msgstr ""
 
+msgid "Telegram"
+msgstr ""
+
+msgid "enable Telegram gateway"
+msgstr ""
+
+msgid "allowed Telegram IDs"
+msgstr ""
+
+msgid "e.g. 123456789"
+msgstr ""
+
+msgid "Set TELEGRAM_BOT_TOKEN under Keys above."
+msgstr ""
+
 msgid "Devices"
 msgstr ""
 
@@ -1158,6 +1173,15 @@ msgstr ""
 msgid "looking in memory"
 msgstr ""
 
+msgid "searching past sessions"
+msgstr ""
+
+msgid "updating memory"
+msgstr ""
+
+msgid "reading local skills"
+msgstr ""
+
 msgid "checking the reminders"
 msgstr ""
 
@@ -1171,6 +1195,9 @@ msgid "setting a reminder"
 msgstr ""
 
 msgid "cancelling a reminder"
+msgstr ""
+
+msgid "scheduling a wakeup"
 msgstr ""
 
 msgid "Earlier"
@@ -1912,11 +1939,14 @@ msgstr ""
 msgid "the list did not come — type the id."
 msgstr ""
 
-msgid "Saved. It counts from the next reply."
+msgid "Saved."
 msgstr ""
 
 #, python-brace-format
 msgid "Not saved: {why}"
+msgstr ""
+
+msgid "Saved. It counts from the next reply."
 msgstr ""
 
 #, python-brace-format
@@ -2159,9 +2189,6 @@ msgstr ""
 msgid "What exactly should I recall?"
 msgstr ""
 
-msgid "What should I remind you of?"
-msgstr ""
-
 msgid "Say when to remind you."
 msgstr ""
 
@@ -2169,6 +2196,9 @@ msgid "That time has passed."
 msgstr ""
 
 msgid "I do not remind that far ahead."
+msgstr ""
+
+msgid "What should I remind you of?"
 msgstr ""
 
 msgid "Say which reminder to cancel."
@@ -2478,6 +2508,80 @@ msgid "Sees"
 msgstr ""
 
 msgid "eyes: looking around"
+msgstr ""
+
+msgid "Deliver"
+msgstr ""
+
+msgid "The brain is not connected yet."
+msgstr ""
+
+msgid "Could not read brain state."
+msgstr ""
+
+#, python-brace-format
+msgid "Brain: {name} | phase: {phase} | running tasks: {count}"
+msgstr ""
+
+#, python-brace-format
+msgid "Working: {verb}…"
+msgstr ""
+
+#, python-brace-format
+msgid "Permission required: {what}"
+msgstr ""
+
+msgid "Deny"
+msgstr ""
+
+msgid "Your input is needed."
+msgstr ""
+
+#, python-brace-format
+msgid "Access denied. Your Telegram ID: {id}"
+msgstr ""
+
+msgid "Access denied."
+msgstr ""
+
+msgid "Allowed."
+msgstr ""
+
+msgid "Denied."
+msgstr ""
+
+msgid "Could not send decision."
+msgstr ""
+
+msgid "Session switched."
+msgstr ""
+
+msgid "Failed to switch session."
+msgstr ""
+
+#, python-brace-format
+msgid "Switched to session {id}."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Connected to {name}.\n"
+"Commands: /status, /stop, /new, /sessions, /help"
+msgstr ""
+
+msgid "Nothing is running."
+msgstr ""
+
+msgid "Started a new session."
+msgstr ""
+
+msgid "Could not create a session."
+msgstr ""
+
+msgid "No sessions yet."
+msgstr ""
+
+msgid "Choose a session:"
 msgstr ""
 
 msgid "Role"
@@ -3225,5 +3329,20 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "{count} files"
+#~ msgstr ""
+
+#~ msgid "Say when to remind you."
+#~ msgstr ""
+
+#~ msgid "That time has passed."
+#~ msgstr ""
+
+#~ msgid "I do not remind that far ahead."
+#~ msgstr ""
+
+#~ msgid "Gateway"
+#~ msgstr ""
+
+#~ msgid "Telegram and messaging channels"
 #~ msgstr ""
 

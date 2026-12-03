@@ -94,10 +94,10 @@ def build_rig(root: Path) -> Rig:
 async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path):
     rig = build_rig(tmp_path)
     try:
-        # 1. The model calls remind; the toolbox holds it through Intents.
+        # 1. The model calls schedule_wakeup; the toolbox holds it through Intents.
         rig.model.will_say(
             Says(text="", calls=(
-                ("remind", {"text": "подзвонити мамі", "in_seconds": 600}),
+                ("schedule_wakeup", {"action": "create", "mode": "remind", "text": "подзвонити мамі", "in_seconds": 600}),
             )),
             Says("Гаразд."),
         )
@@ -108,10 +108,10 @@ async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path):
         assert reminder.what == "подзвонити мамі"
         assert reminder.not_before == rig.clock["t"] + 600
 
-        # 2. list_reminders is a lookup: the core runs it and asks again
+        # 2. schedule_wakeup(list) is a lookup: the core runs it and asks again
         #    with the tool turn in front of the model, all in one say.
         rig.model.will_say(
-            Says(calls=(("list_reminders", {}),)),
+            Says(calls=(("schedule_wakeup", {"action": "list"}),)),
             Says("У тебе одне нагадування."),
         )
         await rig.say("Що ти тримаєш у голові?")
@@ -126,7 +126,7 @@ async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path):
         # 3. Cancelling changes something locally; its answer is fed back.
         rig.model.will_say(
             Says(calls=(
-                ("cancel_reminder", {"id": reminder.id}),
+                ("schedule_wakeup", {"action": "cancel", "id": reminder.id}),
             )),
             Says("Скасував."),
         )
@@ -138,7 +138,7 @@ async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path):
         # 4. A second reminder, this time due in five minutes.
         rig.model.will_say(
             Says(text="", calls=(
-                ("remind", {"text": "випити води", "in_seconds": 300}),
+                ("schedule_wakeup", {"action": "create", "mode": "remind", "text": "випити води", "in_seconds": 300}),
             )),
             Says("Гаразд."),
         )

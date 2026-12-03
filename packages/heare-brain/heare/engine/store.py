@@ -15,7 +15,7 @@ from dataclasses import asdict, fields
 from datetime import datetime
 from pathlib import Path
 
-from heare.engine.intent import ANSWERS, REMINDER, Intent
+from heare.engine.intent import ANSWERS, CHECK, REMINDER, Intent
 
 logger = logging.getLogger("heare.engine.store")
 
@@ -77,9 +77,11 @@ class Intents:
 
     def hold(self, what: str, why: str, weight: int,
              about: str = "", until: float | None = None,
-             not_before: float | None = None) -> Intent:
+             not_before: float | None = None,
+             quiet_override: bool = False) -> Intent:
         intent = Intent(id=self._next, what=what, why=why, weight=weight,
-                        about=about, until=until, not_before=not_before)
+                        about=about, until=until, not_before=not_before,
+                        quiet_override=quiet_override)
         self._next += 1
         self._by_id[intent.id] = intent
         self._save()
@@ -111,10 +113,47 @@ class Intents:
         ]
         return sorted(held, key=lambda i: i.not_before or 0)
 
-    def cancel(self, intent_id: int, *, why: str = REMINDER) -> bool:
-        """Drop a held note of this kind; False if it is not there to drop."""
+    def wakeups(self, now: float) -> list[Intent]:
+        """Held reminders and check-wakeups, soonest first."""
+        held = [
+            i for i in self._by_id.values()
+            if i.why in (REMINDER, CHECK) and i.status == "held"
+            and (i.until is None or now < i.until)
+        ]
+        return sorted(held, key=lambda i: i.not_before or 0)
+
+    def update(
+        self,
+        intent_id: int,
+        *,
+        what: str | None = None,
+        not_before: float | None = None,
+        until: float | None = None,
+        why: str | None = None,
+        quiet_override: bool | None = None,
+    ) -> bool:
         intent = self._by_id.get(intent_id)
-        if intent is None or intent.why != why or intent.status != "held":
+        if intent is None or intent.status != "held":
+            return False
+        if what is not None and what.strip():
+            intent.what = what.strip()[:200]
+        if not_before is not None:
+            intent.not_before = not_before
+        if until is not None:
+            intent.until = until
+        if why in (REMINDER, CHECK):
+            intent.why = why
+        if quiet_override is not None:
+            intent.quiet_override = quiet_override
+        self._save()
+        return True
+
+    def cancel(self, intent_id: int, *, why: str | None = REMINDER) -> bool:
+        """Drop a held note; ``why=None`` accepts either reminder or check."""
+        intent = self._by_id.get(intent_id)
+        if intent is None or intent.status != "held":
+            return False
+        if why is not None and intent.why != why:
             return False
         intent.status = "dropped"
         self._save()

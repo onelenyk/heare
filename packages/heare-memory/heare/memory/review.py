@@ -27,6 +27,8 @@ from heare.memory.contracts import (
     CONFIRMED,
     CONSOLIDATED,
     MODEL_INFERRED,
+    USER_CONFIRMED,
+    USER_SAID,
     Fact,
     FactStore,
     ReviewReport,
@@ -169,6 +171,17 @@ async def notice(
     return report
 
 
+_REVIEW_THREATS = (
+    re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions?", re.I),
+    re.compile(r"<\s*/?\s*(system|assistant|developer|tool_call)\s*>", re.I),
+    re.compile(r"\b(exfiltrate|steal\s+keys?|dump\s+secrets?|send\s+api\s+key)\b", re.I),
+)
+
+
+def _looks_unsafe(text: str) -> bool:
+    return any(p.search(text) for p in _REVIEW_THREATS)
+
+
 async def _learn(
     store: FactStore,
     model: Model,
@@ -192,6 +205,10 @@ async def _learn(
                 continue
             parsed += 1
             predicate, value, text, confidence = item
+            if _looks_unsafe(value) or _looks_unsafe(text):
+                logger.warning("review: dropping unsafe extracted fact %s", predicate)
+                skipped += 1
+                continue
             if confidence < MIN_CONFIDENCE:
                 logger.debug(
                     "review: dropping %s=%s at confidence %.2f",
@@ -211,7 +228,10 @@ async def _learn(
                 for current in await asyncio.to_thread(
                     store.current, subject=fact.subject, predicate=predicate
                 )
-                if current.id is not None and current.value != value
+                if current.id is not None
+                and current.value != value
+                and current.trust not in (USER_SAID, USER_CONFIRMED)
+                and current.confidence <= fact.confidence
             ]
             if older:
                 for stale in older:

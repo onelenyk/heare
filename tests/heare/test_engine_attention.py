@@ -1,246 +1,256 @@
-"""The attention: wants that grow, hold, and let go."""
+"""Tests for Stage 3: qualitative Attention (VERSION=3), 2-phase heartbeat,
+MergeGate (epoch/cause_event_id), LoopVerdictSchema, and schedule_wakeup.
+"""
 
 from __future__ import annotations
 
-from heare.engine.attention import Attention
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+from heare.engine.attention import HELD_AT_MOST, TRACE_KEPT, VERSION, Attention
+from heare.engine.engine import BASE_GAP_S, Engine
+from heare.engine.gate import LoopVerdictSchema, MergeGate
+from heare.engine.intent import CHECK, REMINDER
+from heare.engine.store import Intents
+from heare.tools import reminders as reminder_tools
 
 
-def attention() -> Attention:
-    return Attention()
+@dataclass
+class _FakeEvent:
+    kind: str
+    data: dict = field(default_factory=dict)
 
 
-def run(w: Attention, seconds: float, step: float = 1.0) -> None:
-    left = seconds
-    while left > 0:
-        piece = min(step, left)
-        w.tick(piece)
-        left -= piece
+@dataclass
+class _FakeState:
+    phase: str = "idle"
+    present: bool | None = True
+    tasks: dict = field(default_factory=dict)
+
+    def around_any(self, key: str):
+        if key == "present":
+            return self.present
+        return None
 
 
-def test_time_alone_makes_a_want_grow():
-    w = attention()
-    w.feed("task_opened", thing_id="7", kind="task", label="сайт")
-    before = w.wants[0].care
-    run(w, 3600)
-    assert w.wants[0].care > before
+def test_attention_v3_qualitative_lifecycle_cap_trace_and_merge():
+    att = Attention()
+    for i in range(HELD_AT_MOST + 4):
+        att.tick(10.0)
+        att.feed("task_opened", thing_id=f"t{i}", label=f"Task {i}")
+    assert len(att.things) == HELD_AT_MOST
+
+    att.feed("task_failed", thing_id="fail1", label="Deploy failed")
+    hot = att.hottest()
+    assert hot is not None and hot.id == "fail1"
+    assert "Deploy failed" in att.state()
+
+    att.spoke("fail1")
+    assert att.thing("fail1").raise_count == 1
+    assert att.thing("fail1").evaluated is True
+    assert att.hottest() is None or att.hottest().id != "fail1"
+
+    att.engage("fail1")
+    assert att.thing("fail1").carried is True
+
+    # Merge two open items
+    att.feed("plan_said", thing_id="p1", kind="promise", label="Buy milk")
+    att.feed("plan_said", thing_id="p2", kind="promise", label="Buy oat milk")
+    assert att.merge("p1", "p2", label="Buy oat milk")
+    assert att.thing("p2") is None
+    assert att.thing("p1").label == "Buy oat milk"
+
+    # Done removes thing and records trace bounded by TRACE_KEPT
+    for i in range(TRACE_KEPT + 5):
+        att.feed("task_done", thing_id=f"d{i}", label=f"Done {i}")
+    assert len(att.trace) == TRACE_KEPT
+    assert att.trace[-1] == f"Done {TRACE_KEPT + 4}"
 
 
-def test_a_failure_presses_at_once():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    hot = w.hottest()
-    assert hot is not None and hot.pressing >= 0.5
-    assert hot.verb == "finish"
-
-
-def test_an_opened_task_presses_only_when_it_has_grown():
-    w = attention()
-    w.feed("task_opened", thing_id="7", kind="task", label="сайт")
-    assert w.hottest().pressing < 0.5
-    run(w, 3 * 3600)
-    assert w.hottest().pressing >= 0.5
-
-
-def test_two_tasks_bind_to_their_own_things():
-    w = attention()
-    w.feed("task_opened", thing_id="a", kind="task", label="a")
-    w.feed("task_opened", thing_id="b", kind="task", label="b")
-    finishes = [x for x in w.wants if x.verb == "finish"]
-    assert len(finishes) == 2
-    assert {x.thing_id for x in finishes} == {"a", "b"}
-
-
-def test_done_closes_one_thing_and_leaves_a_trace():
-    w = attention()
-    w.feed("task_opened", thing_id="a", kind="task", label="a")
-    w.feed("task_opened", thing_id="b", kind="task", label="b")
-    run(w, 3 * 3600)
-    w.feed("task_done", thing_id="a", kind="task", label="a")
-    assert "a" in w.trace
-    assert any(t.id == "a" and t.state == "finished" for t in w.things)
-    b = next(x for x in w.wants if x.thing_id == "b")
-    assert b.care > 0.0
-
-
-def test_without_events_nothing_is_bound():
-    w = attention()
-    run(w, 7200)
-    assert w.wants == []
-    assert w.things == []
-
-
-def test_a_finished_task_is_remembered():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    w.feed("task_done", thing_id="7", kind="task", label="сайт")
-    assert any(t.id == "7" and t.state == "finished" for t in w.things)
-
-
-def test_engage_hands_the_burden_over():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    before = w.wants[0].care
-    w.engage("7")
-    assert w.wants[0].carried is True
-    assert w.wants[0].pressing == 0.0
-    assert w.wants[0].care < before
-
-
-def test_ignored_leaves_her_alone_with_it():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    w.spoke("7")
-    assert w.wants[0].said == 1
-    w.ignored()
-    assert w.wants[0].said == 0
-    assert w.wants[0].carried is False
-    assert w.wants[0].pressing > 0.0
-
-
-def test_spoke_resets_pressing_and_costs_energy():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    w.spoke("7")
-    assert w.wants[0].pressing == 0.0
-    assert w.wants[0].said == 1
-    assert w.energy < 1.0
-
-
-def test_a_reused_id_gets_its_own_label():
-    w = attention()
-    w.feed("task_opened", thing_id="1", kind="task", label="old")
-    w.feed("task_done", thing_id="1", kind="task", label="old")
-    w.feed("task_opened", thing_id="1", kind="task", label="new")
-    thing = w.thing("1")
-    assert thing is not None
-    assert (thing.label, thing.state) == ("new", "alive")
-
-
-def test_a_carried_want_does_not_re_press_on_time():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    w.spoke("7")
-    w.engage("7")
-    run(w, 3 * 3600)
-    assert w.hottest().pressing < 0.5
-
-
-def test_the_state_is_english_without_numbers():
-    w = attention()
-    w.feed("task_failed", thing_id="heare", kind="task", label="міграція heare")
-    run(w, 7200)
-    text = w.state()
-    assert "міграція heare" in text
-    assert not any(char.isdigit() for char in text)
-    for word in ("drive", "need", "level", "urgency", "closure", "attunement"):
-        assert word not in text.lower()
-
-
-def test_what_she_has_said_fades_instead_of_growing():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    w.spoke("7")
-    heard = w.wants[0].care
-    run(w, 6 * 24 * 3600)
-    assert w.wants[0].care < heard / 3, "a spoken want keeps its care forever"
-
-
-def test_a_spoken_want_is_forgotten_in_a_fortnight():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    w.spoke("7")
-    run(w, 14 * 24 * 3600)
-    assert w.wants == [], "it was said, nobody answered, and it never faded"
-
-
-def test_what_the_person_took_over_fades_too():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    w.engage("7")
-    run(w, 14 * 24 * 3600)
-    assert w.wants == [], "a carried want never leaves"
-
-
-def test_an_unheard_want_still_grows():
-    w = attention()
-    w.feed("task_opened", thing_id="7", kind="task", label="сайт")
-    before = w.wants[0].care
-    run(w, 24 * 3600)
-    assert w.wants[0].care > before, "an unspoken want must keep rising"
-
-
-def test_the_mood_lets_go_of_what_she_said():
-    w = attention()
-    for n in range(1, 11):
-        w.feed("task_failed", thing_id=str(n), kind="task", label=f"справа {n}")
-    assert "heavy" in w.state(), "ten unheard failures weigh on her"
-    for n in range(1, 11):
-        w.spoke(str(n))
-    assert "heavy" not in w.state(), "she broods over what she has already said"
-    run(w, 7 * 24 * 3600)
-    assert "heavy" not in w.state()
-
-
-def test_the_list_of_wants_is_bounded():
-    from heare.engine.attention import HELD_AT_MOST
-
-    w = attention()
-    for n in range(HELD_AT_MOST + 8):
-        w.feed("task_failed", thing_id=str(n), kind="task", label=f"справа {n}")
-        run(w, 5 * 3600, step=600)
-    assert len(w.wants) == HELD_AT_MOST
-    assert w.thing("0") is None, "a released thing stayed in the file"
-    newest = w.thing(str(HELD_AT_MOST + 7))
-    assert newest is not None and newest.state == "alive"
-
-
-def test_age_is_discounted_in_the_ranking():
-    w = attention()
-    w.feed("task_failed", thing_id="old", kind="task", label="старе")
-    run(w, 6 * 24 * 3600, step=3600)
-    w.feed("task_failed", thing_id="new", kind="task", label="нове")
-    assert w.hottest() is not None
-    assert w.hottest().thing_id == "new", "the oldest thing presses hardest forever"
-
-
-def test_letting_one_go_by_hand_costs_no_energy():
-    w = attention()
-    w.feed("task_failed", thing_id="7", kind="task", label="сайт")
-    before = w.energy
-    w.spoke("7", spent=False)
-    assert w.energy == before
-    assert w.wants[0].said == 1
-
-
-def test_the_table_holds_only_what_has_a_producer():
-    """A row is a decision, not a vocabulary: each one has an event that
-    feeds it. Twelve rows without a producer were cut on 10 November."""
-    from heare.engine.attention import APPRAISE
-
-    assert set(APPRAISE) == {
-        "task_opened", "task_done", "task_failed", "plan_said",
+def test_attention_v2_to_v3_json_migration_and_roundtrip(tmp_path: Path):
+    legacy = {
+        "version": 2,
+        "t": 120.0,
+        "things": [{"id": "plan:1", "kind": "promise", "label": "Call mom", "state": "alive"}],
+        "wants": [{"verb": "finish", "thing_id": "plan:1", "care": 0.6, "pressing": 0.5, "said": 1, "carried": False, "born": 50.0}],
+        "trace": ["Old task"],
+        "energy": 0.4,
+        "last_spoken": "plan:1",
     }
+    path = tmp_path / "attention.json"
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+
+    migrated = Attention.load(path)
+    item = migrated.thing("plan:1")
+    assert item is not None
+    assert item.label == "Call mom"
+    assert item.born_at == 50.0
+    assert item.raise_count == 1
+    assert item.evaluated is True
+    assert migrated.trace == ["Old task"]
+
+    migrated.save(path)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["version"] == VERSION
+    assert "energy" not in saved
+    assert "wants" not in saved
 
 
-def test_a_thing_that_stopped_mattering_is_let_go():
-    from heare.engine.attention import HELD_AT_MOST
+def test_loop_verdict_schema_first_token_commitment_and_merge_gate():
+    fields = list(LoopVerdictSchema.model_fields.keys())
+    assert fields[0] == "verdict"
 
-    w = attention()
-    w.feed("task_opened", thing_id="ancient", kind="task", label="старе")
-    run(w, 10 * 24 * 3600, step=3600)
-    for n in range(HELD_AT_MOST + 1):
-        w.feed("task_opened", thing_id=f"n{n}", kind="task", label=f"нове {n}")
-        run(w, 3600, step=600)
-    assert w.thing("ancient") is None, "a released thing stayed in the file"
+    gate = MergeGate()
+    # SILENT never admits and keeps idle_state open
+    d_silent = gate.admit(LoopVerdictSchema(verdict="SILENT", text="ignored"), based_on_epoch=0)
+    assert not d_silent.admitted and d_silent.reason == "silent"
+    assert gate.idle_state == "open"
+
+    # Stale epoch rejected after user turn advances epoch
+    snap = gate.epoch
+    gate.advance_epoch(new_user_turn=True)
+    d_stale = gate.admit(LoopVerdictSchema(verdict="SIGNAL", text="Late remark"), based_on_epoch=snap)
+    assert not d_stale.admitted and d_stale.reason == "stale_epoch"
+
+    # Echo chamber guard rejects same cause_event_id in same epoch
+    gate.record_emitted_event("engine", "evt-42")
+    d_echo = gate.admit(
+        LoopVerdictSchema(verdict="SIGNAL", text="Echo"),
+        based_on_epoch=gate.epoch,
+        cause_event_id="evt-42",
+    )
+    assert not d_echo.admitted and d_echo.reason == "echo_chamber"
+
+    # Busy phase buffers into urge_slot; idle admits and moves to cooldown
+    d_buf = gate.admit(
+        LoopVerdictSchema(verdict="SIGNAL", kind="urge", text="Wait for quiet"),
+        based_on_epoch=gate.epoch,
+        phase="speaking",
+        now=100.0,
+    )
+    assert not d_buf.admitted and d_buf.reason == "buffered_urge"
+    assert gate.has_pending_urge(now=150.0)
+
+    d_ok = gate.admit(
+        LoopVerdictSchema(verdict="SIGNAL", kind="urge", text="Now"),
+        based_on_epoch=gate.epoch,
+        phase="idle",
+        now=150.0,
+    )
+    assert d_ok.admitted and gate.idle_state == "cooldown"
 
 
-def test_the_trace_keeps_the_last_fifty():
-    w = attention()
-    for n in range(60):
-        w.feed("task_opened", thing_id=str(n), kind="task", label=f"зроблено {n}")
-        w.feed("task_done", thing_id=str(n), kind="task", label=f"зроблено {n}")
-        run(w, 600, step=600)
-    assert len(w.trace) == 50
-    assert "зроблено 59" in w.trace
-    assert "зроблено 0" not in w.trace
-    assert len(w.things) <= 50
+def test_engine_two_phase_pulse_silent_preserves_budget_and_cooldown(tmp_path: Path):
+    clock = [1_700_000_000.0]
+    spoken: list = []
+    intents = Intents(tmp_path / "intents.json")
+    intents.hold(what="Check server load", why=CHECK, weight=2, not_before=clock[0])
+
+    # Phase 2 returns SILENT -> zero daily budget spent, no cooldown set
+    engine = Engine(
+        intents,
+        state=_FakeState(),
+        speak=spoken.append,
+        now=lambda: clock[0],
+        quiet=("00:00", "00:00"),
+        daily_limit=1,
+        evaluator=lambda _items: LoopVerdictSchema(verdict="SILENT", text=""),
+    )
+    engine._deliver_due()
+    assert spoken == []
+    assert intents.news_delivered(clock[0]) == 0
+    assert engine.gate.ready_at is None
+
+    # Next trigger with SIGNAL delivers and consumes daily budget
+    intents.hold(what="Disk almost full", why=CHECK, weight=3, not_before=clock[0])
+    engine._evaluator = lambda items: LoopVerdictSchema(
+        verdict="SIGNAL", kind="urge", text=items[0].what
+    )
+    engine._deliver_due()
+    assert len(spoken) == 1
+    assert "Disk almost full" in spoken[0].text
+    assert intents.news_delivered(clock[0]) == 1
+    assert engine.gate.ready_at == clock[0] + BASE_GAP_S
+
+    # User speaking advances MergeGate epoch and reopens idle_state
+    before_epoch = engine.gate.epoch
+    engine.note(_FakeEvent(kind="heard", data={"text": "Thanks", "person": True}))
+    assert engine.gate.epoch == before_epoch + 1
+    assert engine.gate.idle_state == "open"
+
+
+@pytest.mark.asyncio
+async def test_schedule_wakeup_crud_remind_and_check_modes(tmp_path: Path):
+    now = 1_700_000_000.0
+    store = Intents(tmp_path / "intents.json")
+
+    r_create = await reminder_tools.schedule_wakeup(
+        store, now, {"action": "create", "mode": "remind", "text": "Stretch", "in_seconds": 300}
+    )
+    assert "remind" in r_create
+    c_create = await reminder_tools.schedule_wakeup(
+        store,
+        now,
+        {"action": "create", "mode": "check", "text": "Check CI", "in_seconds": 600, "quiet_override": True},
+    )
+    assert "check" in c_create
+
+    listed = await reminder_tools.schedule_wakeup(store, now, {"action": "list"})
+    assert "[remind] Stretch" in listed
+    assert "[check] Check CI" in listed
+
+    wakeups = store.wakeups(now)
+    assert len(wakeups) == 2
+    assert wakeups[0].why == REMINDER
+    assert wakeups[1].why == CHECK and wakeups[1].quiet_override is True
+
+    upd = await reminder_tools.schedule_wakeup(
+        store, now, {"action": "update", "id": wakeups[1].id, "text": "Check prod CI", "in_seconds": 900}
+    )
+    assert "Updated" in upd
+    assert store.get(wakeups[1].id).what == "Check prod CI"
+
+    can = await reminder_tools.schedule_wakeup(store, now, {"action": "cancel", "id": wakeups[0].id})
+    assert "Cancelled" in can
+    assert len(store.wakeups(now)) == 1
+
+
+@pytest.mark.asyncio
+async def test_critic_deterministic_rule_and_llm_fallback():
+    from heare.engine.critic import Critic
+
+    critic = Critic()
+    critic.add_rule(lambda items: "Disk almost full!" if any("disk" in str(i).lower() for i in items) else None)
+    v1 = await critic.evaluate(["disk usage 98%"])
+    assert v1.verdict == "SIGNAL" and v1.kind == "risk" and "Disk" in v1.text
+
+    async def fake_llm(sys_p: str, usr_p: str) -> str:
+        return '{"verdict": "SIGNAL", "kind": "context", "text": "Build finished."}'
+
+    critic2 = Critic(llm_call=fake_llm)
+    v2 = await critic2.evaluate(["build done"])
+    assert v2.verdict == "SIGNAL" and v2.kind == "context"
+
+    async def bad_llm(sys_p: str, usr_p: str) -> str:
+        raise RuntimeError("offline")
+
+    critic3 = Critic(llm_call=bad_llm)
+    v3 = await critic3.evaluate(["anything"])
+    assert v3.verdict == "SILENT"
+
+
+def test_engine_consume_inner_note_pops_buffered_urge(tmp_path: Path):
+    store = Intents(tmp_path / "intents.json")
+    now = 1_700_000_000.0
+    eng = Engine(store, now=lambda: now)
+    eng.gate.admit(
+        LoopVerdictSchema(verdict="SIGNAL", kind="urge", text="Remember the deploy"),
+        based_on_epoch=eng.gate.epoch,
+        phase="speaking",
+        now=now,
+    )
+    assert eng.consume_inner_note() == "[inner]\n[urge] Remember the deploy\n[/inner]"
+    assert eng.consume_inner_note() == ""

@@ -31,7 +31,14 @@ from pathlib import Path
 from typing import Iterable, Iterator
 
 from heare.memory import db
-from heare.memory.contracts import CONFIRMED, REJECTED, Fact
+from heare.memory.contracts import (
+    CONFIRMED,
+    PENDING,
+    REJECTED,
+    TOOL_OUTPUT,
+    USER_SAID,
+    Fact,
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS facts (
@@ -147,6 +154,20 @@ def _escape_like(text: str) -> str:
 
 def _mentions(text: str, value: str) -> bool:
     return bool(value) and value.casefold() in text.casefold()
+
+
+_PREDICATE_ALIASES = {
+    "preference": "prefers",
+    "city": "lives_in",
+    "lives": "lives_in",
+    "job": "works_as",
+    "work": "works_as",
+}
+
+
+def _canon_predicate(predicate: str) -> str:
+    raw = predicate.strip()
+    return _PREDICATE_ALIASES.get(raw.lower(), raw)
 
 
 class SQLiteFacts:
@@ -312,7 +333,7 @@ class SQLiteFacts:
             params.append(subject)
         if predicate is not None:
             clauses.append("predicate = ?")
-            params.append(predicate)
+            params.append(_canon_predicate(predicate))
         sql = (
             "SELECT * FROM facts WHERE "
             + " AND ".join(clauses)
@@ -333,11 +354,13 @@ class SQLiteFacts:
         needle = (query or "").strip()
         if not needle:
             return []
+        match = _match(needle)
+        if match is None:
+            return []
         now = time.time() if now is None else now
         clauses, params = self._window(now, include_pending)
         with self._connect() as conn:
-            match = _match(needle)
-            if self.fts_ready and match is not None:
+            if self.fts_ready:
                 sql = (
                     "SELECT f.* FROM facts_fts JOIN facts AS f"
                     " ON f.id = facts_fts.rowid"
@@ -422,6 +445,87 @@ class SQLiteFacts:
                     raise
 
         return db.retry_busy(attempt)
+
+    def ingest(self, fact: Fact) -> tuple[int, str]:
+        """Pre-ingest search before inserting: dedup, supersede, or add.
+
+        Quarantined facts (``status=pending`` or untrusted external sources)
+        never supersede confirmed facts and stay out of prompt/search until
+        confirmed.
+        """
+        existing_all = self.current(
+            subject=fact.subject,
+            predicate=fact.predicate,
+            include_pending=True,
+        )
+        norm_val = fact.value.strip().casefold()
+        for prev in existing_all:
+            if prev.value.strip().casefold() == norm_val and prev.id is not None:
+                if prev.status == PENDING and fact.status == CONFIRMED:
+                    self.confirm(prev.id)
+                return prev.id, "dedup"
+        existing = [f for f in existing_all if f.status == CONFIRMED]
+        if existing and existing[0].id is not None and fact.status == CONFIRMED:
+            new_id = self.supersede(existing[0].id, fact)
+            return new_id, "superseded"
+        new_id = self.add(fact)
+        return new_id, "added"
+
+    def upsert_entry(
+        self,
+        *,
+        subject: str,
+        predicate: str,
+        value: str,
+        text: str = "",
+        source: str = "tool",
+        trusted: bool = True,
+    ) -> tuple[int, str]:
+        """Write or supersede a fact by ``(subject, predicate, value)``.
+
+        Untrusted writes (``trusted=False``) are quarantined with
+        ``status="pending"`` so they stay invisible to prompts and search.
+        """
+        now = time.time()
+        canon_pred = _canon_predicate(predicate) or "note"
+        fact = Fact(
+            subject=subject.strip() or "owner",
+            predicate=canon_pred,
+            value=value.strip(),
+            text=(text or value).strip(),
+            source=source,
+            trust=USER_SAID if trusted else TOOL_OUTPUT,
+            status=CONFIRMED if trusted else PENDING,
+            confidence=1.0 if trusted else 0.5,
+            valid_from=now,
+            created_at=now,
+        )
+        return self.ingest(fact)
+
+    def forget_matching(
+        self,
+        *,
+        subject: str = "",
+        predicate: str = "",
+        value: str = "",
+    ) -> int:
+        """Forget active facts matching the given fields."""
+        pred = _canon_predicate(predicate)
+        matches = self.current(
+            subject=subject.strip() or None,
+            predicate=pred or None,
+            include_pending=True,
+        )
+        needle = value.strip().casefold()
+        removed = 0
+        for fact in matches:
+            if fact.id is None:
+                continue
+            if needle and needle not in fact.value.casefold() and needle not in fact.text.casefold():
+                continue
+            if self.forget(fact.id):
+                removed += 1
+        return removed
 
     def forget(self, fact_id: int) -> bool:
         def attempt() -> bool:

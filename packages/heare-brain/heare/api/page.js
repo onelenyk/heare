@@ -942,11 +942,15 @@ function line(text, who, via) {
 const aside = text => feedAppend(el("div", "aside", text));
 const LOOK = {
   recall: tr("looking in memory"),
+  session_search: tr("searching past sessions"),
+  memory: tr("updating memory"),
+  skills: tr("reading local skills"),
   list_reminders: tr("checking the reminders"),
   read_body: tr("looking at a part"),
   canvas_view: tr("looking at the screen"),
   remind: tr("setting a reminder"),
   cancel_reminder: tr("cancelling a reminder"),
+  schedule_wakeup: tr("scheduling a wakeup"),
 };
 const quoted = text => {
   const t = String(text ?? "").trim();
@@ -3241,8 +3245,14 @@ function openSettings() {
   rightShut();
   fillProviders();
   $("modelcustom").value = "";
-  api("settings").then(s => loadModels(s[$("provider").value + "_model"] || ""))
-    .catch(() => loadModels(""));
+  $("tgnote").textContent = tr("Set TELEGRAM_BOT_TOKEN under Keys above.");
+  api("settings").then(s => {
+    loadModels(s[$("provider").value + "_model"] || "");
+    $("tg-enabled").checked = s.telegram_enabled !== false;
+    $("tg-allow").value = Array.isArray(s.telegram_allow_from)
+      ? s.telegram_allow_from.join(",")
+      : String(s.telegram_allow_from || "");
+  }).catch(() => loadModels(""));
   $("provider").onchange = () => {
     api("settings")
       .then(s => loadModels(s[$("provider").value + "_model"] || ""))
@@ -3255,6 +3265,15 @@ function openSettings() {
   $("settings").setAttribute("aria-hidden", "false");
   $("veil").classList.add("on");
 }
+$("save-tg").onclick = () => {
+  const change = {
+    telegram_enabled: $("tg-enabled").checked,
+    telegram_allow_from: $("tg-allow").value.trim(),
+  };
+  api("settings", {method: "POST", body: change})
+    .then(() => { $("tgnote").textContent = tr("Saved."); })
+    .catch(why => { $("tgnote").textContent = tr("Not saved: {why}", {why}); });
+};
 $("save-model").onclick = () => {
   const provider = $("provider").value;
   const chosen = $("modelcustom").value.trim() || $("modelpick").value;

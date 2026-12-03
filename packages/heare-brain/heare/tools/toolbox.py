@@ -8,6 +8,7 @@ offered, lives here.
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from heare.core.forms import Memory, Task
@@ -15,24 +16,28 @@ from heare.core.i18n import _
 from heare.core.state import State
 from heare.tools import delegate as delegate_tool
 from heare.tools import bodies as body_tools
+from heare.tools import memory as memory_tool
 from heare.tools import recall, reminders as reminder_tools
 from heare.tools import schemas
+from heare.tools import session_search as session_search_tool
+from heare.tools import skills as skills_tool
 from heare.tools import plan as plan_tool
 from heare.tools import sessions as sessions_tool
 from heare.tools import undo as undo_tool
 from heare.tools.ports import Bodies, Plans, Reminders
 from heare.tools.schemas import (
-    _CANCEL_REMINDER,
-    _LIST_REMINDERS,
+    _MEMORY,
     _MERGE_PLANS,
     _PIN,
     _PLANS,
     _READ_BODY,
-    _RECALL,
-    _REMIND,
     _CONTINUE,
     _PLAN,
+    _SCHEDULE_WAKEUP,
+    _SEND_MESSAGE,
+    _SESSION_SEARCH,
     _SESSIONS,
+    _SKILLS,
     _STOP,
     _UNDO,
 )
@@ -58,6 +63,10 @@ class Toolbox:
         bodies: Callable[[], Bodies | None] = lambda: None,
         plans: Plans | None = None,
         pins: object | None = None,
+        profile: Any | None = None,
+        facts: Any | None = None,
+        skills_dir: Path | None = None,
+        record_said: Callable[[str, str], Awaitable[None]] | None = None,
     ) -> None:
         self._memory = memory
         self._state = state
@@ -75,11 +84,29 @@ class Toolbox:
         self._bodies = bodies
         self._plans = plans
         self._pins = pins
+        self._memory_tool = (
+            memory_tool.MemoryTool(profile, facts)
+            if (profile is not None or facts is not None)
+            else None
+        )
+        self._skills_dir = Path(skills_dir) if skills_dir is not None else None
+        self._record_said = record_said
+        self._sent_in_turn = 0
+
+    def reset_turn(self) -> None:
+        self._sent_in_turn = 0
+        if self._memory_tool is not None:
+            self._memory_tool.reset_turn()
 
     def verbs(self) -> dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]]:
         verbs: dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]] = {}
         if self._memory is not None:
-            verbs["recall"] = (_RECALL, self._run_recall)
+            verbs["session_search"] = (_SESSION_SEARCH, self._run_session_search)
+        if self._memory_tool is not None:
+            verbs["memory"] = (_MEMORY, self._memory_tool.run)
+        if self._skills_dir is not None:
+            verbs["skills"] = (_SKILLS, self._run_skills)
+        verbs["send_message"] = (_SEND_MESSAGE, self._run_send_message)
         if self._has_executors():
             verbs["delegate"] = (schemas.delegate(self._hands()), self._run_delegate)
             if self._undo is not None:
@@ -96,9 +123,7 @@ class Toolbox:
             verbs["plans"] = (_PLANS, self._run_plans)
             verbs["merge_plans"] = (_MERGE_PLANS, self._run_merge_plans)
         if self._reminders is not None:
-            verbs["remind"] = (_REMIND, self._run_remind)
-            verbs["list_reminders"] = (_LIST_REMINDERS, self._run_list_reminders)
-            verbs["cancel_reminder"] = (_CANCEL_REMINDER, self._run_cancel_reminder)
+            verbs["schedule_wakeup"] = (_SCHEDULE_WAKEUP, self._run_schedule_wakeup)
         bodies = self._bodies()
         if bodies is not None and any(
             s["effect"] == "read"
@@ -111,16 +136,35 @@ class Toolbox:
 
     def acknowledging(self) -> set[str]:
         return {"delegate", "undo", "plan", "recent_work", "continue_work",
-                "stop_work", "remind", "cancel_reminder", "merge_plans"}
+                "stop_work", "schedule_wakeup", "merge_plans"}
 
     def read_only(self, name: str) -> bool:
-        return name in {"recall", "list_reminders", "read_body", "plans"}
+        return name in {"session_search", "read_body", "plans"}
 
     def lookup(self, name: str) -> bool:
-        # remind and cancel_reminder change something, but only locally and
-        # without permission; their answer is worth seeing inside the turn.
-        return name in {"recall", "list_reminders", "read_body", "pin",
-                        "remind", "cancel_reminder", "plans", "merge_plans"}
+        return name in {
+            "session_search", "memory", "skills", "schedule_wakeup",
+            "send_message", "read_body", "pin", "plans", "merge_plans",
+        }
+
+    async def _run_send_message(self, arguments: dict) -> str:
+        text = str(arguments.get("text") or "").strip()
+        if not text:
+            return "Empty message ignored."
+        if self._sent_in_turn >= 20:
+            return "Message limit (20) reached for this turn."
+        self._sent_in_turn += 1
+        self._state.emit("said", text=text, channel="chat")
+        if self._record_said is not None:
+            await self._record_said(text, "chat")
+        return f"Sent ({self._sent_in_turn})."
+
+    async def _run_session_search(self, arguments: dict) -> str:
+        return await session_search_tool.run(self._memory, arguments)
+
+    async def _run_skills(self, arguments: dict) -> str:
+        assert self._skills_dir is not None
+        return await skills_tool.run(self._skills_dir, arguments)
 
     async def _run_pin(self, arguments: dict) -> str:
         from heare.tools import pins
@@ -163,7 +207,7 @@ class Toolbox:
         if not plans:
             return "Nothing is on your mind."
         return "\n".join(
-            f"{plan['id']} · {plan['label']} (pressing {plan['pressing']:.2f}, "
+            f"{plan['id']} · {plan['label']} ({plan.get('state', 'alive')}, "
             f"said {plan['said']})"
             for plan in plans
         )
@@ -189,4 +233,9 @@ class Toolbox:
 
     async def _run_cancel_reminder(self, arguments: dict) -> str:
         return await reminder_tools.cancel(self._reminders, arguments)
+
+    async def _run_schedule_wakeup(self, arguments: dict) -> str:
+        return await reminder_tools.schedule_wakeup(
+            self._reminders, self._now(), arguments
+        )
 

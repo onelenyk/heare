@@ -51,8 +51,8 @@ def _toolbox(
 
 
 def test_recall_is_offered_only_with_memory():
-    assert "recall" in _toolbox(memory=Notebook()).verbs()
-    assert "recall" not in _toolbox(memory=None).verbs()
+    assert "session_search" in _toolbox(memory=Notebook()).verbs()
+    assert "session_search" not in _toolbox(memory=None).verbs()
 
 
 def test_delegate_is_offered_only_with_executors():
@@ -190,27 +190,23 @@ def test_stop_work_is_offered_only_with_a_running_task():
 def test_acknowledging_names_the_verbs_that_only_acknowledge():
     assert _toolbox().acknowledging() == {
         "delegate", "undo", "plan", "recent_work", "continue_work",
-        "stop_work", "remind", "cancel_reminder", "merge_plans",
+        "stop_work", "schedule_wakeup", "merge_plans",
     }
 
 
 def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     box = _toolbox(memory=Notebook(), reminders=notes)
-    assert box.read_only("recall") is True
-    assert box.read_only("list_reminders") is True
-    assert box.read_only("cancel_reminder") is False
+    assert box.read_only("session_search") is True
     assert box.read_only("plans") is True
     assert box.read_only("merge_plans") is False
     assert box.read_only("delegate") is False
-    assert box.read_only("remind") is False
+    assert box.read_only("schedule_wakeup") is False
 
-    assert box.lookup("recall") is True
-    assert box.lookup("list_reminders") is True
+    assert box.lookup("session_search") is True
     assert box.lookup("read_body") is True
     assert box.lookup("canvas_view") is False
-    assert box.lookup("remind") is True
-    assert box.lookup("cancel_reminder") is True
+    assert box.lookup("schedule_wakeup") is True
     assert box.lookup("plans") is True
     assert box.lookup("merge_plans") is True
     assert box.lookup("delegate") is False
@@ -218,18 +214,15 @@ def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
 
 
 def test_remind_is_offered_only_with_intents(tmp_path):
-    assert "remind" not in _toolbox().verbs()
+    assert "schedule_wakeup" not in _toolbox().verbs()
     notes = Intents(tmp_path / "intents.json")
-    assert "remind" in _toolbox(reminders=notes).verbs()
+    assert "schedule_wakeup" in _toolbox(reminders=notes).verbs()
 
 
 def test_reminder_management_is_offered_only_with_intents(tmp_path):
-    assert "list_reminders" not in _toolbox().verbs()
-    assert "cancel_reminder" not in _toolbox().verbs()
+    assert "schedule_wakeup" not in _toolbox().verbs()
     notes = Intents(tmp_path / "intents.json")
-    verbs = _toolbox(reminders=notes).verbs()
-    assert "list_reminders" in verbs
-    assert "cancel_reminder" in verbs
+    assert "schedule_wakeup" in _toolbox(reminders=notes).verbs()
 
 
 async def test_recall_returns_the_memorys_answer():

@@ -211,7 +211,7 @@ class Core:
         permission_reminder: float = PERMISSION_REMINDER_S,
         judge: str | Callable[[], str] = JUDGE,
         words: object | Callable[[], object] | None = None,
-        fit: Callable[[str, list[dict]], tuple[str, list[dict]]] | None = None,
+        fit: Callable[[str, list[dict]], tuple[str, list[dict]]] | None = None, auto_recall: bool = True,
     ) -> None:
         """names: the assistant's own name in every spelling, lower case.
         It is not a word of a command: «Дока, стоп» is «стоп». ``judge`` and
@@ -224,7 +224,7 @@ class Core:
         self.permission_reminder = permission_reminder
         self._judge = judge
         self._words = words or NoWords()
-        self._fit = fit
+        self._fit, self._auto_recall = fit, auto_recall
         self.state = State()
         self.port = _Port(self)
         self.history: list[dict] = []
@@ -578,7 +578,7 @@ class Core:
         # answer — and every such reply cost a second of waiting.)
         judged = not message.addressed
         system = await self.system()
-        if self.memory is not None and self.words.recall_cue(message.text):
+        if self._auto_recall and self.memory is not None and self.words.recall_cue(message.text):
             try:
                 found = await self.memory.recall(message.text)
             except Exception:

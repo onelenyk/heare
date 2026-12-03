@@ -637,6 +637,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         core.history.clear()
         if session:
             core.hydrate(sessions.for_model(session))
+        if hasattr(core.model, "set_session"):
+            core.model.set_session(session or "default")
         core.state.emit("sessions", active=session)
         return web.json_response({"active": session})
 

@@ -8,17 +8,31 @@ estimate until a real tokenizer is measured.
 
 from __future__ import annotations
 
+import json
 import logging
 from math import ceil
 
 CHARS_PER_TOKEN = 4
+NON_ASCII_CHARS_PER_TOKEN = 2
 DEFAULT_TOKENS = 6000
 
 logger = logging.getLogger("heare.prompt.budget")
 
 
 def _tokens(text: str) -> int:
-    return ceil(len(text) / CHARS_PER_TOKEN)
+    if not text:
+        return 0
+    ascii_chars = sum(1 for ch in text if ord(ch) < 128)
+    non_ascii = len(text) - ascii_chars
+    return ceil(ascii_chars / CHARS_PER_TOKEN + non_ascii / NON_ASCII_CHARS_PER_TOKEN)
+
+
+def _message_tokens(msg: dict) -> int:
+    total = _tokens(str(msg.get("content", "") or ""))
+    tool_calls = msg.get("tool_calls")
+    if tool_calls:
+        total += _tokens(json.dumps(tool_calls, ensure_ascii=False, default=str))
+    return total
 
 
 def fit(
@@ -39,8 +53,6 @@ def fit(
             used, limit,
         )
     kept = list(turns)
-    while len(kept) > 2 and used + sum(
-        _tokens(str(m.get("content", ""))) for m in kept
-    ) > limit:
+    while len(kept) > 2 and used + sum(_message_tokens(m) for m in kept) > limit:
         kept = kept[2:]
     return system, kept
