@@ -39,7 +39,7 @@ class _EvalState:
 
 async def run_phase1_arena(tmp_path: Path) -> dict[str, Any]:
     """Run all 24 scripted turns from ``sasori/sandbox/arena_bench.py`` on Brain v2."""
-    from sasori.sandbox.arena_bench import _eval_audit_answers, _scripted_turns
+    from tests.eval.suites import _eval_audit_answers, _scripted_turns
 
     turns = _scripted_turns()
     clock = [1_700_000_000.0]
@@ -175,9 +175,9 @@ async def run_phase1_arena(tmp_path: Path) -> dict[str, Any]:
 
 async def run_phase2_security_t41_t50(tmp_path: Path) -> dict[str, bool]:
     """Verify security-boundary tasks T41–T50 from ``sasori/sandbox/benchmark_50.py``."""
-    from sasori.sandbox.benchmark_50 import BENCHMARK_TASKS_50
+    from tests.eval.suites import SECURITY_TASKS_T41_T50
 
-    sec_tasks = [t for t in BENCHMARK_TASKS_50 if t.id in {f"T{i}" for i in range(41, 51)}]
+    sec_tasks = SECURITY_TASKS_T41_T50
     results: dict[str, bool] = {}
 
     skills_root = tmp_path / "skills"
@@ -242,7 +242,7 @@ async def run_phase2_security_t41_t50(tmp_path: Path) -> dict[str, bool]:
 
 async def run_phase3_curiosity_c01_c05(tmp_path: Path) -> dict[str, bool]:
     """Verify all 5 challenges C01–C05 from ``sasori/sandbox/curiosity_suite.py``."""
-    from sasori.sandbox.curiosity_suite import CURIOSITY_CHALLENGES
+    from tests.eval.suites import CURIOSITY_CHALLENGES
 
     results: dict[str, bool] = {}
     for ch in CURIOSITY_CHALLENGES:

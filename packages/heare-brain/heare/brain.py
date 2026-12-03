@@ -326,10 +326,13 @@ class Brain:
             return ReviewRun(day=due, report=report)
 
     async def reflect_once(self):
-        from heare.tools.reflect import reflect_once as _reflect_once
+        from heare.tools.reflect import ReflectResult, reflect_once as _reflect_once
 
+        chat = getattr(self, "_chat", None)
+        if chat is None or not hasattr(chat, "structured"):
+            return ReflectResult()
         return await _reflect_once(
-            self._chat,
+            chat,
             profile=self.memory.profile,
             facts=self.facts,
             skills_dir=self._skills_dir,

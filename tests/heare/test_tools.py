@@ -228,7 +228,7 @@ def test_reminder_management_is_offered_only_with_intents(tmp_path):
 async def test_recall_returns_the_memorys_answer():
     notebook = Notebook(found="Ти казав про це вчора.")
 
-    spoken = await _toolbox(memory=notebook)._run_recall(
+    spoken = await _toolbox(memory=notebook)._run_session_search(
         {"query": "файл", "when": "вчора"}
     )
 

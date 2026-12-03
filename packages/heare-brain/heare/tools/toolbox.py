@@ -17,7 +17,7 @@ from heare.core.state import State
 from heare.tools import delegate as delegate_tool
 from heare.tools import bodies as body_tools
 from heare.tools import memory as memory_tool
-from heare.tools import recall, reminders as reminder_tools
+from heare.tools import reminders as reminder_tools
 from heare.tools import schemas
 from heare.tools import session_search as session_search_tool
 from heare.tools import skills as skills_tool
@@ -201,9 +201,6 @@ class Toolbox:
     async def _run_pin(self, arguments: dict) -> str:
         from heare.tools import pins
         return pins.run(self._pins, arguments)
-
-    async def _run_recall(self, arguments: dict) -> str:
-        return await recall.run(self._memory, arguments)
 
     async def _run_delegate(self, arguments: dict) -> str:
         words = self._words() if callable(self._words) else self._words

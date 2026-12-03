@@ -196,8 +196,8 @@ async def test_what_the_voice_reads_is_english(tmp_path, monkeypatch):
 def test_the_tools_the_voice_is_offered_are_english():
     from heare.tools import schemas
 
-    offered = [schemas._RECALL, schemas._STOP, schemas._DELEGATE, schemas._REMIND,
-               schemas._LIST_REMINDERS, schemas._CANCEL_REMINDER, schemas._READ_BODY]
+    offered = [schemas._SESSION_SEARCH, schemas._STOP, schemas._DELEGATE, schemas._SCHEDULE_WAKEUP,
+               schemas._READ_BODY, schemas._MEMORY, schemas._SKILLS, schemas._WEB_SEARCH, schemas._WEB_FETCH]
     assert not [s["function"]["name"] for s in offered if _speaks(str(s))]
 
 
