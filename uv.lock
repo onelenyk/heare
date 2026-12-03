@@ -17,6 +17,7 @@ members = [
     "heare-core",
     "heare-eyes",
     "heare-gateway",
+    "heare-hub",
     "heare-keeper",
     "heare-memory",
     "heare-native-hands",
@@ -739,8 +740,8 @@ name = "heare-brain"
 version = "0.9.29"
 source = { editable = "packages/heare-brain" }
 dependencies = [
-    { name = "aiohttp" },
     { name = "heare-core" },
+    { name = "heare-hub" },
     { name = "heare-memory" },
     { name = "heare-reach" },
     { name = "httpx" },
@@ -753,8 +754,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aiohttp", specifier = ">=3.13.5" },
     { name = "heare-core", editable = "packages/heare-core" },
+    { name = "heare-hub", editable = "packages/heare-hub" },
     { name = "heare-memory", editable = "packages/heare-memory" },
     { name = "heare-reach", editable = "packages/heare-reach" },
     { name = "httpx", specifier = ">=0.27.0" },
@@ -840,6 +841,23 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "heare-core", editable = "packages/heare-core" },
+    { name = "httpx", specifier = ">=0.27.0" },
+]
+
+[[package]]
+name = "heare-hub"
+version = "0.9.29"
+source = { editable = "packages/heare-hub" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "heare-core" },
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiohttp", specifier = ">=3.13.5" },
     { name = "heare-core", editable = "packages/heare-core" },
     { name = "httpx", specifier = ">=0.27.0" },
 ]
@@ -968,6 +986,7 @@ dependencies = [
     { name = "heare-core" },
     { name = "heare-eyes" },
     { name = "heare-gateway" },
+    { name = "heare-hub" },
     { name = "heare-keeper" },
     { name = "heare-memory" },
     { name = "heare-native-hands" },
@@ -996,6 +1015,7 @@ requires-dist = [
     { name = "heare-core", editable = "packages/heare-core" },
     { name = "heare-eyes", editable = "packages/heare-eyes" },
     { name = "heare-gateway", editable = "packages/heare-gateway" },
+    { name = "heare-hub", editable = "packages/heare-hub" },
     { name = "heare-keeper", editable = "packages/heare-keeper" },
     { name = "heare-memory", editable = "packages/heare-memory" },
     { name = "heare-native-hands", editable = "packages/heare-native-hands" },

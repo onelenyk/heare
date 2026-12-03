@@ -1,6 +1,6 @@
 """Babel's extractor for the page: the words the person sees there.
 
-    [heare_babel.page: packages/heare-brain/heare/api/page.html]   (babel.cfg)
+    [heare_babel.page: packages/heare-hub/heare/api/page.html]   (babel.cfg)
 
 It finds tr("…") and trn(n, "…", "…") in the script, and in the markup the
 text of an element marked data-t and the attribute marked data-t-title,

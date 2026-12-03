@@ -17,6 +17,7 @@ dependencies = [
     "heare-memory",
     "heare-keeper",
     "heare-gateway",
+    "heare-hub",
 ]
 
 [dependency-groups]
@@ -47,6 +48,7 @@ heare-brain = { workspace = true }
 heare-memory = { workspace = true }
 heare-keeper = { workspace = true }
 heare-gateway = { workspace = true }
+heare-hub = { workspace = true }
 
 [tool.uv]
 package = false
