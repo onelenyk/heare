@@ -1,4 +1,4 @@
-"""Four-node LangGraph execution engine for ``heare.model``.
+"""Four-node LangGraph orchestrator for ``heare.reactive.agent``.
 
 Topology:
     START -> prepare -> model -> (tools -> model | finalize) -> END
@@ -31,7 +31,7 @@ from heare.reactive.agent.graph_state import (
 )
 from heare.reactive.agent.llm import LLMConfig, resolve_llm, stream_chat_events
 
-logger = logging.getLogger("heare.model.graph")
+logger = logging.getLogger("heare.reactive.agent.graph")
 
 _DEFAULT_MAX_KEEP = 16
 _DEFAULT_HANDOFF_MESSAGES = 36

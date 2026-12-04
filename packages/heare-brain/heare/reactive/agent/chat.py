@@ -1,4 +1,4 @@
-"""A model in the form the core asks for, backed by the 4-node LangGraph engine.
+"""A model in the form the core asks for, backed by the LangGraph orchestrator.
 
 The provider, the model and the key are looked up on every reply, so a
 change in settings is heard on the next turn without a restart. LangGraph
@@ -19,7 +19,7 @@ from heare.reactive.agent.graph_nodes import GraphRuntime
 from heare.reactive.agent.llm import resolve_llm
 from heare.reactive.agent.ttsr import DEFAULT_RULES, StreamGuard, StreamRule
 
-logger = logging.getLogger("heare.model")
+logger = logging.getLogger("heare.reactive.agent")
 
 
 class Chat:
@@ -198,7 +198,8 @@ class Chat:
         run_config: dict[str, Any] = {"configurable": {"thread_id": target_thread}}
         guard = StreamGuard(rules=self._stream_rules, channel=self._last_channel)
         async for ev in self._consume_graph_stream(
-            graph, Command(resume=answer), run_config, thread_id=target_thread, guard=guard,
+            graph, Command(resume=answer), run_config, thread_id=target_thread,
+            guard=guard, ttsr_retried=True,
         ):
             if ev.get("type") != "_ttsr_retry":
                 yield ev

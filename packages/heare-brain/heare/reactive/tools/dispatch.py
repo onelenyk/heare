@@ -117,6 +117,8 @@ class Dispatcher:
                 and self._retry_fn is not None
                 and verdict.feedback.strip()
             ):
+                if len(self._retries_by_root) >= 200:
+                    self._retries_by_root.clear()
                 self._retries_by_root[root_key] = retries + 1
                 self._retry_fn(task, verdict.feedback.strip())
                 return ""
