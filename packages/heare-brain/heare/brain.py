@@ -107,6 +107,8 @@ class Brain:
         from heare.reactive.agent.chat import Chat
         from heare.reactive.agent.judge import Judge
         from heare.reactive.agent.llm import resolve_llm, stream_chat_events
+        from heare.core.forms import Task
+        from heare.reactive.tools.dispatch import FEEDBACK_MARKER, VerifyVerdict, root_request
         from heare.reactive.tools.route import NATIVE as route_native, Router
         from heare.reactive.tools.skills import render_index
 
@@ -162,6 +164,37 @@ class Brain:
                     parts.append(event["text"])
             return "".join(parts).strip()
 
+        async def _verify_task(task: Task) -> VerifyVerdict:
+            return await self._chat.structured(
+                [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Verify whether the executor's result satisfies the user's request. "
+                            "Return 'accept' if complete or clearly answered; 'retry_with_feedback' "
+                            "only if a concrete fixable gap remains; 'ask_user' if user input is needed."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Request: {task.request}\n"
+                            f"Status: {task.status}\n"
+                            f"Result:\n{task.result[:3000]}"
+                        ),
+                    },
+                ],
+                VerifyVerdict,
+            )
+
+        def _retry_task(task: Task, feedback: str) -> None:
+            root = root_request(task.request)
+            self.core.delegate(
+                f"{root}{FEEDBACK_MARKER} {feedback}",
+                follows=True,
+                hand=task.executor,
+            )
+
         self.core = Core(
             self._chat,
             memory=self.memory,
@@ -170,7 +203,9 @@ class Brain:
                 expected=lambda: (Path(self.settings.parts_dir) / route_native / "heare.json").is_file(),
                 present=lambda: list(self.core.executors.values()),
                 context=_delegate_context,
-                ask_llm=_delegate_ask),
+                ask_llm=_delegate_ask,
+                verify_fn=_verify_task,
+                retry_fn=_retry_task),
             gate=Judge(self.settings),
             prompt=_build_prompt,
             names=names, judge=lambda: persona.JUDGE,
@@ -250,6 +285,8 @@ class Brain:
             facts=self.facts,
             skills_dir=self._skills_dir,
             record_said=_record_said,
+            await_task=self.core.wait_task,
+            inline_wait_s=1.8,
         )
         self.core.attach_tools(toolbox)
         self._chat.attach_tools(toolbox)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import subprocess
 import sys
@@ -451,3 +452,173 @@ async def test_interrupt_and_resume_persists_across_restart(tmp_path, monkeypatc
     assert "".join(e["text"] for e in ev4 if e["type"] == "delta") == "Cancelled."
     assert len(tools.calls) == 1
     await chat2.aclose()
+
+
+@pytest.mark.asyncio
+async def test_stage3_inline_wait_parallel_tools_and_verify_retry():
+    from types import SimpleNamespace
+
+    from heare.core.forms import Task
+    from heare.core.state import State
+    from heare.reactive.tools import hands as hand_tools
+    from heare.reactive.tools.dispatch import Dispatcher, VerifyVerdict
+
+    state = State()
+    words = SimpleNamespace(tokens=lambda s: s.lower().split())
+
+    def start(req: str, follows: bool, hand: str) -> Task:
+        t = Task(id=len(state.tasks) + 1, request=req, executor="native", status="done", result="42%")
+        state.tasks[t.id] = t
+        return t
+
+    async def fast_wait(task_id: int, timeout: float):
+        return state.tasks[task_id]
+
+    async def slow_wait(task_id: int, timeout: float):
+        return None
+
+    res_fast = await hand_tools.delegate(
+        start, state, words, {"task": "check cpu"}, await_task=fast_wait, inline_wait_s=1.8
+    )
+    assert res_fast == "Completed (done): 42%"
+
+    res_slow = await hand_tools.delegate(
+        start, state, words, {"task": "refactor module"}, await_task=slow_wait, inline_wait_s=1.8
+    )
+    assert res_slow == "Handed over: the work has started."
+
+    # Verify + retry_with_feedback
+    retried: list[tuple[int, str]] = []
+    verdicts = [
+        VerifyVerdict(verdict="retry_with_feedback", feedback="missing unit test"),
+        VerifyVerdict(verdict="accept"),
+    ]
+
+    async def verify(task: Task) -> VerifyVerdict:
+        return verdicts.pop(0)
+
+    disp = Dispatcher(
+        _FakeSettings(),
+        verify_fn=verify,
+        retry_fn=lambda task, fb: retried.append((task.id, fb)),
+    )
+    t1 = Task(id=10, request="fix bug", executor="cli", status="done", result="edited file")
+    assert await disp.brief(t1) == ""
+    assert retried == [(10, "missing unit test")]
+    t2 = Task(
+        id=11,
+        request="fix bug\n\n[Verification feedback]: missing unit test",
+        executor="cli",
+        status="done",
+        result="fixed and tested",
+    )
+    assert await disp.brief(t2) == "fixed and tested"
+
+
+@pytest.mark.asyncio
+async def test_core_wait_task_inline_vs_slow_and_stop(tmp_path):
+    from heare.core.conversation import Core
+    from heare.core.forms import Executor
+    from tests.heare.fakes import Script
+
+    brief_calls: list[int] = []
+
+    class FakeDelegator:
+        async def assign(self, request, history, executors):
+            return executors[0].id, request
+
+        async def brief(self, task):
+            brief_calls.append(task.id)
+            return f"brief:{task.result}"
+
+    class TimedExecutor(Executor):
+        id = "timed"
+        name = "timed"
+        about = "timed"
+
+        async def run(self, task, desk):
+            delay = 0.01 if "fast" in task else 0.15
+            await asyncio.sleep(delay)
+            return f"ok:{task}"
+
+    core = Core(Script(), memory=None, delegator=FakeDelegator())
+    core.add_executor(TimedExecutor())
+    events_q = core.state.subscribe()
+
+    def _drain_tasks() -> list[dict]:
+        out = []
+        while not events_q.empty():
+            ev = events_q.get_nowait()
+            if ev.kind == "task":
+                out.append(ev.data)
+        return out
+
+    t_fast = core.delegate("fast job")
+    got_fast = await core.wait_task(t_fast.id, timeout=1.0)
+    assert got_fast is not None and got_fast.result == "ok:fast job"
+    await asyncio.sleep(0.02)
+    assert brief_calls == []
+    emitted_fast = _drain_tasks()
+    assert any(e["id"] == t_fast.id and e.get("news") == "" for e in emitted_fast if "news" in e)
+
+    t_slow = core.delegate("slow job")
+    got_slow = await core.wait_task(t_slow.id, timeout=0.02)
+    assert got_slow is None
+    await asyncio.sleep(0.2)
+    assert brief_calls == [t_slow.id]
+    emitted_slow = _drain_tasks()
+    assert any(e["id"] == t_slow.id and e.get("news") == "brief:ok:slow job" for e in emitted_slow)
+
+    t_stop = core.delegate("slow stop")
+    stopper = asyncio.create_task(asyncio.sleep(0.01))
+    await stopper
+    core.stop_task(t_stop.id)
+    got_stop = await core.wait_task(t_stop.id, timeout=0.5)
+    assert got_stop is None
+
+
+@pytest.mark.asyncio
+async def test_node_tools_runs_batch_concurrently(monkeypatch):
+    turn = 0
+    first_entered = asyncio.Event()
+    second_entered = asyncio.Event()
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "tool_call", "id": "t1", "name": "a", "arguments": "{}"}
+            yield {"type": "tool_call", "id": "t2", "name": "b", "arguments": "{}"}
+        else:
+            yield {"type": "delta", "text": "both done"}
+
+    class BarrierTools:
+        def verbs(self):
+            async def run_a(_args):
+                first_entered.set()
+                await asyncio.wait_for(second_entered.wait(), timeout=1.0)
+                return "A"
+
+            async def run_b(_args):
+                second_entered.set()
+                await asyncio.wait_for(first_entered.wait(), timeout=1.0)
+                return "B"
+
+            return {
+                "a": ({"type": "function", "function": {"name": "a"}}, run_a),
+                "b": ({"type": "function", "function": {"name": "b"}}, run_b),
+            }
+
+        def acknowledging(self):
+            return set()
+
+        def read_only(self, name):
+            return True
+
+        def lookup(self, name):
+            return True
+
+    monkeypatch.setattr("heare.reactive.agent.graph_nodes.stream_chat_events", fake_stream)
+    chat = Chat(_FakeSettings(), tools=BarrierTools())
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], [])]
+    assert "".join(e["text"] for e in events if e["type"] == "delta") == "both done"

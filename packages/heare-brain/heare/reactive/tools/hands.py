@@ -6,7 +6,7 @@ without blocking the conversation.
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from heare.core.forms import Task
 from heare.core.i18n import _
@@ -45,16 +45,26 @@ def same_task(state: State, words: Any, request: str, hand: str = "") -> Task | 
 
 
 async def delegate(
-    start: Callable[[str, bool, str], Task], state: State, words: Any, arguments: dict
+    start: Callable[[str, bool, str], Task],
+    state: State,
+    words: Any,
+    arguments: dict,
+    *,
+    await_task: Callable[[int, float], Awaitable[Task | None]] | None = None,
+    inline_wait_s: float = 0.0,
 ) -> str:
-    """Hand new work to an agent, once per distinct request."""
+    """Hand work to an executor; return inline if it finishes within ``inline_wait_s``."""
     request = str(arguments.get("task", "")).strip()
     if not request:
         return "Nothing was started: the task was empty."
     hand = str(arguments.get("hand") or "").strip()
     if same_task(state, words, request, hand) is not None:
         return "That is already under way."
-    start(request, arguments.get("continues") is True, hand)
+    task = start(request, arguments.get("continues") is True, hand)
+    if await_task is not None and inline_wait_s > 0:
+        finished = await await_task(task.id, inline_wait_s)
+        if finished is not None:
+            return f"Completed ({finished.status}): {finished.result}"
     return "Handed over: the work has started."
 
 

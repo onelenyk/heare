@@ -537,7 +537,6 @@ class GraphRuntime:
         recent = _recent_tool_calls_from_lc(messages[:-1])
         verbs_map = self._tools.verbs(toolset=toolset) if toolset is not None else self._tools.verbs()
 
-        out_messages: list[Any] = []
         force_answer = False
         acted = bool(state.get("acted"))
         acknowledging = self._tools.acknowledging()
@@ -566,33 +565,32 @@ class GraphRuntime:
                     if not _is_approved(decision):
                         declined_ids[call_id] = reason or "cancelled"
 
+        # Prepare tool executions, then run them concurrently when multiple are called.
+        pending_runs: list[tuple[int, str, str, dict[str, Any], Any]] = []
+        results_by_idx: dict[int, Any] = {}
         for idx, tc in enumerate(tool_calls, 1):
             name = str(tc.get("name", ""))
             call_id = str(tc.get("id") or f"call_{idx}")
             args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
 
             if call_id in declined_ids:
-                out_messages.append(
-                    ToolMessage(
-                        content=f"User declined {name}: {declined_ids[call_id]}.",
-                        tool_call_id=call_id,
-                        name=name,
-                    )
+                results_by_idx[idx] = ToolMessage(
+                    content=f"User declined {name}: {declined_ids[call_id]}.",
+                    tool_call_id=call_id,
+                    name=name,
                 )
                 continue
 
             cycle = _detect_repeating_cycle(recent, name, args)
             if cycle:
                 force_answer = True
-                out_messages.append(
-                    ToolMessage(
-                        content=(
-                            f"Loop guard triggered ({cycle}). "
-                            "Stop calling tools and answer the user directly now."
-                        ),
-                        tool_call_id=call_id,
-                        name=name,
-                    )
+                results_by_idx[idx] = ToolMessage(
+                    content=(
+                        f"Loop guard triggered ({cycle}). "
+                        "Stop calling tools and answer the user directly now."
+                    ),
+                    tool_call_id=call_id,
+                    name=name,
                 )
                 continue
 
@@ -603,19 +601,34 @@ class GraphRuntime:
                 self._on_verb(name, args)
             entry = verbs_map.get(name)
             if entry is None:
-                result = f"Unknown tool: {name}"
-            else:
-                if name in acknowledging:
-                    acted = True
-                _schema, handler = entry
-                try:
-                    result = str(await handler(args))
-                except Exception as exc:
-                    logger.exception("tool %s failed", name)
-                    result = f"Tool {name} failed: {exc}"
-            out_messages.append(
-                ToolMessage(content=result, tool_call_id=call_id, name=name)
-            )
+                results_by_idx[idx] = ToolMessage(
+                    content=f"Unknown tool: {name}", tool_call_id=call_id, name=name
+                )
+                continue
+            if name in acknowledging:
+                acted = True
+            _schema, handler = entry
+            pending_runs.append((idx, name, call_id, args, handler))
+
+        async def _exec_one(
+            idx: int, name: str, call_id: str, args: dict[str, Any], handler: Any
+        ) -> tuple[int, Any]:
+            try:
+                result = str(await handler(args))
+            except Exception as exc:
+                logger.exception("tool %s failed", name)
+                result = f"Tool {name} failed: {exc}"
+            return idx, ToolMessage(content=result, tool_call_id=call_id, name=name)
+
+        if len(pending_runs) == 1:
+            idx, msg = await _exec_one(*pending_runs[0])
+            results_by_idx[idx] = msg
+        elif pending_runs:
+            done = await asyncio.gather(*(_exec_one(*item) for item in pending_runs))
+            for idx, msg in done:
+                results_by_idx[idx] = msg
+
+        out_messages = [results_by_idx[i] for i in range(1, len(tool_calls) + 1)]
 
         next_steps = int(state.get("tool_steps") or 0) + 1
         if next_steps >= self._max_tool_steps:

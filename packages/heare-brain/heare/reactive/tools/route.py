@@ -23,7 +23,7 @@ from typing import Any
 
 from heare.core import Executor, Outcome, Task
 from heare.core.i18n import _
-from heare.reactive.tools.dispatch import Dispatcher
+from heare.reactive.tools.dispatch import Dispatcher, VerifyVerdict
 from heare.hand import Handoff
 
 NATIVE = "native-hands"
@@ -49,10 +49,12 @@ class Router(Dispatcher):
                  expected: Callable[[], bool] = lambda: False,
                  present: Callable[[], list[Executor]] = list,
                  context: Callable[[], str] | None = None,
-                 ask_llm: Callable[[str, str], Awaitable[str]] | None = None) -> None:
+                 ask_llm: Callable[[str, str], Awaitable[str]] | None = None,
+                 verify_fn: Callable[[Task], Awaitable[VerifyVerdict]] | None = None,
+                 retry_fn: Callable[[Task, str], None] | None = None) -> None:
         """expected: whether native hands are turned on here; present: the
         hands there are now, looked at again while waiting for them."""
-        super().__init__(settings, ask_llm=ask_llm)
+        super().__init__(settings, ask_llm=ask_llm, verify_fn=verify_fn, retry_fn=retry_fn)
         self._tasks = tasks
         self._expected = expected
         self._present = present

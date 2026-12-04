@@ -81,6 +81,8 @@ class Toolbox:
         facts: Any | None = None,
         skills_dir: Path | None = None,
         record_said: Callable[[str, str], Awaitable[None]] | None = None,
+        await_task: Callable[[int, float], Awaitable[Task | None]] | None = None,
+        inline_wait_s: float = 0.0,
     ) -> None:
         self._memory = memory
         self._state = state
@@ -105,6 +107,8 @@ class Toolbox:
         )
         self._skills_dir = Path(skills_dir) if skills_dir is not None else None
         self._record_said = record_said
+        self._await_task = await_task
+        self._inline_wait_s = inline_wait_s
         self._sent_in_turn = 0
 
     def reset_turn(self) -> None:
@@ -226,7 +230,9 @@ class Toolbox:
     async def _run_delegate(self, arguments: dict) -> str:
         words = self._words() if callable(self._words) else self._words
         return await hand_tools.delegate(
-            self._start, self._state, words, arguments
+            self._start, self._state, words, arguments,
+            await_task=self._await_task,
+            inline_wait_s=self._inline_wait_s,
         )
 
     async def _run_undo(self, arguments: dict) -> str:

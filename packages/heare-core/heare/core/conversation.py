@@ -248,6 +248,8 @@ class Core:
         self._origin = ""
         self._ids = itertools.count(1)
         self._jobs: dict[int, asyncio.Task] = {}
+        self._work_done: dict[int, asyncio.Event] = {}
+        self._inline_waiters: set[int] = set()
         self._permission: Permission | None = None
         self._answered: asyncio.Future | None = None
         self._question: Question | None = None
@@ -1053,12 +1055,14 @@ class Core:
                     verb=verb, session=session)
         # A continuation keeps context, never permission.
         self.state.tasks[task.id] = task
+        self._work_done[task.id] = asyncio.Event()
         job = asyncio.create_task(self._work(task), name=f"task-{task.id}")
         self._jobs[task.id] = job
         job.add_done_callback(lambda _: self._jobs.pop(task.id, None))
         return task
 
     async def _work(self, task: Task) -> None:
+        done_ev = self._work_done.get(task.id)
         try:
             if task.verb:
                 # An order is not routed and not reworded: it names its hands.
@@ -1080,6 +1084,9 @@ class Core:
         except asyncio.CancelledError:
             task.status = "stopped"
             task.ended = time.time()
+            if done_ev is not None:
+                done_ev.set()
+            self._work_done.pop(task.id, None)
             self.state.emit("task", **task.view())
             raise
         except TimeoutError:
@@ -1089,8 +1096,14 @@ class Core:
         except Exception as exc:  # failed work must still be reported
             logger.exception("task %d failed: %.120s", task.id, task.request)
             task.status, task.result = "failed", f"Failed: {exc}"
-        if task.status == "stopped":
-            news = task.result
+        task.ended = time.time()
+        if done_ev is not None:
+            done_ev.set()
+        self._work_done.pop(task.id, None)
+        if task.id in self._inline_waiters:
+            await asyncio.sleep(0)
+        if task.status == "stopped" or getattr(task, "_inline_consumed", False):
+            news = "" if getattr(task, "_inline_consumed", False) else task.result
         else:
             try:
                 news = await self.delegator.brief(task)
@@ -1100,12 +1113,30 @@ class Core:
         # Named only when others are still running: one result needs no
         # label, two arriving out of order cannot be told apart without.
         others = any(t.status == "running" for t in self.state.tasks.values())
-        tag = f" [{task.request[:40]}]" if others else ""
-        task.ended = time.time()
+        tag = f" [{task.request[:40]}]" if (others and news) else ""
         # The engine delivers it: the core says only that a piece of work
         # ended and what came of it, and never puts it into the conversation
         # itself. Delivery is the engine's job now — see docs/engine.md, D3.
         self.state.emit("task", **task.view(), news=f"{tag} {news}".strip())
+
+    async def wait_task(self, task_id: int, timeout: float = 1.8) -> Task | None:
+        """Wait briefly for a fast hand task; if it finishes in time, mark it inline."""
+        task = self.state.tasks.get(task_id)
+        if task is None:
+            return None
+        done_ev = self._work_done.get(task_id)
+        if done_ev is not None and not done_ev.is_set():
+            self._inline_waiters.add(task_id)
+            try:
+                await asyncio.wait_for(done_ev.wait(), timeout=timeout)
+            except TimeoutError:
+                return None
+            finally:
+                self._inline_waiters.discard(task_id)
+        if task.status in ("done", "failed"):
+            task._inline_consumed = True  # type: ignore[attr-defined]  # internal mark for _work
+            return task
+        return None
 
     def stop_task(self, task_id: int) -> bool:
         job = self._jobs.get(task_id)

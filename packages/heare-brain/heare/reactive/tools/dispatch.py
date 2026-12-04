@@ -9,11 +9,29 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel
 
 from heare.core import Executor, Task
 
 logger = logging.getLogger("heare.delegate")
+
+MAX_VERIFY_RETRIES = 2
+FEEDBACK_MARKER = "\n\n[Verification feedback]:"
+
+
+def root_request(request: str) -> str:
+    """Return the original user request before any verification feedback suffix."""
+    return request.split(FEEDBACK_MARKER, 1)[0]
+
+
+class VerifyVerdict(BaseModel):
+    """Structured verification result for completed hand work."""
+
+    verdict: Literal["accept", "retry_with_feedback", "ask_user"] = "accept"
+    feedback: str = ""
+    question: str = ""
 
 # Longer than this is not something to say aloud; it gets cut to the point.
 SPEAKABLE_CHARS = 280
@@ -41,9 +59,14 @@ class Dispatcher:
         self,
         settings: Any,
         ask_llm: Callable[[str, str], Awaitable[str]] | None = None,
+        verify_fn: Callable[[Task], Awaitable[VerifyVerdict]] | None = None,
+        retry_fn: Callable[[Task, str], None] | None = None,
     ) -> None:
         self._settings = settings
         self._ask_llm = ask_llm
+        self._verify_fn = verify_fn
+        self._retry_fn = retry_fn
+        self._retries_by_root: dict[str, int] = {}
 
     async def ask(self, system: str, user: str) -> str:
         if self._ask_llm is None:
@@ -74,6 +97,33 @@ class Dispatcher:
         return chosen, rest.strip() or request
 
     async def brief(self, task: Task) -> str:
+        if (
+            self._verify_fn is not None
+            and task.status == "done"
+            and task.executor
+            and not task.verb
+            and not getattr(task, "_inline_consumed", False)
+        ):
+            root_key = root_request(task.request)
+            retries = self._retries_by_root.get(root_key, 0)
+            try:
+                verdict = await self._verify_fn(task)
+            except Exception:
+                logger.exception("task verification failed — falling back to brief")
+                verdict = VerifyVerdict(verdict="accept")
+            if (
+                verdict.verdict == "retry_with_feedback"
+                and retries < MAX_VERIFY_RETRIES
+                and self._retry_fn is not None
+                and verdict.feedback.strip()
+            ):
+                self._retries_by_root[root_key] = retries + 1
+                self._retry_fn(task, verdict.feedback.strip())
+                return ""
+            self._retries_by_root.pop(root_key, None)
+            if verdict.verdict == "ask_user" and verdict.question.strip():
+                return verdict.question.strip()
+
         if len(task.result) <= SPEAKABLE_CHARS:
             return task.result
         try:

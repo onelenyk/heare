@@ -60,7 +60,8 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # session a task goes on with: «продовж ту, де був нотпад» names one.
 # +3 for ``acted`` event from internal graph tool execution before Stage 4 cleanup.
 # +20 for Stage 2 LangGraph interrupt/resume routing in Core before Stage 4 cleanup.
-CORE_LINES = 1684
+# +18 for Stage 3 Core.wait_task inline fast-path before Stage 4 cleanup.
+CORE_LINES = 1715
 
 
 def _imports(path: Path) -> set[str]:
