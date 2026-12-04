@@ -39,6 +39,7 @@ class State:
     tasks: dict[int, Task] = field(default_factory=dict)
     permission: Permission | None = None
     question: Question | None = None
+    approval: dict | None = None
     parts: dict[str, list[str]] = field(
         default_factory=lambda: {"inputs": [], "outputs": [], "executors": []}
     )
@@ -96,6 +97,7 @@ class State:
             "tasks": [t.view() for t in self.tasks.values()],
             "permission": self.permission.view() if self.permission else None,
             "question": self.question.view() if self.question else None,
+            "approval": self.approval,
             # Flat as `/api/state` and the page always saw it.
             "around": {key: value for key, (_channel, value) in self._latest.items()},
         }

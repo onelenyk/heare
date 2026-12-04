@@ -315,7 +315,7 @@ class Core:
         """Stop the reply and all work, now, without a word: the button's
         «стоп». Returns how many tasks were called off."""
         await self._interrupt()
-        self._pending_interrupt = None
+        self._clear_interrupt()
         called_off = self.stop_all()
         self.state.emit("halted", tasks=called_off)
         self._refresh()
@@ -522,11 +522,17 @@ class Core:
             turn.cancel()
             await asyncio.gather(turn, return_exceptions=True)
 
+    def _clear_interrupt(self) -> None:
+        self._pending_interrupt = None
+        if self.state.approval is not None:
+            self.state.approval = None
+            self.state.emit("approval_closed")
+
     async def _halt(self, message: Message) -> None:
         """«Стоп» as a turn: the reply and the work stop, and it says so.
         Never sent to the model — a command has to work every time."""
         await self._interrupt()
-        self._pending_interrupt = None
+        self._clear_interrupt()
         called_off = self.stop_all()
         await self._keep("user", message.text, message.channel)
         self.history.append({"role": "user", "content": message.text})
@@ -619,14 +625,14 @@ class Core:
                 and hasattr(self.model, "resume")
                 and self.words.consent(message.text, self.names) is not None
             ):
-                self._pending_interrupt = None
+                self._clear_interrupt()
                 reply, calls, outcome, broke = await self._voice(
                     out, messages, judged,
                     resume_answer=message.text, resume_thread=intr.get("thread_id"),
                 )
             else:
                 if not judged and message.person:
-                    self._pending_interrupt = None
+                    self._clear_interrupt()
                 reply, calls, outcome, broke = await self._voice(out, messages, judged)
             if judged:
                 if not reply and not calls:
@@ -829,6 +835,12 @@ class Core:
                         self._pending_interrupt = event
                         payload = event.get("payload") or {}
                         ask = str(payload.get("reason") or "").strip()
+                        self.state.approval = {
+                            "tool": str(payload.get("tool") or ""),
+                            "reason": ask,
+                            "thread_id": str(event.get("thread_id") or ""),
+                        }
+                        self.state.emit("approval", **self.state.approval)
                         if ask:
                             if not parts and out is not None:
                                 self.state.set_phase("speaking")

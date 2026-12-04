@@ -1451,10 +1451,10 @@ function noteTask(e) {
   entry.steps = entry.steps.slice(-3);
 }
 
-let held = [], holding = {live: [], permission: null, question: null};
+let held = [], holding = {live: [], permission: null, question: null, approval: null};
 let askSeen = "";
 const holdShow = () => {
-  const waiting = (holding.permission ? 1 : 0) + (holding.question ? 1 : 0) + held.length;
+  const waiting = (holding.permission ? 1 : 0) + (holding.question ? 1 : 0) + (holding.approval ? 1 : 0) + held.length;
   const need = $("mneed");
   need.hidden = !waiting;
   need.textContent = waiting > 9 ? "9+" : String(waiting);
@@ -1477,6 +1477,24 @@ function permissionCard(permission) {
   yes.type = "button"; no.type = "button";
   yes.onclick = () => api(`permission/${permission.id}`, {method: "POST", body: {allow: true}});
   no.onclick = () => api(`permission/${permission.id}`, {method: "POST", body: {allow: false}});
+  acts.append(yes, no);
+  box.append(acts);
+  return box;
+}
+function approvalCard(approval) {
+  const box = el("div", "ask hold-card");
+  box.append(holdTitle(tr("HANDS ASK FOR PERMISSION")),
+             el("p", "", approval.reason || approval.tool || tr("Allow")));
+  const acts = el("div", "acts");
+  const yes = el("button", "btn primary", tr("Allow")), no = el("button", "btn", tr("Not now"));
+  yes.type = "button"; no.type = "button";
+  const reply = word => {
+    yes.disabled = no.disabled = true;
+    api("input", {method: "POST", body: {kind: "heard", channel: "screen", text: word, addressed: true}})
+      .catch(() => { yes.disabled = no.disabled = false; });
+  };
+  yes.onclick = () => reply("yes");
+  no.onclick = () => reply("no");
   acts.append(yes, no);
   box.append(acts);
   return box;
@@ -1550,6 +1568,7 @@ function renderHold(jump = false) {
   if (typingIn(hold)) { holdShow(); return; }
   const parts = [];
   if (holding.permission) parts.push(permissionCard(holding.permission));
+  if (holding.approval) parts.push(approvalCard(holding.approval));
   if (holding.question) parts.push(questionCard(holding.question));
   for (const t of holding.live || []) parts.push(taskCard(t));
   for (const i of held) parts.push(intentCard(i));
@@ -1563,12 +1582,12 @@ const heldNow = () => api("intents")
   .then(r => { held = r.intents || []; renderHold(); })
   .catch(() => {});
 
-function tasks(list, permission, question) {
+function tasks(list, permission, question, approval = null) {
   const live = list.filter(t => t.status === "running" || Date.now() / 1000 - (t.ended || 0) < 180);
-  const key = `${permission ? permission.id : ""}/${question ? question.id : ""}`;
-  const jump = key !== askSeen && Boolean(permission || question);
+  const key = `${permission ? permission.id : ""}/${question ? question.id : ""}/${approval ? approval.thread_id : ""}`;
+  const jump = key !== askSeen && Boolean(permission || question || approval);
   askSeen = key;
-  holding = {live, permission, question};
+  holding = {live, permission, question, approval};
   renderHold(jump);
 }
 
@@ -2389,7 +2408,7 @@ const refresh = () => api("state").then(s => {
   if (born && s.session.started !== born) return location.reload();
   born = s.session.started;
   state = s; phase = s.phase; voice = voiceOf(s);
-  show(); vitals(s); drawTopbar(); tasks(s.tasks, s.permission, s.question); parts(s.bodies);
+  show(); vitals(s); drawTopbar(); tasks(s.tasks, s.permission, s.question, s.approval); parts(s.bodies);
   heldNow();
   mindSummary();
 });
@@ -3786,7 +3805,7 @@ if (!DEMO) {
     else if (e.kind === "feature") { if ($("settings").classList.contains("on")) featureLoad(); }
     else if (e.kind === "task") noteTask(e);
 
-    if (["task", "permission", "permission_closed", "question", "question_closed", "control", "usage", "said", "key", "halted", "part"].includes(e.kind)) refresh();
+    if (["task", "permission", "permission_closed", "question", "question_closed", "approval", "approval_closed", "control", "usage", "said", "key", "halted", "part"].includes(e.kind)) refresh();
   };
   stream.onerror = () => {
     const lost = tr("no connection to heare");
