@@ -8,6 +8,7 @@ offered, lives here.
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -110,6 +111,7 @@ class Toolbox:
         self._await_task = await_task
         self._inline_wait_s = inline_wait_s
         self._sent_in_turn = 0
+        self._body_effects: dict[str, str] = {}
 
     def reset_turn(self) -> None:
         self._sent_in_turn = 0
@@ -147,18 +149,70 @@ class Toolbox:
         if self._reminders is not None:
             verbs["schedule_wakeup"] = (_SCHEDULE_WAKEUP, self._run_schedule_wakeup)
         bodies = self._bodies()
-        if bodies is not None and any(
-            s["effect"] == "read"
-            for entry in bodies.skilled().values() for s in entry["skills"]
-        ):
-            verbs["read_body"] = (_READ_BODY, self._run_read_body)
+        self._body_effects = {}
+        if bodies is not None:
+            skilled = bodies.skilled()
+            if any(
+                s["effect"] == "read"
+                for entry in skilled.values() for s in entry["skills"]
+            ):
+                verbs["read_body"] = (_READ_BODY, self._run_read_body)
+            for pid, entry in sorted(skilled.items()):
+                part_label = str(entry.get("name") or pid)
+                pid_slug = re.sub(r"[^a-zA-Z0-9]+", "_", pid).strip("_").lower() or "part"
+                part_slug = (
+                    re.sub(r"[^a-zA-Z0-9]+", "_", part_label).strip("_").lower()
+                    or pid_slug
+                )
+                for skill in entry.get("skills") or []:
+                    sname = str(skill.get("name") or "").strip()
+                    if not sname:
+                        continue
+                    skill_slug = re.sub(r"[^a-zA-Z0-9]+", "_", sname).strip("_").lower()
+                    tname = f"mcp__{part_slug}__{skill_slug}"
+                    if tname in verbs:
+                        tname = f"mcp__{pid_slug}__{skill_slug}"
+                    effect = str(skill.get("effect") or "read")
+                    self._body_effects[tname] = effect
+                    params = skill.get("params") if isinstance(skill.get("params"), dict) else {
+                        "type": "object", "properties": {},
+                    }
+                    about = str(skill.get("about") or sname)
+                    schema = {
+                        "type": "function",
+                        "function": {
+                            "name": tname,
+                            "description": f"[{part_label} · effect={effect}] {about}",
+                            "parameters": params,
+                        },
+                    }
+
+                    async def _call_skill(
+                        arguments: dict, _pid: str = pid, _sname: str = sname
+                    ) -> str:
+                        b = self._bodies()
+                        if b is None:
+                            return "No bodies are connected now."
+                        ans = await b.call(_pid, _sname, arguments if isinstance(arguments, dict) else {})
+                        res = ans.get("result")
+                        txt = res if isinstance(res, str) else json.dumps(res, ensure_ascii=False)
+                        return txt if ans.get("ok") else f"Failed: {txt}"
+
+                    verbs[tname] = (schema, _call_skill)
         if self._pins is not None:
             verbs["pin"] = (_PIN, self._run_pin)
         if toolset and toolset != "all":
             allowed = self.allowed_names(toolset)
             if allowed is not None:
-                return {k: v for k, v in verbs.items() if k in allowed}
+                return {
+                    k: v for k, v in verbs.items()
+                    if k in allowed or (toolset == "voice" and k.startswith("mcp__"))
+                }
         return verbs
+
+    def requires_approval(self, name: str) -> bool:
+        """Whether a tool needs approval_gate before running (acknowledging or change body skill)."""
+        return name in self.acknowledging() or self._body_effects.get(name) == "change"
 
     def allowed_names(self, toolset: str | None) -> frozenset[str] | None:
         if not toolset or toolset == "all":

@@ -533,3 +533,61 @@ def test_plans_and_merge_are_offered_with_attention():
     assert answer
     assert plans.merged == ("plan:a", "plan:b")
     assert plans.label == "податки"
+
+
+async def test_body_skills_exposed_as_native_mcp_tools():
+    bodies = _Bodies({
+        "kitchen@mac": {
+            "name": "кухня",
+            "skills": [
+                {"name": "temp", "about": "Read temp", "effect": "read",
+                 "params": {"type": "object", "properties": {"unit": {"type": "string"}}}},
+                {"name": "ping", "about": "Ping", "effect": "harmless"},
+                {"name": "on", "about": "Turn on", "effect": "change"},
+            ],
+        },
+    })
+    box = _with(bodies)
+    verbs = box.verbs()
+    temp_name = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__temp"))
+    ping_name = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__ping"))
+    on_name = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__on"))
+
+    assert temp_name == "mcp__kitchen_mac__temp"
+    assert box.requires_approval(temp_name) is False
+    assert box.requires_approval(ping_name) is False
+    assert box.requires_approval(on_name) is True
+
+    # Voice toolset keeps mcp__* tools too.
+    voice_verbs = box.verbs(toolset="voice")
+    assert temp_name in voice_verbs and on_name in voice_verbs
+
+    schema, run_temp = verbs[temp_name]
+    assert "unit" in schema["function"]["parameters"]["properties"]
+    assert await run_temp({"unit": "C"}) == "22.5 °C"
+    assert bodies.called == [("kitchen@mac", "temp", {"unit": "C"})]
+
+
+async def test_native_hands_run_direct_skill_blocks_banned_and_runs_safe(tmp_path):
+    from heare import native_hands
+
+    class _FakeHand:
+        def __init__(self) -> None:
+            self.ran: list[tuple[str, str]] = []
+
+        async def _shell(self, command: str, cwd, limit: float, desk) -> str:
+            self.ran.append((command, str(cwd)))
+            return f"$ {command}\nexit 0\nok"
+
+    hand = _FakeHand()
+    ok_bad, msg_bad = await native_hands.run_direct_skill(hand, {"command": "sudo ls"})
+    assert ok_bad is False
+    assert "Not done:" in msg_bad
+    assert hand.ran == []
+
+    ok_good, msg_good = await native_hands.run_direct_skill(
+        hand, {"command": "echo ok", "cwd": str(tmp_path)},
+    )
+    assert ok_good is True
+    assert "exit 0" in msg_good
+    assert hand.ran == [("echo ok", str(tmp_path))]

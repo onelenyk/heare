@@ -381,6 +381,47 @@ class NativeHand:
             desk.step(N_("thinking"))
 
 
+_RUN_SKILL = {
+    "name": "run",
+    "about": "Run one shell command on this machine with /bin/sh (ls, ps, git, brew, open, etc.).",
+    "effect": "change",
+    "params": {
+        "type": "object",
+        "required": ["command"],
+        "properties": {
+            "command": {"type": "string", "description": "The shell command line."},
+            "cwd": {"type": "string", "description": "Optional working directory; ~ is home."},
+            "timeout": {"type": "integer",
+                        "description": "Optional timeout in seconds (1..600, default 300)."},
+        },
+    },
+}
+
+
+class _DirectDesk:
+    stopped = False
+
+    def step(self, _text: str) -> None:
+        return None
+
+
+async def run_direct_skill(hand: NativeHand, args: dict) -> tuple[bool, str]:
+    """Execute a direct `run` skill call without a secondary LLM loop."""
+    command = str(args.get("command") or "").strip()
+    if not command:
+        return False, "Failed: no command."
+    banned = refused(command)
+    if banned:
+        return False, f"Not done: {banned} is never run by the hands."
+    cwd = _folder(args.get("cwd"))
+    if cwd is None:
+        return False, f"Failed: no such folder: {str(args.get('cwd'))[:200]}"
+    # _DirectDesk provides the minimal Desk surface (_shell only reads stopped/step).
+    result = await hand._shell(command, cwd, _limit(args.get("timeout")), _DirectDesk())  # type: ignore[arg-type]
+    ok = not result.startswith(("Failed:", "Not done:"))
+    return ok, result
+
+
 def _body(skilled: dict[str, dict]) -> dict:
     """The one tool that reaches a part, with the list it names it by."""
     return {"type": "function", "function": {
@@ -618,8 +659,33 @@ async def run(settings: Settings | None = None, model: Model | None = None,
     # socket timeout must not turn their thinking into a lost yes. The calls
     # that can hang — a model, a skill — set their own.
     async with httpx.AsyncClient(timeout=None) as client:
+        wire_ref: list[part.Wire] = []
+        hand_ref: list[NativeHand] = []
+
+        async def _handle_skill(event: dict) -> None:
+            if not wire_ref or not hand_ref:
+                return
+            wire = wire_ref[0]
+            hand = hand_ref[0]
+            if event.get("name") != "run":
+                await wire.post(
+                    f"/api/skills/{event['id']}",
+                    {"ok": False, "result": f"unknown skill: {event.get('name')}"},
+                )
+                return
+            try:
+                ok, result = await run_direct_skill(hand, event.get("args") or {})
+            except Exception as exc:
+                ok, result = False, f"Failed: {exc}"
+            await wire.post(f"/api/skills/{event['id']}", {"ok": ok, "result": result})
+
+        async def on_event(event: dict) -> None:
+            if event.get("kind") == "skill":
+                asyncio.create_task(_handle_skill(event))
 
         async def work(wire: part.Wire) -> None:
+            wire_ref[:] = [wire]
+
             async def show(job: int, body: dict) -> dict:
                 answer = await wire.post(f"/api/executor/{job}/show", body,
                                          timeout=SHOW_S)
@@ -629,6 +695,7 @@ async def run(settings: Settings | None = None, model: Model | None = None,
 
             hand = NativeHand(model or Chosen(settings, client), bodies.Parts(wire),
                               settings, show=show)
+            hand_ref[:] = [hand]
             wire.report({"work": N_("waiting")})
 
             async def do(job: hand_life.Job, desk: hand_life.Desk) -> str:
@@ -646,9 +713,11 @@ async def run(settings: Settings | None = None, model: Model | None = None,
              "key": f"{CHANNEL}@{host}", "host": host,
              "keys": [f"{settings.llm_provider or 'deepseek'}_API_KEY".upper()],
              "package": "heare-native-hands",
+             "skills": [_RUN_SKILL],
              "ui": [{"name": "work", "kind": "label", "label": N_("Work"),
                      "value": N_("waiting"), "head": True}]},
-            work, hello="native hands", settings=settings, client=client)
+            work, hello="native hands", settings=settings, client=client,
+            on_event=on_event)
 
 
 def main() -> int:

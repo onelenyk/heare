@@ -635,3 +635,54 @@ async def test_thinking_events_stream_separately_from_reply(monkeypatch):
     events = [ev async for ev in chat.reply([{"role": "user", "content": "hi"}], [])]
     assert "".join(e["text"] for e in events if e["type"] == "thinking") == "Let me check... "
     assert "".join(e["text"] for e in events if e["type"] == "delta") == "Here is the answer."
+
+
+@pytest.mark.asyncio
+async def test_node_tools_requires_approval_for_dynamic_body_change(monkeypatch, tmp_path):
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "tool_call", "id": "b1", "name": "mcp__nh__run",
+                   "arguments": '{"command": "echo hi"}'}
+        else:
+            assert any(m.get("role") == "tool" and "mcp__nh__run:ok" in m.get("content", "")
+                       for m in messages)
+            yield {"type": "delta", "text": "Ran it."}
+
+    class _DynamicTools(_FakeTools):
+        def verbs(self):
+            async def _run_body(args: dict) -> str:
+                self.calls.append(("mcp__nh__run", args))
+                return "mcp__nh__run:ok"
+
+            out = super().verbs()
+            out["mcp__nh__run"] = (
+                {"type": "function", "function": {"name": "mcp__nh__run"}},
+                _run_body,
+            )
+            return out
+
+        def requires_approval(self, name: str) -> bool:
+            return name == "mcp__nh__run"
+
+    monkeypatch.setattr("heare.reactive.agent.graph_nodes.stream_chat_events", fake_stream)
+    tools = _DynamicTools()
+
+    async def gate(name: str, args: dict):
+        return False, f"Allow {name}: {args.get('command', '')}?"
+
+    chat = Chat(_FakeSettings(), tools=tools, checkpoint_db=tmp_path / "ckpt.sqlite",
+                approval_gate=gate)
+    ev1 = [ev async for ev in chat.reply([{"role": "user", "content": "run echo"}], [])]
+    intr = [e for e in ev1 if e["type"] == "interrupt"]
+    assert len(intr) == 1
+    assert intr[0]["payload"]["tool"] == "mcp__nh__run"
+    assert tools.calls == []
+
+    ev2 = [ev async for ev in chat.resume("так", thread_id=intr[0]["thread_id"])]
+    assert "".join(e["text"] for e in ev2 if e["type"] == "delta") == "Ran it."
+    assert tools.calls == [("mcp__nh__run", {"command": "echo hi"})]
+    await chat.aclose()

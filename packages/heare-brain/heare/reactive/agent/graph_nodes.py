@@ -551,7 +551,11 @@ class GraphRuntime:
         if self._approval_gate is not None:
             for idx, tc in enumerate(tool_calls, 1):
                 name = str(tc.get("name", ""))
-                if name not in acknowledging or name not in verbs_map:
+                needs_approval = name in acknowledging or (
+                    hasattr(self._tools, "requires_approval")
+                    and self._tools.requires_approval(name)
+                )
+                if not needs_approval or name not in verbs_map:
                     continue
                 call_id = str(tc.get("id") or f"call_{idx}")
                 args = tc.get("args") if isinstance(tc.get("args"), dict) else {}

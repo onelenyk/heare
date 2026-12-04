@@ -125,7 +125,10 @@ class Chat:
             if allowed is not None:
                 effective_verbs = [
                     v for v in effective_verbs
-                    if str(((v.get("function") or {}).get("name") or "")) in allowed
+                    if (
+                        (tname := str(((v.get("function") or {}).get("name") or ""))) in allowed
+                        or tname.startswith("mcp__")
+                    )
                 ]
         ttsr_retried = False
         for attempt in (1, 2):
