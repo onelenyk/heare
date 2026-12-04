@@ -61,7 +61,7 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # +3 for ``acted`` event from internal graph tool execution before Stage 4 cleanup.
 # +20 for Stage 2 LangGraph interrupt/resume routing in Core before Stage 4 cleanup.
 # +18 for Stage 3 Core.wait_task inline fast-path before Stage 4 cleanup.
-CORE_LINES = 1715
+CORE_LINES = 1720
 
 
 def _imports(path: Path) -> set[str]:

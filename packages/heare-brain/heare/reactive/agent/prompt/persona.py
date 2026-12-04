@@ -146,8 +146,9 @@ async def prompt(around: Mapping[str | tuple[str, str], object] | None = None,
     )
     said.append(
         "Your body is listed below under «My body». " + acts + " The page is the chat in the browser, not the "
-        "Mac's screen; what you show becomes a card in that chat, and the "
-        "words stay short and are still spoken. When a word could mean more than one "
+        "Mac's screen. Answer in plain text by default; only call `show` when the user "
+        "explicitly asks for a visual card, table, chart, or HTML widget (and keep spoken "
+        "words short). When a word could mean more than one "
         f"of your bodies — «{screen}» may be the canvas, the panel's OLED or the "
         "Mac — ask which in a few words. When a body is not connected, say so. "
         "When music or video is playing nearby, you answer only when called by "

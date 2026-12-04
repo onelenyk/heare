@@ -117,7 +117,9 @@ class Sessions:
     def add(self, session: str, role: str, text: str, files: list[dict] | None = None,
             unread: bool = False, *, kind: str = "text", html: str = "",
             artifact: dict | None = None, width: str = "s", status: str = "done",
-            at: float | None = None) -> dict:
+            at: float | None = None, channel: str = "", thinking: str = "",
+            steps: list[dict] | None = None,
+            trace: list[dict] | None = None) -> dict:
         """One message, appended. The id is its place among messages, so a
         patch row never moves the ones after it."""
         item = self._index["items"].get(session)
@@ -130,6 +132,14 @@ class Sessions:
             "kind": kind, "text": words, "width": width, "status": status,
             "files": files or [],
         }
+        if channel:
+            message["channel"] = channel
+        if thinking:
+            message["thinking"] = thinking
+        if steps:
+            message["steps"] = steps
+        if trace:
+            message["trace"] = trace
         if html:
             message["html"] = html
         if artifact:
@@ -186,6 +196,14 @@ class Sessions:
                 message["html"] = row["html"]
             if "artifact" in row:
                 message["artifact"] = row["artifact"]
+            if "channel" in row:
+                message["channel"] = row["channel"]
+            if "thinking" in row:
+                message["thinking"] = row["thinking"]
+            if "steps" in row:
+                message["steps"] = row["steps"]
+            if "trace" in row:
+                message["trace"] = row["trace"]
             messages.append(message)
             by_id[message["id"]] = message
         return messages
@@ -280,14 +298,34 @@ class Kept:
         self._sessions = sessions
         self._pins = pins
         self.files: list[dict] = []  # for the next thing the person says
+        self._pending_trace: list[dict] = []
+
+    def note_thinking(self, text: str) -> None:
+        if not text:
+            return
+        if self._pending_trace and self._pending_trace[-1].get("kind") == "thinking":
+            self._pending_trace[-1]["text"] += text
+        else:
+            self._pending_trace.append({"kind": "thinking", "text": text})
+
+    def note_step(self, name: str, arguments: dict) -> None:
+        if not name:
+            return
+        self._pending_trace.append({"kind": "tool", "name": name, "arguments": arguments})
 
     def __getattr__(self, name: str) -> object:
         return getattr(self._memory, name)
 
     async def keep(self, role: str, text: str, channel: str, fields: dict | None = None) -> None:
         files, self.files = (self.files, []) if role == "user" else ([], self.files)
-        if role != "user":
-            message = self._sessions.add(self._sessions.active, role, text, files)
+        if role == "user":
+            self._pending_trace = []
+        else:
+            trace, self._pending_trace = self._pending_trace, []
+            message = self._sessions.add(
+                self._sessions.active, role, text, files,
+                channel=channel, trace=trace,
+            )
             if role == "assistant" and self._pins is not None and message:
                 self._pins.bind_self(self._sessions.active, message["id"])
         await self._memory.keep(role, text.split(ATTACHED, 1)[0], channel, fields)

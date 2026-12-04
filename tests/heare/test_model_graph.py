@@ -622,3 +622,16 @@ async def test_node_tools_runs_batch_concurrently(monkeypatch):
     chat = Chat(_FakeSettings(), tools=BarrierTools())
     events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], [])]
     assert "".join(e["text"] for e in events if e["type"] == "delta") == "both done"
+
+
+@pytest.mark.asyncio
+async def test_thinking_events_stream_separately_from_reply(monkeypatch):
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        yield {"type": "thinking", "text": "Let me check... "}
+        yield {"type": "delta", "text": "Here is the answer."}
+
+    monkeypatch.setattr("heare.reactive.agent.graph_nodes.stream_chat_events", fake_stream)
+    chat = Chat(_FakeSettings())
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "hi"}], [])]
+    assert "".join(e["text"] for e in events if e["type"] == "thinking") == "Let me check... "
+    assert "".join(e["text"] for e in events if e["type"] == "delta") == "Here is the answer."

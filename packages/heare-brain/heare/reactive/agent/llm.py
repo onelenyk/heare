@@ -236,6 +236,9 @@ async def _openai_events(
                 if not choices:
                     continue
                 delta = choices[0].get("delta") or {}
+                reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+                if reasoning:
+                    yield {"type": "thinking", "text": reasoning}
                 content = delta.get("content")
                 if content:
                     yield {"type": "delta", "text": content}
@@ -450,6 +453,8 @@ async def _anthropic_events(
                     delta = chunk.get("delta") or {}
                     if delta.get("type") == "text_delta" and delta.get("text"):
                         yield {"type": "delta", "text": delta["text"]}
+                    elif delta.get("type") == "thinking_delta" and delta.get("thinking"):
+                        yield {"type": "thinking", "text": delta["thinking"]}
                     elif delta.get("type") == "input_json_delta":
                         entry = blocks.get(chunk.get("index", 0))
                         if entry is not None:

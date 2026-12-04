@@ -227,6 +227,9 @@ class Chat:
                     or chunk.__class__.__name__ != "AIMessageChunk"
                 ):
                     continue
+                thinking = (getattr(chunk, "additional_kwargs", None) or {}).get("thinking")
+                if isinstance(thinking, str) and thinking:
+                    yield {"type": "thinking", "text": thinking}
                 content = getattr(chunk, "content", "")
                 if isinstance(content, str) and content:
                     if guard is not None:

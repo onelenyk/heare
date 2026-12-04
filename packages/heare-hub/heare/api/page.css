@@ -324,6 +324,23 @@ button { cursor:pointer; }
 .meta .avatar .face { width:20px; height:20px; }
 .meta b { color:var(--ink); font:600 11.5px var(--sans); }
 .meta time { color:var(--soft); }
+.src-tag { font:9.5px var(--mono); color:var(--soft); background:var(--card-2); border:1px solid var(--line); border-radius:999px; padding:1px 6px; line-height:1.3; white-space:nowrap; }
+.src-tag[data-ch="voice"] { color:#c9b8ff; border-color:color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.src-tag[data-ch="telegram"] { color:#7cc8ff; border-color:rgba(124,200,255,.3); }
+.o2-stack { display:flex; flex-direction:column; gap:4px; margin:2px 0 8px; max-width:66ch; }
+.think-pill summary { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font:11px var(--mono); color:var(--soft); padding:3px 9px; border-radius:6px; background:var(--card-2); border:1px solid var(--line); user-select:none; list-style:none; max-width:100%; min-width:0; }
+.think-lbl { flex:none; }
+.think-preview { color:color-mix(in srgb, var(--soft) 80%, transparent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.think-pill summary::-webkit-details-marker { display:none; }
+.think-pill summary::before { content:"▸"; font-size:10px; transition:transform .14s ease; }
+.think-pill[open] summary::before { transform:rotate(90deg); }
+.think-pill[open] summary { color:var(--ink); border-color:color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.think-pre { margin:5px 0 2px; padding:8px 10px; border-left:2px solid var(--accent); background:var(--card-2); border-radius:0 8px 8px 0; font:11.5px/1.5 var(--mono); color:var(--soft); white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; }
+.tool-row { display:flex; align-items:center; gap:7px; padding:4px 9px; border-radius:7px; background:color-mix(in srgb, var(--card-2) 55%, transparent); border:1px solid var(--line); font:11px var(--mono); color:var(--soft); min-width:0; }
+.tool-ico { flex:none; color:var(--accent); }
+.tool-name { flex:none; color:var(--ink); font-weight:500; }
+.tool-arg { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--soft); }
+.tool-ok { margin-left:auto; flex:none; color:#5cd69a; font-weight:600; }
 .msg.me .meta { justify-content:flex-end; }
 .pinstate { display:none; color:var(--accent); font:9px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
 .msg.pinned .pinstate { display:inline; }

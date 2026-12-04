@@ -614,7 +614,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
             raise web.HTTPBadRequest(text="nothing was said")
         session_id = sessions.active
         person = sessions.add(session_id, "user", (text or "(see attached)") + attached,
-                              files=metas)
+                              files=metas, channel="screen")
         if kept is not None:
             kept.files = []
         core.hear(Message(text=(text or "(see attached)") + attached, channel="screen"))
@@ -758,6 +758,17 @@ def build(core: Core, settings: Any, vitals: Any = None,
         async def follow() -> None:
             while True:
                 event = await reader.get()
+                if event.kind == "thinking":
+                    if kept is not None:
+                        kept.note_thinking(str(event.data.get("text") or ""))
+                    continue
+                if event.kind == "verb":
+                    if kept is not None:
+                        kept.note_step(
+                            str(event.data.get("name") or ""),
+                            dict(event.data.get("arguments") or {}),
+                        )
+                    continue
                 if event.kind != "task":
                     continue
                 task = event.data["id"]
@@ -1251,7 +1262,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
             # 14 November a spoken phrase lived in the event stream alone,
             # so a page loaded again showed a one-sided conversation.
             if sessions.active:
-                sessions.add(sessions.active, "user", text)
+                sessions.add(sessions.active, "user", text, channel=channel)
             core.port.heard(Message(
                 text=text, channel=channel,
                 addressed=bool(data.get("addressed", True)),

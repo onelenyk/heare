@@ -821,6 +821,10 @@ class Core:
                     kind = event.get("type")
                     if kind == "acted":
                         self._acted_internally = True
+                    elif kind == "thinking":
+                        chunk_t = str(event.get("text", ""))
+                        if chunk_t:
+                            self.state.emit("thinking", text=chunk_t)
                     elif kind == "interrupt":
                         self._pending_interrupt = event
                         payload = event.get("payload") or {}

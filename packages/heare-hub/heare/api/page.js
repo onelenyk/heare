@@ -342,6 +342,13 @@ const escapeHtml = text => String(text ?? "").replace(/[&<>"]/g, c => ({"&": "&a
 function onMessage(e) {
   if (e.session_id !== session) return;
   if (e.op === "add" && e.message) {
+    const hasTrace = (e.message.trace && e.message.trace.length) || e.message.thinking || (e.message.steps && e.message.steps.length);
+    if (hasTrace && liveStack) {
+      liveStack.remove();
+      liveStack = null;
+    } else {
+      finishTrace();
+    }
     if (writing) { writing.remove(); writing = null; }
     feedAppend(chipped(turnMsg(e.message), e.message.text, e.session_id, e.message.files || []));
     return;
@@ -355,6 +362,7 @@ function turnMsg(t) {
   return msgEl({
     id: t.id, session_id: t.session_id, who: t.role === "user" ? "me" : "it",
     time: clock(t.at), kind: t.kind, artifact: t.artifact, text: t.text,
+    channel: t.channel || "", thinking: t.thinking || "", steps: t.steps || [], trace: t.trace || [],
     html: t.kind === "html" && t.html ? t.html : `<p>${escapeHtml(t.text)}</p>`,
     wide: t.width === "w",
   });
@@ -471,6 +479,37 @@ function pinButton(m) {
   b.onclick = () => togglePin(m.id);
   return b;
 }
+function sourceLabel(ch) {
+  if (!ch) return "";
+  if (ch === "voice") return "🎙 " + tr("Voice");
+  if (ch === "screen" || ch === "web") return "🌐 " + tr("Page");
+  if (ch === "text" || ch === "chat") return "⌨️ " + tr("Chat");
+  if (ch === "telegram") return "✈️ Telegram";
+  return PART_LABEL[ch] || ch;
+}
+function thinkSummaryEl(text) {
+  const sum = el("summary", "");
+  sum.append(el("span", "think-lbl", tr("thinking")));
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (clean) {
+    const cut = clean.length > 56 ? clean.slice(0, 56).trimEnd() + "…" : clean;
+    sum.append(el("span", "think-preview", cut));
+  }
+  return sum;
+}
+function toolRowEl(s, pending = false) {
+  const row = el("div", "tool-row");
+  const a = s.arguments || {};
+  const words = a.query || a.text || a.task || a.url || a.target || (a.part && a.skill ? `${a.part}.${a.skill}` : "") || "";
+  const argText = words ? quoted(words).trim() : "";
+  row.append(
+    el("span", "tool-ico", "⚙"),
+    el("span", "tool-name", s.name || ""),
+    el("span", "tool-arg", argText),
+    el("span", "tool-ok", pending ? "…" : "✓"),
+  );
+  return row;
+}
 function msgEl(m) {
   const wrap = el("div", "msg " + (m.who === "me" ? "me" : "it") + (m.wide ? " wide" : "") + (isPinned(m.id) ? " pinned" : ""));
   wrap.dataset.mid = m.id;
@@ -483,7 +522,14 @@ function msgEl(m) {
     if (svg) svg.setAttribute("class", "face");
     meta.append(avatar);
   }
-  meta.append(el("b", "", m.who === "me" ? tr("you") : tr("Doka")), el("time", "", m.time || ""));
+  meta.append(el("b", "", m.who === "me" ? tr("you") : tr("Doka")));
+  const src = sourceLabel(m.channel);
+  if (src) {
+    const tag = el("span", "src-tag", src);
+    tag.dataset.ch = m.channel;
+    meta.append(tag);
+  }
+  meta.append(el("time", "", m.time || ""));
   meta.append(el("span", "pinstate", tr("pinned")));
   if (m.id && m.kind !== "ask") meta.append(pinButton(m));
   if (m.wide) {
@@ -491,7 +537,36 @@ function msgEl(m) {
     w.onclick = () => { wrap.classList.toggle("wide"); dockMeasure(); };
     meta.append(w);
   }
-  const content = el("div", "content"); content.innerHTML = renderContent(m);
+  const content = el("div", "content");
+  const hasTrace = Array.isArray(m.trace) && m.trace.length > 0;
+  const hasSteps = Array.isArray(m.steps) && m.steps.length > 0;
+  if (hasTrace || m.thinking || hasSteps) {
+    const stack = el("div", "o2-stack");
+    if (hasTrace) {
+      for (const item of m.trace) {
+        if (item.kind === "thinking" && item.text) {
+          const det = el("details", "think-pill");
+          det.append(thinkSummaryEl(item.text), el("pre", "think-pre", item.text.trim()));
+          stack.append(det);
+        } else if (item.kind === "tool") {
+          stack.append(toolRowEl(item, false));
+        }
+      }
+    } else {
+      if (m.thinking) {
+        const det = el("details", "think-pill");
+        det.append(thinkSummaryEl(m.thinking), el("pre", "think-pre", m.thinking));
+        stack.append(det);
+      }
+      if (hasSteps) {
+        for (const s of m.steps) stack.append(toolRowEl(s, false));
+      }
+    }
+    content.append(stack);
+  }
+  const body = el("div", "");
+  body.innerHTML = renderContent(m);
+  while (body.firstChild) content.append(body.firstChild);
   wrap.append(meta, content);
   return wrap;
 }
@@ -934,6 +1009,37 @@ function demoSession(id) {
   initGames();
 }
 
+let liveStack = null;
+function ensureStack() {
+  if (!liveStack) liveStack = feedAppend(el("div", "o2-stack live"));
+  return liveStack;
+}
+function appendThinking(text) {
+  if (!text) return;
+  const stack = ensureStack();
+  let det = stack.lastElementChild;
+  if (!det || !det.classList.contains("think-pill")) {
+    stack.querySelectorAll(".think-pill").forEach(d => { d.open = false; });
+    det = el("details", "think-pill");
+    det.open = true;
+    det.append(thinkSummaryEl(""), el("pre", "think-pre", ""));
+    stack.append(det);
+  }
+  const pre = det.querySelector(".think-pre");
+  if (pre) {
+    pre.textContent += text;
+    const oldSum = det.querySelector("summary");
+    if (oldSum) oldSum.replaceWith(thinkSummaryEl(pre.textContent));
+  }
+  feedToEnd();
+}
+function finishTrace() {
+  if (!liveStack) return;
+  liveStack.classList.remove("live");
+  liveStack.querySelectorAll(".think-pill").forEach(d => { d.open = false; });
+  liveStack.querySelectorAll(".tool-ok").forEach(el => { el.textContent = "✓"; });
+  liveStack = null;
+}
 function line(text, who, via) {
   const e = el("div", "line " + who, text);
   if (VIA[via]) e.append(el("span", "via", VIA[via]));
@@ -961,10 +1067,11 @@ const quoted = text => {
   return ` «${cut}»`;
 };
 const step = e => {
-  const label = LOOK[e.name];
-  if (!label) return;
-  const words = e.arguments && (e.arguments.query || e.arguments.text);
-  aside("· " + label + quoted(words));
+  const stack = ensureStack();
+  stack.querySelectorAll(".think-pill").forEach(d => { d.open = false; });
+  stack.querySelectorAll(".tool-ok").forEach(el => { el.textContent = "✓"; });
+  stack.append(toolRowEl(e, true));
+  feedToEnd();
 };
 
 /* ── sessions ── */
@@ -3660,9 +3767,10 @@ if (!DEMO) {
     if (e.kind === "sessions") { loadSessions().catch(() => {}); loadPins(); }
     else if (e.kind === "message") onMessage(e);
     else if (e.kind === "pin") loadPins();
-    else if (e.kind === "heard") { writing = null; askedAt = e.at; }
+    else if (e.kind === "heard") { finishTrace(); writing = null; askedAt = e.at; }
+    else if (e.kind === "thinking") appendThinking(e.text);
     else if (e.kind === "reply") { writing = writing || line("", "it"); writing.firstChild ? writing.firstChild.textContent += e.text : writing.append(e.text); feedToEnd(); }
-    else if (e.kind === "said") { writing = null; const mine = askedHere; askedHere = false; if (e.failed) aside(tr("failure: {why}", {why: e.failed})); else if (mine) speak(e.text, e.channel); }
+    else if (e.kind === "said") { finishTrace(); writing = null; const mine = askedHere; askedHere = false; if (e.failed) aside(tr("failure: {why}", {why: e.failed})); else if (mine) speak(e.text, e.channel); }
     else if (e.kind === "overheard") aside(tr("heard «{text}» — {why}", {text: e.text, why: WHY[e.why] || tr("no name, not answering")}));
     else if (e.kind === "phase") {
       phase = e.phase; show();

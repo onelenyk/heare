@@ -175,7 +175,12 @@ def _build_heare_chat_model_class() -> type:
                 timeout=self.timeout,
             ):
                 kind = event.get("type")
-                if kind == "delta":
+                if kind == "thinking":
+                    text = str(event.get("text", ""))
+                    if text:
+                        chunk = AIMessageChunk(content="", additional_kwargs={"thinking": text})
+                        yield ChatGenerationChunk(message=chunk)
+                elif kind == "delta":
                     text = str(event.get("text", ""))
                     if text:
                         chunk = AIMessageChunk(content=text)
