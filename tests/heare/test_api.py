@@ -37,6 +37,7 @@ async def _open(tmp_path, *, facts=None, intents=None, memory_dir=None,
         pair_codes_file=tmp_path / "pair_codes.json",
         memory_dir=memory_dir if memory_dir is not None else tmp_path / "memory",
         heard_dir=tmp_path / "heard",
+        machine_name_file=tmp_path / "machine_name",
         # Never the developer's own ~/.heare: the backup door works on it.
         backups_dir=tmp_path / "home" / "backups",
     )

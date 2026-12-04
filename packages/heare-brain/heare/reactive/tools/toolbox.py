@@ -151,10 +151,15 @@ class Toolbox:
         if self._pins is not None:
             verbs["pin"] = (_PIN, self._run_pin)
         if toolset and toolset != "all":
-            allowed = TOOLSETS.get(toolset)
+            allowed = self.allowed_names(toolset)
             if allowed is not None:
                 return {k: v for k, v in verbs.items() if k in allowed}
         return verbs
+
+    def allowed_names(self, toolset: str | None) -> frozenset[str] | None:
+        if not toolset or toolset == "all":
+            return None
+        return TOOLSETS.get(toolset)
 
     def acknowledging(self) -> set[str]:
         return {"delegate", "undo", "plan", "recent_work", "continue_work",

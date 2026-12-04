@@ -149,7 +149,8 @@ class Sleep:
         if self._chat is None or not hasattr(self._chat, "structured"):
             return ReflectResult()
         skills_dir = self._skills_dir() if callable(self._skills_dir) else self._skills_dir
-        assert skills_dir is not None
+        if skills_dir is None:
+            return ReflectResult()
         return await reflect_once(
             self._chat,
             profile=self._profile,

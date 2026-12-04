@@ -506,15 +506,21 @@ class GraphRuntime:
             return "tools"
         return "finalize"
 
-    async def _node_tools(self, state: dict[str, Any]) -> dict[str, Any]:
+    async def _node_tools(
+        self, state: dict[str, Any], config: RunnableConfig
+    ) -> dict[str, Any]:
         from langchain_core.messages import ToolMessage
 
         assert self._tools is not None
+        configurable = (config.get("configurable") or {}) if isinstance(config, dict) else {}
+        channel = str(configurable.get("channel") or "")
+        is_urgent_voice = bool(configurable.get("is_urgent_voice", False))
+        toolset = "voice" if (is_urgent_voice or channel == "voice") else None
         messages = list(state.get("messages") or [])
         last = messages[-1]
         tool_calls = list(getattr(last, "tool_calls", None) or [])
         recent = _recent_tool_calls_from_lc(messages[:-1])
-        verbs_map = self._tools.verbs()
+        verbs_map = self._tools.verbs(toolset=toolset) if toolset is not None else self._tools.verbs()
 
         out_messages: list[Any] = []
         force_answer = False

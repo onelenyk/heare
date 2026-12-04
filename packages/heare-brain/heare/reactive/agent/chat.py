@@ -113,6 +113,15 @@ class Chat:
         something has been said, a break is a break.
         """
         effective_messages = list(messages)
+        effective_verbs = list(verbs or [])
+        tools_ref = getattr(self, "_tools", None) or getattr(self._runtime, "_tools", None)
+        if (is_urgent_voice or channel == "voice") and tools_ref is not None and hasattr(tools_ref, "allowed_names"):
+            allowed = tools_ref.allowed_names("voice")
+            if allowed is not None:
+                effective_verbs = [
+                    v for v in effective_verbs
+                    if str(((v.get("function") or {}).get("name") or "")) in allowed
+                ]
         ttsr_retried = False
         for attempt in (1, 2):
             cfg = resolve_llm(self._settings, self._provider)
@@ -135,7 +144,7 @@ class Chat:
                     "configurable": {
                         "thread_id": thread_id,
                         "raw_messages": effective_messages,
-                        "verbs": verbs or [],
+                        "verbs": effective_verbs,
                         "api_style": cfg.api_style,
                         "channel": channel,
                         "is_urgent_voice": is_urgent_voice,
