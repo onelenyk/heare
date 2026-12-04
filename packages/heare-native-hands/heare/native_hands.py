@@ -385,6 +385,7 @@ _RUN_SKILL = {
     "name": "run",
     "about": "Run one shell command on this machine with /bin/sh (ls, ps, git, brew, open, etc.).",
     "effect": "change",
+    "within": 30.0,
     "params": {
         "type": "object",
         "required": ["command"],
@@ -679,8 +680,8 @@ async def run(settings: Settings | None = None, model: Model | None = None,
                 ok, result = False, f"Failed: {exc}"
             await wire.post(f"/api/skills/{event['id']}", {"ok": ok, "result": result})
 
-        async def on_event(event: dict) -> None:
-            if event.get("kind") == "skill":
+        def on_event(event: dict) -> None:
+            if event.get("kind") == "call":
                 asyncio.create_task(_handle_skill(event))
 
         async def work(wire: part.Wire) -> None:
