@@ -18,7 +18,7 @@ import json
 import httpx
 import pytest
 
-from heare.model.llm import LLMConfig, _to_anthropic, stream_chat_events
+from heare.reactive.agent.llm import LLMConfig, _to_anthropic, stream_chat_events
 
 CFG = LLMConfig(
     base_url="https://api.z.ai/api/anthropic",

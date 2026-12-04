@@ -15,16 +15,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from heare.engine.attention import Attention
-from heare.engine.engine import Engine
-from heare.engine.gate import LoopVerdictSchema
-from heare.engine.intent import CHECK
-from heare.engine.store import Intents
+from heare.proactive.attention import Attention
+from heare.proactive.engine import Engine
+from heare.proactive.gate import LoopVerdictSchema
+from heare.proactive.intent import CHECK
+from heare.proactive.store import Intents
 from heare.memory.book import Book
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
-from heare.tools import session_search, skills
-from heare.tools.memory import MemoryTool, scan_memory_threat
+from heare.reactive.tools import session_search, skills
+from heare.reactive.tools.memory import MemoryTool, scan_memory_threat
 
 
 @dataclass

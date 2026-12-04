@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from heare.language import uk
+from heare.reactive.agent.language import uk
 
 
 def test_a_request_to_remember_is_a_recall_cue():

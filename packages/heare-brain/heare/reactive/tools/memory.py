@@ -1,6 +1,6 @@
 """Native curated memory tool over ``Profile`` and ``SQLiteFacts``.
 
-Operates on objects passed in from ``Brain`` so ``heare.tools`` never imports
+Operates on objects passed in from ``Brain`` so ``heare.reactive.tools`` never imports
 ``heare.memory`` directly (enforced by ``test_dependencies.py``).
 """
 

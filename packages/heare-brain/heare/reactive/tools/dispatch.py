@@ -8,10 +8,10 @@ already heard «Беру.» — so none of it slows the conversation down.
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from heare.core import Executor, Task
-from heare.model.llm import resolve_llm, stream_chat_events
 
 logger = logging.getLogger("heare.delegate")
 
@@ -37,20 +37,18 @@ _BRIEF = (
 
 
 class Dispatcher:
-    def __init__(self, settings: Any) -> None:
+    def __init__(
+        self,
+        settings: Any,
+        ask_llm: Callable[[str, str], Awaitable[str]] | None = None,
+    ) -> None:
         self._settings = settings
+        self._ask_llm = ask_llm
 
     async def ask(self, system: str, user: str) -> str:
-        # Its own provider if one is named, otherwise the one that talks.
-        provider = str(getattr(self._settings, "delegate_provider", "") or "") or None
-        cfg = resolve_llm(self._settings, provider)
-        parts: list[str] = []
-        messages = [{"role": "system", "content": system},
-                    {"role": "user", "content": user}]
-        async for event in stream_chat_events(messages, cfg, temperature=0.2):
-            if event.get("type") == "delta":
-                parts.append(event["text"])
-        return "".join(parts).strip()
+        if self._ask_llm is None:
+            raise RuntimeError("Dispatcher has no ask_llm configured")
+        return await self._ask_llm(system, user)
 
     async def assign(
         self, request: str, history: list[dict], executors: list[Executor]

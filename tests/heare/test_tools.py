@@ -10,9 +10,9 @@ import pytest
 
 from heare.core.forms import Task
 from heare.core.state import State
-from heare.engine.store import Intents
-from heare.language import uk
-from heare.tools import REMIND_GRACE_S, Toolbox
+from heare.proactive.store import Intents
+from heare.reactive.agent.language import uk
+from heare.reactive.tools import REMIND_GRACE_S, Toolbox
 from tests.heare.fakes import Notebook
 
 

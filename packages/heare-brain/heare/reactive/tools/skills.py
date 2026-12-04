@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from heare.tools.memory import scan_memory_threat
+from heare.reactive.tools.memory import scan_memory_threat
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _VALID_ACTIONS = frozenset({"list", "read", "create", "update", "remove"})

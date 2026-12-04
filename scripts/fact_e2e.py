@@ -23,13 +23,13 @@ from pathlib import Path
 
 from heare.config import Settings
 from heare.core import Core, Message
-from heare.language import uk
+from heare.reactive.agent.language import uk
 from heare.memory.book import Book
 from heare.memory.consolidate import consolidate
 from heare.memory.contracts import PENDING
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
-from heare.model.chat import Chat
+from heare.reactive.agent.chat import Chat
 
 PROMPT = "Ти heare. Відповідай коротко, українською, простою прозою."
 NAME = "Олена"

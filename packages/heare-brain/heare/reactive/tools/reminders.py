@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 
 from heare.core.i18n import N_, _
-from heare.tools.ports import Reminders
+from heare.reactive.tools.ports import Reminders
 
 # A reminder is a one-off, not a schedule: it waits at most a month, and
 # after it is due it is still worth saying for a week.

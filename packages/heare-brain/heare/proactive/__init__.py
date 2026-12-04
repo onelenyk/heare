@@ -10,9 +10,9 @@ For now only the intent — step D1 — and the attention that gives it a reason
 
 from __future__ import annotations
 
-from heare.engine.engine import Engine
-from heare.engine.intent import Intent
-from heare.engine.attention import Attention
-from heare.engine.store import Intents
+from heare.proactive.engine import Engine
+from heare.proactive.intent import Intent
+from heare.proactive.attention import Attention
+from heare.proactive.store import Intents
 
 __all__ = ["Attention", "Engine", "Intent", "Intents"]

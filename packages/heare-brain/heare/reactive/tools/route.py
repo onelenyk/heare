@@ -18,12 +18,12 @@ dispatcher's model used to write out, without the model.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
 
 from heare.core import Executor, Outcome, Task
 from heare.core.i18n import _
-from heare.model.delegate import Dispatcher
+from heare.reactive.tools.dispatch import Dispatcher
 from heare.hand import Handoff
 
 NATIVE = "native-hands"
@@ -48,10 +48,11 @@ class Router(Dispatcher):
     def __init__(self, settings: Any, tasks: Callable[[], dict[int, Task]],
                  expected: Callable[[], bool] = lambda: False,
                  present: Callable[[], list[Executor]] = list,
-                 context: Callable[[], str] | None = None) -> None:
+                 context: Callable[[], str] | None = None,
+                 ask_llm: Callable[[str, str], Awaitable[str]] | None = None) -> None:
         """expected: whether native hands are turned on here; present: the
         hands there are now, looked at again while waiting for them."""
-        super().__init__(settings)
+        super().__init__(settings, ask_llm=ask_llm)
         self._tasks = tasks
         self._expected = expected
         self._present = present

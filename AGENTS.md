@@ -11,7 +11,7 @@ namespace; the old app that lived in `src/` was removed on
 
 One core and five kinds of part: **input, output, model, memory,
 executor** (`packages/heare-core/heare/core/forms.py`). A channel (voice, text) is an input,
-an output, or both. `packages/heare-brain/heare/api/server.py` builds the
+an output, or both. `packages/heare-hub/heare/api/server.py` builds the
 door — the page, the events, the API the parts knock on.
 
 HARD RULES:
@@ -23,9 +23,9 @@ HARD RULES:
   each other. `tests/heare/test_dependencies.py` enforces both; run it
   after any import change.
 - **A new drive enters as a row in the attention table, not as a
-  module.** `packages/heare-brain/heare/engine/attention.py` is attention; it does not
+  module.** `packages/heare-brain/heare/proactive/attention.py` is attention; it does not
   speak, does not know the store, and hands the model one sentence; only
-  `engine/` imports it. `tests/heare/test_engine_attention_shape.py` holds
+  `proactive/` imports it. `tests/heare/test_engine_attention_shape.py` holds
   that edge. The wire and old files still say `"soma"`; that string is
   read for compatibility. The soul is the
   whole inner life — constitution, persona, memory, attention — not a file.
@@ -122,28 +122,29 @@ model — and are excluded by default.
 | Task | Location |
 |---|---|
 | A spoken sentence becomes a reply | `packages/heare-core/heare/core/conversation.py` |
-| The door: HTTP, events, page, parts registry | `packages/heare-brain/heare/api/server.py`, `packages/heare-brain/heare/api/page.html` |
-| The canvas: what the model shows | `packages/heare-brain/heare/api/canvas.py` |
+| The door: HTTP, events, page, parts registry | `packages/heare-hub/heare/api/server.py`, `packages/heare-hub/heare/api/page.html` |
+| The canvas: what the model shows | `packages/heare-hub/heare/api/canvas.py` |
 | Hands: opencode's server, over HTTP | `packages/heare-cli-hands/heare/cli_hands.py`, `packages/heare-reach/heare/reach/opencode.py`; the agent's way back (`show`) `packages/heare-reach/heare/reach/bridge.py` |
 | Native hands: a terminal on this machine and the body skills, no agent | `packages/heare-native-hands/heare/native_hands.py` (`run`, `body`), `heare/bodies.py` (`heare-bodies`); the hands' life `heare-core/heare/hand.py`; a model for parts `heare-core/heare/talk.py` |
-| Skills: what a part can do, calls with answers | `packages/heare-brain/heare/api/skills.py`; protocol §6; who gets the work `heare-brain/heare/model/route.py` |
+| Skills: what a part can do, calls with answers | `packages/heare-hub/heare/api/skills.py`; protocol §6; who gets the work `packages/heare-brain/heare/reactive/tools/route.py` |
 | A bench for hands and bodies | `make bench` (`tests/heare/test_bench.py`), virtual boards `packages/heare-sim/heare/sim.py`; live: `make eval-route` |
 | Hands' runner: which CLI, sign-in, models | `packages/heare-reach/heare/reach/runner.py` — the hands', never the brain's |
 | How a part lives: knock, key, stream, reports, outliving the brain | `packages/heare-core/heare/part.py` — `part.live(about, work)`; every part uses it |
-| Which parts the brain knows, trust, presence, who hears what | `packages/heare-brain/heare/api/registry.py` |
+| Which parts the brain knows, trust, presence, who hears what | `packages/heare-hub/heare/api/registry.py` |
 | Voice: hearing and speech | `packages/heare-voice/heare/voice.py`, `packages/heare-voice/heare/channels/voice/` |
 | Eyes: what is around | `packages/heare-eyes/heare/eyes.py`, `packages/heare-eyes/heare/surroundings/` |
-| Intents, reminders, moments, delivery | `packages/heare-brain/heare/engine/` |
-| What presses, and how much: attention | `packages/heare-brain/heare/engine/attention.py`; `docs/product/soul.md` |
-| Machines: what a keeper has, what it should run | `packages/heare-brain/heare/api/machines.py`, `packages/heare-keeper/heare/report.py`; `docs/product/machines.md` |
-| What the model sees: persona, laws, turn budget | `packages/heare-brain/heare/prompt/` |
-| What the model can call: recall, delegate, remind | `packages/heare-brain/heare/tools/` |
+| Intents, reminders, moments, delivery (proactive loop) | `packages/heare-brain/heare/proactive/` |
+| Sleep: consolidation, daily review, reflection | `packages/heare-brain/heare/sleep.py` |
+| What presses, and how much: attention | `packages/heare-brain/heare/proactive/attention.py`; `docs/product/soul.md` |
+| Machines: what a keeper has, what it should run | `packages/heare-hub/heare/api/machines.py`, `packages/heare-keeper/heare/report.py`; `docs/product/machines.md` |
+| What the agent sees and says: loop, prompt, language (reactive loop) | `packages/heare-brain/heare/reactive/agent/`, `packages/heare-brain/heare/reactive/agent/prompt/` |
+| What the model can call: recall, delegate, remind (reactive loop) | `packages/heare-brain/heare/reactive/tools/` |
 | Profile, journal, recall, memory CLI | `packages/heare-memory/heare/memory/` |
 | Delivering: branches, images, Coolify, rollback | `docs/deploy.md`, `.github/workflows/ci.yml`, `docker/server.Dockerfile`, `docker/entrypoint.sh` |
 | A release on this Mac | `make live` (`scripts/live.py`); client releases `scripts/release.py`, `docs/product/delivery.md` |
 | The plan | `docs/product/README.md`; what we do now: `docs/product/clock.md`; memory and activity: `docs/product/memory.md` |
 | Language: the catalog, the page words, the Mac's | `packages/heare-core/heare/core/i18n.py`, `packages/heare-core/heare/words.py`, `apps/mac/Sources/heare/Words.swift`; `docs/product/language.md` |
-| What the voice knows of its body | `packages/heare-brain/heare/prompt/body.py`; `docs/product/voice-context.md` |
+| What the voice knows of its body | `packages/heare-brain/heare/reactive/agent/prompt/body.py`; `docs/product/voice-context.md` |
 | The laws | `packages/heare-core/heare/laws.py`, `docs/laws.md` |
 
 ## WRITING CODE

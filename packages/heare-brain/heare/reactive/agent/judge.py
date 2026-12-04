@@ -17,7 +17,7 @@ from typing import Any
 
 from heare.core import Task
 from heare.core.i18n import _
-from heare.model.llm import resolve_llm, stream_chat_events
+from heare.reactive.agent.llm import resolve_llm, stream_chat_events
 
 logger = logging.getLogger("heare.judge")
 

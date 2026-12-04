@@ -6,7 +6,7 @@ import pytest
 
 from heare.core.forms import Task
 from heare.core.i18n import _ as said
-from heare.model.route import FirstHand, Router
+from heare.reactive.tools.route import FirstHand, Router
 from heare.hand import Handoff
 
 
@@ -119,7 +119,7 @@ async def test_an_explicit_machine_does_not_hand_off_elsewhere():
 
 
 async def test_after_a_restart_work_waits_for_native_hands_that_are_coming(monkeypatch):
-    import heare.model.route as route
+    import heare.reactive.tools.route as route
 
     monkeypatch.setattr(route, "WAIT_S", 2.0)
     here = [Named("opencode")]

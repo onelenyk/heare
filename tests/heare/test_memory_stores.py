@@ -15,7 +15,7 @@ import time
 import pytest
 
 from heare.core import Core, Message
-from heare.language import uk
+from heare.reactive.agent.language import uk
 from heare.memory.book import Book
 from heare.memory.journal import Journal
 from heare.memory.persist import SpinePersistence

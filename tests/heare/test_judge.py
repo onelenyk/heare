@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 
 from heare.core import Task
-from heare.model import judge
-from heare.model.judge import Judge, verdict
+from heare.reactive.agent import judge
+from heare.reactive.agent.judge import Judge, verdict
 
 
 def test_only_a_clear_allow_is_an_allow():

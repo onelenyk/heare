@@ -11,9 +11,9 @@ from heare.memory.book import Book
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
 from heare.memory.profile import Profile
-from heare.model.graph_state import NudgeTracker
-from heare.tools import session_search, skills
-from heare.tools.memory import MemoryTool, scan_memory_threat
+from heare.reactive.agent.graph_state import NudgeTracker
+from heare.reactive.tools import session_search, skills
+from heare.reactive.tools.memory import MemoryTool, scan_memory_threat
 
 
 @pytest.mark.asyncio
@@ -260,8 +260,8 @@ async def test_review_does_not_overwrite_user_said_fact(tmp_path: Path):
 @pytest.mark.asyncio
 async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
     from heare.core.state import State
-    from heare.tools import web
-    from heare.tools.toolbox import Toolbox
+    from heare.reactive.tools import web
+    from heare.reactive.tools.toolbox import Toolbox
 
     html_sample = (
         '<a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fdocs">Example Docs</a>'
@@ -295,7 +295,7 @@ async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
 @pytest.mark.asyncio
 async def test_reflect_once_updates_profile_and_skills_safely(tmp_path: Path):
     from heare.memory.profile import Profile
-    from heare.tools.reflect import ReflectOutput, reflect_once
+    from heare.sleep import ReflectOutput, reflect_once
 
     facts = SQLiteFacts(tmp_path / "heare.db")
     facts.upsert_entry(subject="owner", predicate="preference", value="Uses uv for Python", trusted=True)

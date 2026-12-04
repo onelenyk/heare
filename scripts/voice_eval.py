@@ -35,12 +35,12 @@ from pathlib import Path
 
 from heare.config import Settings
 from heare.core import Core, Message, Plain, i18n
-from heare.engine import Intents
-from heare.language import uk
-from heare.model.chat import Chat
-from heare.model.judge import Judge
-from heare.prompt import budget, persona
-from heare.tools import Toolbox
+from heare.proactive import Intents
+from heare.reactive.agent.language import uk
+from heare.reactive.agent.chat import Chat
+from heare.reactive.agent.judge import Judge
+from heare.reactive.agent.prompt import persona
+from heare.reactive.tools import Toolbox
 
 CASES = (
     Path(__file__).resolve().parents[1]
@@ -148,7 +148,7 @@ def _assemble(
         names=persona.names(),
         judge=persona.JUDGE,
         words=uk,
-        fit=partial(budget.fit, limit=int(settings.context_tokens)),
+        fit=None,
     )
     core.add_output(screen)
     core.add_executor(Hands())

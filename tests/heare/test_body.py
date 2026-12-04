@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from heare.api.registry import _now
-from heare.prompt.body import MAX_CHARS, NOTHING, body
+from heare.reactive.agent.prompt.body import MAX_CHARS, NOTHING, body
 
 PANEL = {"name": "панель", "about": "плата на столі з OLED-екраном",
          "state": "approved", "now": "годинник", "skills": [

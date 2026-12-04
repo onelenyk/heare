@@ -303,6 +303,6 @@ def open_loop(text: str) -> str | None:
     return said[:200] if _PLAN.search(_SPACES.sub(" ", said).lower()) else None
 
 
-from heare.language.promises import claims_done, promises_work  # noqa: E402
+from heare.reactive.agent.language.promises import claims_done, promises_work  # noqa: E402
 
 __all__ += ["claims_done", "promises_work", "tokens", "open_loop"]

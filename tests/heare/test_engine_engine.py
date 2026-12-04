@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from heare.core.conversation import RESULT_PREFIX
-from heare.engine import Engine, Intents
+from heare.proactive import Engine, Intents
 
 
 @dataclass
@@ -412,7 +412,7 @@ async def test_a_corrupt_intent_row_does_not_kill_engine_run(tmp_path, caplog):
          "until": "soon"},
     ]), encoding="utf-8")
 
-    with caplog.at_level(logging.WARNING, logger="heare.engine.store"):
+    with caplog.at_level(logging.WARNING, logger="heare.proactive.store"):
         store = Intents(path)
     assert store.alive(now=100.0) == []
     assert len([r for r in caplog.records if "corrupt intent row" in r.message]) == 2

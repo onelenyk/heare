@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from types import ModuleType
 
-from heare.language import en, uk
+from heare.reactive.agent.language import en, uk
 
 
 def for_language(code: str | None) -> ModuleType:

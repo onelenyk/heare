@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from langchain_core.runnables import RunnableConfig
 
 from heare.core.forms import Tools
-from heare.model.graph_state import (
+from heare.reactive.agent.graph_state import (
     NudgeTracker,
     _detect_repeating_cycle,
     build_handoff_summary,
@@ -29,7 +29,7 @@ from heare.model.graph_state import (
     get_graph_state_type,
     split_system_context,
 )
-from heare.model.llm import LLMConfig, resolve_llm, stream_chat_events
+from heare.reactive.agent.llm import LLMConfig, resolve_llm, stream_chat_events
 
 logger = logging.getLogger("heare.model.graph")
 
@@ -122,7 +122,7 @@ def _build_heare_chat_model_class() -> type:
     from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
     class _HeareChatModel(BaseChatModel):
-        """Thin BaseChatModel adapter over ``heare.model.llm.stream_chat_events``."""
+        """Thin BaseChatModel adapter over ``heare.reactive.agent.llm.stream_chat_events``."""
 
         cfg: LLMConfig
         verbs: list[dict[str, Any]] = []

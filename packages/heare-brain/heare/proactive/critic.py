@@ -1,4 +1,4 @@
-"""Isolated Phase-2 Critic / Advisor evaluator for ``heare.engine``.
+"""Isolated Phase-2 Critic / Advisor evaluator for ``heare.proactive``.
 
 Evaluates pending triggers and returns a ``LoopVerdictSchema`` with
 First-Token Commitment (``verdict: "SILENT" | "SIGNAL"``).
@@ -19,9 +19,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from heare.engine.gate import LoopVerdictSchema
+from heare.proactive.gate import LoopVerdictSchema
 
-logger = logging.getLogger("heare.engine.critic")
+logger = logging.getLogger("heare.proactive.critic")
 
 DeterministicRule = Callable[[Sequence[Any]], str | None]
 LLMRunner = Callable[[str, str], Awaitable[str]]

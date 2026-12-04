@@ -14,14 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from heare.core import Core, Message
-from heare.language import uk
+from heare.reactive.agent.language import uk
 from heare.memory import search
 from heare.memory.book import Book
 from heare.memory.contracts import CONFIRMED, Fact
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
 from heare.memory.profile import Profile
-from heare.tools import Toolbox
+from heare.reactive.tools import Toolbox
 
 from tests.heare.fakes import Line, Page, Script
 

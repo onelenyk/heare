@@ -13,7 +13,7 @@ import pytest
 
 from heare import machine, part
 from heare.feeds import weather
-from heare.prompt import persona
+from heare.reactive.agent.prompt import persona
 from heare.sources import Sources, load
 
 HOURLY_TEMPERATURES = [2, 1, 0, -2, -1, 0, 1, 2, 3, 4, 5, 6]

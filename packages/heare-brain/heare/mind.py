@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from heare.config import Settings
-from heare.engine import Intent, Intents
+from heare.proactive import Intent, Intents
 from heare.memory import importing
 from heare.memory.sources import all_sources
 from heare.memory.contracts import PENDING, Fact, FactStore

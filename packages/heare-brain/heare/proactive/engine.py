@@ -24,13 +24,13 @@ from typing import Any, Awaitable, Callable
 from heare.core import Message
 from heare.core.conversation import RESULT_PREFIX
 from heare.core.i18n import _
-from heare.engine.attention import Attention, Thing
-from heare.engine.gate import BASE_GAP_S, LoopVerdictSchema, MergeGate
-from heare.engine.intent import ANSWERS, ATTENTION, CHECK, REMINDER, Intent, ref, tag, tagged
-from heare.engine.store import Intents
+from heare.proactive.attention import Attention, Thing
+from heare.proactive.gate import BASE_GAP_S, LoopVerdictSchema, MergeGate
+from heare.proactive.intent import ANSWERS, ATTENTION, CHECK, REMINDER, Intent, ref, tag, tagged
+from heare.proactive.store import Intents
 from heare.logs import say
 
-logger = logging.getLogger("heare.engine")
+logger = logging.getLogger("heare.proactive")
 
 TICK_S = 30.0
 ATTENTION_SAVE_S = 60.0

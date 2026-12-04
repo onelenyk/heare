@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from heare.engine import Intent
+from heare.proactive import Intent
 
 
 def intent(**over) -> Intent:

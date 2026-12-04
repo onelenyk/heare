@@ -18,7 +18,7 @@ from pathlib import Path
 
 from heare.config import Settings
 from heare.core import Task
-from heare.model.judge import Judge
+from heare.reactive.agent.judge import Judge
 
 CASES = Path(__file__).resolve().parents[1] / "tests/heare/evals/judge_cases.jsonl"
 

@@ -15,11 +15,11 @@ from datetime import datetime
 from pathlib import Path
 
 from heare.core import Core, Event, Message
-from heare.engine import Engine, Intents
-from heare.language import uk
+from heare.proactive import Engine, Intents
+from heare.reactive.agent.language import uk
 from heare.memory.book import Book
 from heare.memory.journal import Journal
-from heare.tools import Toolbox
+from heare.reactive.tools import Toolbox
 
 from tests.heare.fakes import Line, Page, Says, Script
 

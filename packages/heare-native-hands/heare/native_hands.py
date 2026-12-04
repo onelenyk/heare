@@ -581,7 +581,7 @@ def chosen(settings: Settings) -> talk.Wire:
 
     The provider asked for first; if it has no key, the first that has one —
     the same order the brain falls back in."""
-    from heare.model.providers import PROVIDERS
+    from heare.providers import PROVIDERS
 
     wanted = str(settings.llm_provider or "deepseek").lower()
     for name in [wanted] + [k for k in PROVIDERS if k != wanted]:

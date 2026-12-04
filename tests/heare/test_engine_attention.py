@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from heare.engine.attention import HELD_AT_MOST, TRACE_KEPT, VERSION, Attention
-from heare.engine.engine import BASE_GAP_S, Engine
-from heare.engine.gate import LoopVerdictSchema, MergeGate
-from heare.engine.intent import CHECK, REMINDER
-from heare.engine.store import Intents
-from heare.tools import reminders as reminder_tools
+from heare.proactive.attention import HELD_AT_MOST, TRACE_KEPT, VERSION, Attention
+from heare.proactive.engine import BASE_GAP_S, Engine
+from heare.proactive.gate import LoopVerdictSchema, MergeGate
+from heare.proactive.intent import CHECK, REMINDER
+from heare.proactive.store import Intents
+from heare.reactive.tools import reminders as reminder_tools
 
 
 @dataclass
@@ -220,7 +220,7 @@ async def test_schedule_wakeup_crud_remind_and_check_modes(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_critic_deterministic_rule_and_llm_fallback():
-    from heare.engine.critic import Critic
+    from heare.proactive.critic import Critic
 
     critic = Critic()
     critic.add_rule(lambda items: "Disk almost full!" if any("disk" in str(i).lower() for i in items) else None)

@@ -15,9 +15,9 @@ from typing import Any, AsyncIterator, Callable
 import httpx
 
 from heare.core.forms import Tools
-from heare.model.graph_nodes import GraphRuntime
-from heare.model.llm import resolve_llm
-from heare.model.ttsr import DEFAULT_RULES, StreamGuard, StreamRule
+from heare.reactive.agent.graph_nodes import GraphRuntime
+from heare.reactive.agent.llm import resolve_llm
+from heare.reactive.agent.ttsr import DEFAULT_RULES, StreamGuard, StreamRule
 
 logger = logging.getLogger("heare.model")
 

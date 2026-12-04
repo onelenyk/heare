@@ -1,7 +1,7 @@
 """English understanding, and Ukrainian left as it was.
 
 The words differ per language; the decisions must not. These tests read
-``heare.language.en`` directly (and once through ``for_language``) so they
+``heare.reactive.agent.language.en`` directly (and once through ``for_language``) so they
 never depend on the default setting, which stays Ukrainian.
 """
 
@@ -13,10 +13,10 @@ import pytest
 
 from heare.core import Task
 from heare.core import i18n
-from heare.language import en, for_language, uk
-from heare.language import promises_en
-from heare.model.judge import Judge
-from heare.prompt import persona
+from heare.reactive.agent.language import en, for_language, uk
+from heare.reactive.agent.language import promises_en
+from heare.reactive.agent.judge import Judge
+from heare.reactive.agent.prompt import persona
 
 
 @pytest.mark.parametrize(

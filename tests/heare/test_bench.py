@@ -24,8 +24,8 @@ from heare.api import skills
 from heare.api.server import Screen, build
 from heare.config import Settings
 from heare.core.forms import Message, Task
-from heare.model import route
-from heare.model.route import Router
+from heare.reactive.tools import route
+from heare.reactive.tools.route import Router
 from heare.reach.remote import RemoteExecutor
 from tests.heare.fakes import Says, Script, Worker, open_room
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from heare.core import i18n
 from heare.laws import TEXT
-from heare.prompt.body import body
+from heare.reactive.agent.prompt.body import body
 
 RULES = Path(__file__).resolve().parent / "prompts" / "voice_rules.txt"
 IDENTITY = Path.home() / ".heare" / "settings" / "identity.json"

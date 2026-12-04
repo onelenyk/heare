@@ -15,9 +15,9 @@ from dataclasses import asdict, fields
 from datetime import datetime
 from pathlib import Path
 
-from heare.engine.intent import ANSWERS, CHECK, REMINDER, Intent
+from heare.proactive.intent import ANSWERS, CHECK, REMINDER, Intent
 
-logger = logging.getLogger("heare.engine.store")
+logger = logging.getLogger("heare.proactive.store")
 
 _KNOWN = {f.name for f in fields(Intent)}
 _NUMBER = (int, float)

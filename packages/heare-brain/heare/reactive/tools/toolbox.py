@@ -7,6 +7,7 @@ offered, lives here.
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -14,19 +15,15 @@ from typing import Any, Awaitable, Callable
 from heare.core.forms import Memory, Task
 from heare.core.i18n import _
 from heare.core.state import State
-from heare.tools import delegate as delegate_tool
-from heare.tools import bodies as body_tools
-from heare.tools import memory as memory_tool
-from heare.tools import reminders as reminder_tools
-from heare.tools import schemas
-from heare.tools import session_search as session_search_tool
-from heare.tools import skills as skills_tool
-from heare.tools import web as web_tool
-from heare.tools import plan as plan_tool
-from heare.tools import sessions as sessions_tool
-from heare.tools import undo as undo_tool
-from heare.tools.ports import Bodies, Plans, Reminders
-from heare.tools.schemas import (
+from heare.reactive.tools import hands as hand_tools
+from heare.reactive.tools import memory as memory_tool
+from heare.reactive.tools import reminders as reminder_tools
+from heare.reactive.tools import schemas
+from heare.reactive.tools import session_search as session_search_tool
+from heare.reactive.tools import skills as skills_tool
+from heare.reactive.tools import web as web_tool
+from heare.reactive.tools.ports import Bodies, Plans, Reminders
+from heare.reactive.tools.schemas import (
     _MEMORY,
     _MERGE_PLANS,
     _PIN,
@@ -199,37 +196,74 @@ class Toolbox:
         return await skills_tool.run(self._skills_dir, arguments)
 
     async def _run_pin(self, arguments: dict) -> str:
-        from heare.tools import pins
-        return pins.run(self._pins, arguments)
+        store = self._pins
+        message = str(arguments.get("message", "")).strip()
+        title = str(arguments.get("title", "")).strip()
+        line = str(arguments.get("line", "")).strip()
+        kind = str(arguments.get("kind", "")).strip()
+        if message == "now":
+            store.claim_self(store._sessions.active)
+            return "I will pin it when I say it."
+        found = store.resolve(message)
+        if found is None:
+            return "I could not find that message."
+        session, _, _n = found.rpartition("/")
+        try:
+            store.add(session, found, by="model", title=title, line=line, kind=kind)
+        except OverflowError:
+            return "The dock is full; unpin something first."
+        except LookupError:
+            return "I could not find that message."
+        except ValueError:
+            return "That message cannot be pinned."
+        return f"Pinned. There are {len(store.all())} in the dock."
 
     async def _run_delegate(self, arguments: dict) -> str:
         words = self._words() if callable(self._words) else self._words
-        return await delegate_tool.run(
+        return await hand_tools.delegate(
             self._start, self._state, words, arguments
         )
 
     async def _run_undo(self, arguments: dict) -> str:
         assert self._undo is not None
-        return await undo_tool.run(self._undo, self._hands(), arguments)
+        return await hand_tools.undo(self._undo, self._hands(), arguments)
 
     async def _run_plan(self, arguments: dict) -> str:
         assert self._plan is not None
-        return await plan_tool.run(self._plan, self._hands(), arguments)
+        return await hand_tools.plan(self._plan, self._hands(), arguments)
 
     async def _run_recent(self, arguments: dict) -> str:
         assert self._recent is not None
-        return await sessions_tool.recent(self._recent, self._hands(), arguments)
+        return await hand_tools.recent(self._recent, self._hands(), arguments)
 
     async def _run_continue(self, arguments: dict) -> str:
         assert self._continue is not None
-        return await sessions_tool.continuing(
+        return await hand_tools.continuing(
             self._continue, self._hands(), arguments)
 
     async def _run_read_body(self, arguments: dict) -> str:
         bodies = self._bodies()
         if bodies is None:
             return "No bodies are connected now."
-        return await body_tools.read(bodies, arguments)
+        part = str(arguments.get("part", "")).strip()
+        skill = str(arguments.get("skill", "")).strip()
+        args = arguments.get("args") if isinstance(arguments.get("args"), dict) else {}
+        found = [(pid, entry) for pid, entry in bodies.skilled().items()
+                 if part in (pid, entry.get("name"))]
+        if not found:
+            return f"No body «{part}» is connected now."
+        if len(found) > 1:
+            return f"Several bodies are called «{part}»: " + ", ".join(pid for pid, _ in found) + ". Ask which."
+        pid, entry = found[0]
+        known = next((s for s in entry["skills"] if s["name"] == skill), None)
+        if known is None:
+            return f"«{part}» has no skill «{skill}»."
+        if known["effect"] != "read":
+            return "This skill changes something: the hands do it, through delegate."
+        answer = await bodies.call(pid, skill, args)
+        result = answer.get("result")
+        text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+        return text if answer.get("ok") else f"Could not read it: {text}"
 
     async def _run_plans(self, arguments: dict) -> str:
         plans = self._plans.plans() if self._plans is not None else []

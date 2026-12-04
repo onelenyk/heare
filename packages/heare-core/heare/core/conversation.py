@@ -106,7 +106,7 @@ LOOK_TOTAL_CHARS = 6000
 
 class NoWords:
     """The language the core has when it is handed none: nothing is a
-    command and nothing is a promise. A real one (``heare.language.uk``)
+    command and nothing is a promise. A real one (``heare.reactive.agent.language.uk``)
     is given by whoever assembles the app; the core holds no words."""
 
     def is_halt(self, text: str, names: frozenset = frozenset()) -> bool:

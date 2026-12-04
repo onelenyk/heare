@@ -15,7 +15,7 @@ from heare.core import FAILURE_LINE, RESULT_PREFIX, Core, Message
 from heare.core.i18n import _ as said_as
 from heare.core.conversation import CONTEXTS_KEPT, HISTORY_TURNS, LOOKED_ALREADY, LOOK_STEPS
 from heare.core.state import State
-from heare.language import uk
+from heare.reactive.agent.language import uk
 from heare.memory.book import Book
 from heare.memory.journal import Journal
 from tests.heare.fakes import Line, Page, Says, Script, Worker, open_room
@@ -1347,7 +1347,7 @@ async def test_a_broken_take_does_not_stop_the_conversation():
 
 
 async def test_a_failed_hand_work_is_not_done():
-    from heare.engine.intent import ref, tag
+    from heare.proactive.intent import ref, tag
     from heare.reach.remote import RemoteExecutor
 
     room = await open_room()

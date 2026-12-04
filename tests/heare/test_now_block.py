@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from heare.prompt import persona
+from heare.reactive.agent.prompt import persona
 
 NOW = 1_000.0
 

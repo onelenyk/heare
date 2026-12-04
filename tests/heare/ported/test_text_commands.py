@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from heare.language.uk import is_halt
-from heare.language.promises import promises_work
+from heare.reactive.agent.language.uk import is_halt
+from heare.reactive.agent.language.promises import promises_work
 
 NAMES = frozenset({"дока", "доко", "докер"})
 

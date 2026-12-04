@@ -18,7 +18,7 @@ import httpx
 from heare.tokens import Cleaner
 from heare.wire import routed
 
-logger = logging.getLogger("heare.model.llm")
+logger = logging.getLogger("heare.reactive.agent.llm")
 
 
 @dataclass(frozen=True)
@@ -46,7 +46,7 @@ def resolve_llm(settings: object, provider: str | None = None) -> LLMConfig:
     alternative is a voice assistant that goes mute because of a dropdown,
     and the dashboard already shows which providers are configured.
     """
-    from heare.model.providers import PROVIDERS
+    from heare.providers import PROVIDERS
 
     wanted = (provider or getattr(settings, "llm_provider", "") or "deepseek").lower()
     for name in [wanted] + [k for k in PROVIDERS if k != wanted]:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from heare.engine.store import Intents
+from heare.proactive.store import Intents
 
 
 def test_a_held_intent_survives_a_restart(tmp_path):

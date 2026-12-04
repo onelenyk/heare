@@ -31,7 +31,7 @@ KNOW_EVERYTHING = {"app", "listener", "brain"}
 # form hand theirs out the same way.
 # heare.wire is what a provider needs on the wire beyond the key (opencode's
 # session): the brain's model and the parts' own one (heare.talk) send it alike.
-LEAVES = {"heare.keys", "heare.laws", "heare.model.providers", "heare.hand", "heare.words",
+LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.words",
           "heare.wire", "heare.logs", "heare.tokens"}
 # The core may grow, but not into the tangle it replaces. If this fails,
 # something in the core is a part. Raised deliberately for the question
@@ -85,8 +85,8 @@ def _part(path: Path) -> str:
     inner = path.relative_to(ROOT).with_suffix("").parts[2:]
     if len(inner) == 1:
         return inner[0]
-    if inner[0] == "channels" and len(inner) > 2:
-        return f"channels.{inner[1]}"
+    if inner[0] in ("channels", "reactive") and len(inner) > 2:
+        return f"{inner[0]}.{inner[1]}"
     return inner[0]
 
 

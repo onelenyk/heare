@@ -53,7 +53,7 @@ from heare.api.pins import PinStore
 from heare.api.sessions import MAX_FILE_BYTES, Kept, Sessions
 from heare.api.timeline import Timeline
 from heare.hand import Gone
-from heare.model.providers import PROVIDERS, check_key, list_models
+from heare.providers import PROVIDERS, check_key, list_models
 
 logger = logging.getLogger("heare.api.server")
 
