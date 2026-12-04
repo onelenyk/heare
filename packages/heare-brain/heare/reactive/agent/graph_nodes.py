@@ -37,7 +37,6 @@ _DEFAULT_MAX_KEEP = 16
 _DEFAULT_HANDOFF_MESSAGES = 36
 _DEFAULT_HANDOFF_CHARS = 24_000
 _DEFAULT_MAX_TOOL_STEPS = 12
-_EXTERNAL_TOOLS = frozenset({"read_body"})
 
 
 def _parse_tool_args(raw: object) -> dict[str, Any]:
@@ -454,6 +453,8 @@ class GraphRuntime:
             "api_style": api_style,
             "static_system": static_system,
             "dynamic_state": dynamic_state,
+            "toolset": "voice" if (is_urgent_voice or channel == "voice") else None,
+            "acted": False,
         }
 
     async def _node_model(
@@ -498,24 +499,19 @@ class GraphRuntime:
         tool_calls = getattr(last, "tool_calls", None) or []
         if not tool_calls:
             return "finalize"
-        if all(
-            str(tc.get("name", "")) not in _EXTERNAL_TOOLS
-            and self._tools.lookup(str(tc.get("name", "")))
-            for tc in tool_calls
-        ):
+        toolset = state.get("toolset")
+        verbs_map = self._tools.verbs(toolset=toolset) if toolset is not None else self._tools.verbs()
+        if all(str(tc.get("name", "")) in verbs_map for tc in tool_calls):
             return "tools"
         return "finalize"
 
     async def _node_tools(
-        self, state: dict[str, Any], config: RunnableConfig
+        self, state: dict[str, Any]
     ) -> dict[str, Any]:
         from langchain_core.messages import ToolMessage
 
         assert self._tools is not None
-        configurable = (config.get("configurable") or {}) if isinstance(config, dict) else {}
-        channel = str(configurable.get("channel") or "")
-        is_urgent_voice = bool(configurable.get("is_urgent_voice", False))
-        toolset = "voice" if (is_urgent_voice or channel == "voice") else None
+        toolset = state.get("toolset")
         messages = list(state.get("messages") or [])
         last = messages[-1]
         tool_calls = list(getattr(last, "tool_calls", None) or [])
@@ -524,6 +520,8 @@ class GraphRuntime:
 
         out_messages: list[Any] = []
         force_answer = False
+        acted = bool(state.get("acted"))
+        acknowledging = self._tools.acknowledging()
         for idx, tc in enumerate(tool_calls, 1):
             name = str(tc.get("name", ""))
             call_id = str(tc.get("id") or f"call_{idx}")
@@ -553,11 +551,13 @@ class GraphRuntime:
             if entry is None:
                 result = f"Unknown tool: {name}"
             else:
+                if name in acknowledging:
+                    acted = True
                 _schema, handler = entry
                 try:
                     result = str(await handler(args))
                 except Exception as exc:
-                    logger.exception("lookup tool %s failed", name)
+                    logger.exception("tool %s failed", name)
                     result = f"Tool {name} failed: {exc}"
             out_messages.append(
                 ToolMessage(content=result, tool_call_id=call_id, name=name)
@@ -571,6 +571,7 @@ class GraphRuntime:
             "messages": out_messages,
             "tool_steps": next_steps,
             "force_answer": force_answer,
+            "acted": acted,
         }
 
     async def _node_finalize(self, state: dict[str, Any]) -> dict[str, Any]:

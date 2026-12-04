@@ -323,6 +323,8 @@ def get_graph_state_type() -> type:
             "api_style": str,
             "static_system": str,
             "dynamic_state": str,
+            "toolset": str | None,
+            "acted": bool,
         },
     )
 

@@ -149,7 +149,7 @@ async def test_chat_runs_lookup_tools_internally_and_returns_external_calls(monk
             assert any(m.get("role") == "tool" and "recalled:coffee" in m.get("content", "") for m in messages)
             yield {"type": "delta", "text": "You like espresso."}
         elif turn == 3:
-            yield {"type": "tool_call", "id": "c2", "name": "delegate", "arguments": '{"task": "check logs"}'}
+            yield {"type": "tool_call", "id": "c2", "name": "canvas_show", "arguments": '{"text": "logs"}'}
 
     monkeypatch.setattr("heare.reactive.agent.graph_nodes.stream_chat_events", fake_stream)
     tools = _FakeTools(lookup_names={"recall"})
@@ -160,11 +160,11 @@ async def test_chat_runs_lookup_tools_internally_and_returns_external_calls(monk
     assert not any(e["type"] == "tool_call" for e in events1)
     assert tools.calls == [("recall", {"query": "coffee"})]
 
-    events2 = [ev async for ev in chat.reply([{"role": "user", "content": "check logs"}], [])]
+    events2 = [ev async for ev in chat.reply([{"role": "user", "content": "show logs"}], [])]
     ext_calls = [e for e in events2 if e["type"] == "tool_call"]
     assert len(ext_calls) == 1
-    assert ext_calls[0]["name"] == "delegate"
-    assert ext_calls[0]["arguments"] == {"task": "check logs"}
+    assert ext_calls[0]["name"] == "canvas_show"
+    assert ext_calls[0]["arguments"] == {"text": "logs"}
 
 
 @pytest.mark.asyncio
@@ -263,7 +263,7 @@ async def test_anthropic_system_message_carries_ephemeral_cache_control(monkeypa
 
 
 @pytest.mark.asyncio
-async def test_read_body_routes_to_finalize_and_max_tool_steps_caps_loop(monkeypatch):
+async def test_unowned_tool_routes_to_finalize_and_max_tool_steps_caps_loop(monkeypatch):
     calls_made = 0
 
     async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
@@ -273,19 +273,19 @@ async def test_read_body_routes_to_finalize_and_max_tool_steps_caps_loop(monkeyp
             yield {"type": "delta", "text": "capped"}
             return
         if calls_made == 1:
-            yield {"type": "tool_call", "id": "rb1", "name": "read_body", "arguments": '{"body": "lamp"}'}
+            yield {"type": "tool_call", "id": "rb1", "name": "canvas_show", "arguments": '{"text": "lamp"}'}
         else:
             yield {"type": "tool_call", "id": f"r{calls_made}", "name": "recall", "arguments": f'{{"query": "q{calls_made}"}}'}
 
     monkeypatch.setattr("heare.reactive.agent.graph_nodes.stream_chat_events", fake_stream)
-    tools = _FakeTools(lookup_names={"recall", "read_body"})
+    tools = _FakeTools(lookup_names={"recall"})
     chat = Chat(_FakeSettings(), tools=tools)
     chat._runtime = GraphRuntime(_FakeSettings(), tools=tools, max_tool_steps=2)
     verbs = [{"type": "function", "function": {"name": "recall"}}]
 
     events1 = [ev async for ev in chat.reply([{"role": "user", "content": "check lamp"}], verbs)]
     ext = [e for e in events1 if e["type"] == "tool_call"]
-    assert len(ext) == 1 and ext[0]["name"] == "read_body"
+    assert len(ext) == 1 and ext[0]["name"] == "canvas_show"
 
     events2 = [ev async for ev in chat.reply([{"role": "user", "content": "many lookups"}], verbs)]
     assert "".join(e["text"] for e in events2 if e["type"] == "delta") == "capped"

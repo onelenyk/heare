@@ -64,7 +64,7 @@ class Chat:
             self._handoff_summary = ""
 
     def attach_tools(self, tools: Tools) -> None:
-        """Bind a ``Tools`` catalog so fast ``lookup`` tools run inside the graph."""
+        """Bind a ``Tools`` catalog so ``Toolbox`` tools run inside the graph."""
         self._runtime._tools = tools
 
     async def aclose(self) -> None:
@@ -176,6 +176,9 @@ class Chat:
                             usage = (payload["model"] or {}).get("usage") or {}
                             if usage:
                                 yield {"type": "usage", **usage}
+                        if "tools" in payload:
+                            if (payload["tools"] or {}).get("acted"):
+                                yield {"type": "acted"}
                         if "finalize" in payload:
                             fin = payload["finalize"] or {}
                             for call in fin.get("pending_external_calls") or []:

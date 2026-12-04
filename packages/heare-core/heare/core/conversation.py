@@ -680,8 +680,8 @@ class Core:
         self.state.emit("said", **said)
 
         if (
-            failure is None and not calls and message.person
-            and outcome != "stopped" and self._verbs()
+            failure is None and not calls and not getattr(self, "_acted_internally", False)
+            and message.person and outcome != "stopped" and self._verbs()
         ):
             if self.words.promises_work(reply) or (
                 len(self._acknowledging()) > 2 and self.words.claims_done(reply)
@@ -786,13 +786,16 @@ class Core:
         held, decided = "", not may_be_silent
         schemas = self._schemas() if verbs is None else verbs
         (self.last_context or {})["verbs"] = schemas
+        self._acted_internally = False
 
         async def pieces() -> AsyncIterator[str]:
             nonlocal broke, held, decided
             try:
                 async for event in self.model.reply(messages, schemas):
                     kind = event.get("type")
-                    if kind == "delta":
+                    if kind == "acted":
+                        self._acted_internally = True
+                    elif kind == "delta":
                         text = event["text"]
                         if not decided:
                             held += text

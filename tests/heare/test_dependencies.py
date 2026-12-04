@@ -58,7 +58,8 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # On 15 November 2026 for the verb on a Task: «відкоти» is an order a hand
 # knows by name, not a sentence for a model to route and reword — and for the
 # session a task goes on with: «продовж ту, де був нотпад» names one.
-CORE_LINES = 1645
+# +3 for ``acted`` event from internal graph tool execution before Stage 4 cleanup.
+CORE_LINES = 1648
 
 
 def _imports(path: Path) -> set[str]:
