@@ -137,12 +137,12 @@ async def prompt(around: Mapping[str | tuple[str, str], object] | None = None,
     # call one anyway writes the call into its words — the person saw exactly
     # that on 15 November, when the Mac was updating and no hands were there.
     acts = (
-        "To read a body, call read_body; to change one, and for real work with "
-        "files, code and programs, call delegate."
+        "Use connected mcp__* tools for parts and quick actions; for multi-step "
+        "work with files, code and programs, call delegate."
         if hands else
-        "To read a body, call read_body. No hands are connected now: for work "
-        "with files, code or programs say plainly that there are none, and never "
-        "write a tool call into your words."
+        "Use connected mcp__* tools for parts and quick actions. No delegate hands "
+        "are connected now: for autonomous coding work say plainly that there are "
+        "none, and never write a tool call into your words."
     )
     said.append(
         "Your body is listed below under «My body». " + acts + " The page is the chat in the browser, not the "

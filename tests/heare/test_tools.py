@@ -204,7 +204,7 @@ def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
     assert box.read_only("schedule_wakeup") is False
 
     assert box.lookup("session_search") is True
-    assert box.lookup("read_body") is True
+    assert box.lookup("web_search") is True
     assert box.lookup("canvas_view") is False
     assert box.lookup("schedule_wakeup") is True
     assert box.lookup("plans") is True
@@ -482,29 +482,6 @@ def _with(bodies) -> Toolbox:
                    bodies=lambda: bodies)
 
 
-def test_read_body_is_offered_only_when_something_reads():
-    assert "read_body" in _with(_Bodies(_KITCHEN)).verbs()
-    only_changes = {"p": {"name": "реле", "skills": [{"name": "on", "effect": "change"}]}}
-    assert "read_body" not in _with(_Bodies(only_changes)).verbs()
-    assert "read_body" not in _with(None).verbs()
-    assert _with(None).read_only("read_body")
-
-
-async def test_read_body_asks_the_part_and_says_its_answer():
-    bodies = _Bodies(_KITCHEN)
-    _schema, run = _with(bodies).verbs()["read_body"]
-    assert await run({"part": "кухня", "skill": "temp"}) == "22.5 °C"
-    assert bodies.called == [("kitchen@mac", "temp", {})]
-
-
-async def test_read_body_never_changes_anything():
-    bodies = _Bodies(_KITCHEN)
-    _schema, run = _with(bodies).verbs()["read_body"]
-    said = await run({"part": "кухня", "skill": "on"})
-    assert "delegate" in said and bodies.called == []
-    assert "No body" in await run({"part": "спальня", "skill": "temp"})
-
-
 class FakePlans:
     def __init__(self) -> None:
         self.merged: tuple[str, str] | None = None
@@ -591,3 +568,31 @@ async def test_native_hands_run_direct_skill_blocks_banned_and_runs_safe(tmp_pat
     assert ok_good is True
     assert "exit 0" in msg_good
     assert hand.ran == [("echo ok", str(tmp_path))]
+
+
+async def test_native_hands_read_skills(tmp_path):
+    from heare import native_hands
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    sample = sub / "hello.txt"
+    sample.write_text("alpha\nbeta target\ngamma\n", encoding="utf-8")
+
+    ok_dir, out_dir = await native_hands.run_direct_skill(
+        None, {"path": str(tmp_path)}, "list_dir"  # type: ignore[arg-type]
+    )
+    assert ok_dir is True
+    assert "sub/" in out_dir
+
+    ok_read, out_read = await native_hands.run_direct_skill(
+        None, {"path": str(sample), "start_line": 2, "end_line": 3}, "read_file"  # type: ignore[arg-type]
+    )
+    assert ok_read is True
+    assert "2: beta target" in out_read
+    assert "1: alpha" not in out_read
+
+    ok_grep, out_grep = await native_hands.run_direct_skill(
+        None, {"pattern": "target", "path": str(tmp_path)}, "grep"  # type: ignore[arg-type]
+    )
+    assert ok_grep is True
+    assert "hello.txt:2: beta target" in out_grep

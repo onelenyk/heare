@@ -398,6 +398,155 @@ _RUN_SKILL = {
     },
 }
 
+_READ_FILE_SKILL = {
+    "name": "read_file",
+    "about": "Read lines from a text file on this machine without running a shell command.",
+    "effect": "read",
+    "params": {
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+            "path": {"type": "string", "description": "Path to the file (~ is home)."},
+            "start_line": {"type": "integer", "description": "1-based start line (default 1)."},
+            "end_line": {"type": "integer", "description": "Inclusive end line (max 400 lines)."},
+        },
+    },
+}
+
+_LIST_DIR_SKILL = {
+    "name": "list_dir",
+    "about": "List files and folders inside a directory (~ is home).",
+    "effect": "read",
+    "params": {
+        "type": "object",
+        "properties": {
+            "path": {"type": "string", "description": "Directory path (~ is home)."},
+            "limit": {"type": "integer", "description": "Max entries to return (default 200)."},
+        },
+    },
+}
+
+_GREP_SKILL = {
+    "name": "grep",
+    "about": "Search for a text or regex pattern inside a file or folder.",
+    "effect": "read",
+    "params": {
+        "type": "object",
+        "required": ["pattern"],
+        "properties": {
+            "pattern": {"type": "string", "description": "Text or regex pattern to match."},
+            "path": {"type": "string", "description": "File or folder to search (~ is home)."},
+            "max_matches": {"type": "integer", "description": "Max matching lines (default 50)."},
+        },
+    },
+}
+
+_NATIVE_SKILLS = [_RUN_SKILL, _READ_FILE_SKILL, _LIST_DIR_SKILL, _GREP_SKILL]
+_SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".mypy_cache", ".ruff_cache"}
+
+
+def _int_arg(raw: object, default: int, lo: int, hi: int) -> int:
+    try:
+        val = int(raw)  # type: ignore[arg-type] — untrusted model argument
+    except (TypeError, ValueError):
+        return default
+    return min(max(val, lo), hi)
+
+
+def _read_file_skill(args: dict) -> tuple[bool, str]:
+    raw_path = str(args.get("path") or "").strip()
+    if not raw_path:
+        return False, "Failed: no path."
+    path = Path(raw_path).expanduser()
+    if not path.is_file():
+        return False, f"Failed: no such file: {raw_path[:200]}"
+    try:
+        if path.stat().st_size > 5_000_000:
+            return False, "Failed: file is larger than 5 MB."
+        raw_bytes = path.read_bytes()
+    except OSError as exc:
+        return False, f"Failed: {exc}"
+    if b"\x00" in raw_bytes[:8192]:
+        return False, "Failed: binary file."
+    lines = raw_bytes.decode("utf-8", "replace").splitlines()
+    start = _int_arg(args.get("start_line"), 1, 1, max(1, len(lines)))
+    end = _int_arg(args.get("end_line"), start + 199, start, min(len(lines), start + 399))
+    if not lines:
+        return True, f"{path}: (empty file)"
+    numbered = [f"{idx}: {lines[idx - 1]}" for idx in range(start, end + 1)]
+    header = f"{path} (lines {start}-{end} of {len(lines)})"
+    return True, _capped(header + "\n" + "\n".join(numbered))
+
+
+def _list_dir_skill(args: dict) -> tuple[bool, str]:
+    folder = _folder(args.get("path"))
+    if folder is None:
+        return False, f"Failed: no such folder: {str(args.get('path'))[:200]}"
+    limit = _int_arg(args.get("limit"), 200, 1, 500)
+    try:
+        entries = sorted(folder.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+    except OSError as exc:
+        return False, f"Failed: {exc}"
+    shown = [f"{p.name}/" if p.is_dir() else p.name for p in entries[:limit]]
+    if len(entries) > limit:
+        shown.append(f"… and {len(entries) - limit} more")
+    if not shown:
+        return True, f"{folder}: (empty directory)"
+    return True, _capped(f"{folder}\n" + "\n".join(shown))
+
+
+def _grep_skill(args: dict) -> tuple[bool, str]:
+    pattern = str(args.get("pattern") or "")
+    if not pattern:
+        return False, "Failed: no pattern."
+    raw_path = str(args.get("path") or "~").strip() or "~"
+    target = Path(raw_path).expanduser()
+    if not target.exists():
+        return False, f"Failed: no such path: {raw_path[:200]}"
+    max_matches = _int_arg(args.get("max_matches"), 50, 1, 200)
+    try:
+        regex = re.compile(pattern)
+    except re.error:
+        regex = re.compile(re.escape(pattern))
+
+    matches: list[str] = []
+
+    def _scan(file_path: Path, rel: str) -> None:
+        try:
+            if file_path.stat().st_size > 1_000_000:
+                return
+            head = file_path.read_bytes()
+        except OSError:
+            return
+        if b"\x00" in head[:1024]:
+            return
+        for lineno, line in enumerate(head.decode("utf-8", "replace").splitlines(), 1):
+            if regex.search(line):
+                matches.append(f"{rel}:{lineno}: {line[:300]}")
+                if len(matches) >= max_matches:
+                    return
+
+    if target.is_file():
+        _scan(target, target.name)
+    else:
+        for root, dirs, files in os.walk(target):
+            dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS)
+            for fname in sorted(files):
+                fpath = Path(root) / fname
+                try:
+                    rel = str(fpath.relative_to(target))
+                except ValueError:
+                    rel = str(fpath)
+                _scan(fpath, rel)
+                if len(matches) >= max_matches:
+                    break
+            if len(matches) >= max_matches:
+                break
+
+    if not matches:
+        return True, "No matches."
+    return True, _capped("\n".join(matches))
+
 
 class _DirectDesk:
     stopped = False
@@ -406,8 +555,18 @@ class _DirectDesk:
         return None
 
 
-async def run_direct_skill(hand: NativeHand, args: dict) -> tuple[bool, str]:
-    """Execute a direct `run` skill call without a secondary LLM loop."""
+async def run_direct_skill(
+    hand: NativeHand, args: dict, name: str = "run"
+) -> tuple[bool, str]:
+    """Execute a direct native-hands skill call without a secondary LLM loop."""
+    if name == "read_file":
+        return await asyncio.to_thread(_read_file_skill, args)
+    if name == "list_dir":
+        return await asyncio.to_thread(_list_dir_skill, args)
+    if name == "grep":
+        return await asyncio.to_thread(_grep_skill, args)
+    if name != "run":
+        return False, f"unknown skill: {name}"
     command = str(args.get("command") or "").strip()
     if not command:
         return False, "Failed: no command."
@@ -668,14 +827,9 @@ async def run(settings: Settings | None = None, model: Model | None = None,
                 return
             wire = wire_ref[0]
             hand = hand_ref[0]
-            if event.get("name") != "run":
-                await wire.post(
-                    f"/api/skills/{event['id']}",
-                    {"ok": False, "result": f"unknown skill: {event.get('name')}"},
-                )
-                return
+            sname = str(event.get("name") or "")
             try:
-                ok, result = await run_direct_skill(hand, event.get("args") or {})
+                ok, result = await run_direct_skill(hand, event.get("args") or {}, sname)
             except Exception as exc:
                 ok, result = False, f"Failed: {exc}"
             await wire.post(f"/api/skills/{event['id']}", {"ok": ok, "result": result})
@@ -714,7 +868,7 @@ async def run(settings: Settings | None = None, model: Model | None = None,
              "key": f"{CHANNEL}@{host}", "host": host,
              "keys": [f"{settings.llm_provider or 'deepseek'}_API_KEY".upper()],
              "package": "heare-native-hands",
-             "skills": [_RUN_SKILL],
+             "skills": _NATIVE_SKILLS,
              "ui": [{"name": "work", "kind": "label", "label": N_("Work"),
                      "value": N_("waiting"), "head": True}]},
             work, hello="native hands", settings=settings, client=client,

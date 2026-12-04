@@ -29,7 +29,6 @@ from heare.reactive.tools.schemas import (
     _MERGE_PLANS,
     _PIN,
     _PLANS,
-    _READ_BODY,
     _CONTINUE,
     _PLAN,
     _SCHEDULE_WAKEUP,
@@ -47,10 +46,10 @@ TOOLSETS: dict[str, frozenset[str]] = {
     "voice": frozenset({
         "session_search", "memory", "skills", "schedule_wakeup",
         "web_search", "web_fetch", "delegate", "stop_work",
-        "read_body", "plans", "merge_plans", "pin",
+        "plans", "merge_plans", "pin",
     }),
     "research": frozenset({
-        "session_search", "skills", "web_search", "web_fetch", "read_body",
+        "session_search", "skills", "web_search", "web_fetch",
     }),
     "minimal": frozenset({
         "session_search", "web_search", "plans",
@@ -152,11 +151,6 @@ class Toolbox:
         self._body_effects = {}
         if bodies is not None:
             skilled = bodies.skilled()
-            if any(
-                s["effect"] == "read"
-                for entry in skilled.values() for s in entry["skills"]
-            ):
-                verbs["read_body"] = (_READ_BODY, self._run_read_body)
             for pid, entry in sorted(skilled.items()):
                 part_label = str(entry.get("name") or pid)
                 pid_slug = re.sub(r"[^a-zA-Z0-9]+", "_", pid).strip("_").lower() or "part"
@@ -224,14 +218,20 @@ class Toolbox:
                 "stop_work", "schedule_wakeup", "merge_plans"}
 
     def read_only(self, name: str) -> bool:
-        return name in {"session_search", "web_search", "web_fetch", "read_body", "plans"}
+        return (
+            name in {"session_search", "web_search", "web_fetch", "plans"}
+            or self._body_effects.get(name) in {"read", "harmless"}
+        )
 
     def lookup(self, name: str) -> bool:
-        return name in {
-            "session_search", "memory", "skills", "web_search", "web_fetch",
-            "schedule_wakeup", "send_message", "read_body", "pin", "plans",
-            "merge_plans",
-        }
+        return (
+            name in {
+                "session_search", "memory", "skills", "web_search", "web_fetch",
+                "schedule_wakeup", "send_message", "pin", "plans",
+                "merge_plans",
+            }
+            or self._body_effects.get(name) in {"read", "harmless"}
+        )
 
     async def _run_web_search(self, arguments: dict) -> str:
         return await web_tool.web_search(arguments)
@@ -305,30 +305,6 @@ class Toolbox:
         assert self._continue is not None
         return await hand_tools.continuing(
             self._continue, self._hands(), arguments)
-
-    async def _run_read_body(self, arguments: dict) -> str:
-        bodies = self._bodies()
-        if bodies is None:
-            return "No bodies are connected now."
-        part = str(arguments.get("part", "")).strip()
-        skill = str(arguments.get("skill", "")).strip()
-        args = arguments.get("args") if isinstance(arguments.get("args"), dict) else {}
-        found = [(pid, entry) for pid, entry in bodies.skilled().items()
-                 if part in (pid, entry.get("name"))]
-        if not found:
-            return f"No body «{part}» is connected now."
-        if len(found) > 1:
-            return f"Several bodies are called «{part}»: " + ", ".join(pid for pid, _ in found) + ". Ask which."
-        pid, entry = found[0]
-        known = next((s for s in entry["skills"] if s["name"] == skill), None)
-        if known is None:
-            return f"«{part}» has no skill «{skill}»."
-        if known["effect"] != "read":
-            return "This skill changes something: the hands do it, through delegate."
-        answer = await bodies.call(pid, skill, args)
-        result = answer.get("result")
-        text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
-        return text if answer.get("ok") else f"Could not read it: {text}"
 
     async def _run_plans(self, arguments: dict) -> str:
         plans = self._plans.plans() if self._plans is not None else []

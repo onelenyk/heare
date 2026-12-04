@@ -112,10 +112,20 @@ class Brain:
         from heare.reactive.tools.route import NATIVE as route_native, Router
         from heare.reactive.tools.skills import render_index
 
+        async def _approval_gate(name: str, args: dict[str, Any]) -> tuple[bool, str]:
+            if str(getattr(self.settings, "executor_mode", "") or "").strip() == "auto":
+                return True, ""
+            if not name.startswith("mcp__"):
+                return True, ""
+            cmd = str(args.get("command") or "").strip()
+            detail = f" (`{cmd}`)" if cmd else ""
+            return False, _("Allow {name}{detail}?").format(name=name, detail=detail)
+
         self._chat = Chat(
             self.settings,
             checkpoint_db=Path(self.settings.memory_dir) / "graph_checkpoints.sqlite",
             on_verb=lambda name, args: self.core.state.emit("verb", name=name, arguments=args),
+            approval_gate=_approval_gate,
         )
 
         async def _build_prompt() -> str:
