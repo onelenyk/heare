@@ -401,3 +401,53 @@ async def test_chat_structured_validates_pydantic_schema(monkeypatch):
     chat = Chat(_FakeSettings())
     res = await chat.structured([{"role": "user", "content": "check"}], LoopVerdictSchema)
     assert res.verdict == "SIGNAL" and res.kind == "context" and res.text == "Ready"
+
+
+@pytest.mark.asyncio
+async def test_interrupt_and_resume_persists_across_restart(tmp_path, monkeypatch):
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "tool_call", "id": "d1", "name": "delegate", "arguments": '{"task": "delete old logs"}'}
+        elif turn == 2:
+            assert any(m.get("role") == "tool" and "delegated" in m.get("content", "") for m in messages)
+            yield {"type": "delta", "text": "Done, delegated."}
+        elif turn == 3:
+            yield {"type": "tool_call", "id": "d2", "name": "delegate", "arguments": '{"task": "wipe disk"}'}
+        else:
+            assert any(m.get("role") == "tool" and "User declined" in m.get("content", "") for m in messages)
+            yield {"type": "delta", "text": "Cancelled."}
+
+    monkeypatch.setattr("heare.reactive.agent.graph_nodes.stream_chat_events", fake_stream)
+    db_path = tmp_path / "ckpt.sqlite"
+    tools = _FakeTools(lookup_names={"recall"})
+
+    async def gate(name: str, args: dict):
+        return False, f"Allow {name}: {args.get('task', '')}?"
+
+    chat1 = Chat(_FakeSettings(), tools=tools, checkpoint_db=db_path, approval_gate=gate)
+    ev1 = [ev async for ev in chat1.reply([{"role": "user", "content": "clean logs"}], [])]
+    intr = [e for e in ev1 if e["type"] == "interrupt"]
+    assert len(intr) == 1
+    assert intr[0]["payload"]["tool"] == "delegate"
+    assert tools.calls == []
+    thread_id = intr[0]["thread_id"]
+    await chat1.aclose()
+
+    # Simulate process restart with a fresh Chat instance on the same SQLite checkpoint.
+    chat2 = Chat(_FakeSettings(), tools=tools, checkpoint_db=db_path, approval_gate=gate)
+    ev2 = [ev async for ev in chat2.resume("так", thread_id=thread_id)]
+    assert "".join(e["text"] for e in ev2 if e["type"] == "delta") == "Done, delegated."
+    assert tools.calls == [("delegate", {"task": "delete old logs"})]
+
+    # Decline flow
+    chat2.set_session("decline-session")
+    ev3 = [ev async for ev in chat2.reply([{"role": "user", "content": "wipe"}], [])]
+    intr2 = [e for e in ev3 if e["type"] == "interrupt"][0]
+    ev4 = [ev async for ev in chat2.resume("ні", thread_id=intr2["thread_id"])]
+    assert "".join(e["text"] for e in ev4 if e["type"] == "delta") == "Cancelled."
+    assert len(tools.calls) == 1
+    await chat2.aclose()

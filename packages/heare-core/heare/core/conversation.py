@@ -313,6 +313,7 @@ class Core:
         """Stop the reply and all work, now, without a word: the button's
         «стоп». Returns how many tasks were called off."""
         await self._interrupt()
+        self._pending_interrupt = None
         called_off = self.stop_all()
         self.state.emit("halted", tasks=called_off)
         self._refresh()
@@ -523,6 +524,7 @@ class Core:
         """«Стоп» as a turn: the reply and the work stop, and it says so.
         Never sent to the model — a command has to work every time."""
         await self._interrupt()
+        self._pending_interrupt = None
         called_off = self.stop_all()
         await self._keep("user", message.text, message.channel)
         self.history.append({"role": "user", "content": message.text})
@@ -609,7 +611,21 @@ class Core:
         try:
             started = time.monotonic()
             self._turn_started, self._first_word = started, None
-            reply, calls, outcome, broke = await self._voice(out, messages, judged)
+            intr = getattr(self, "_pending_interrupt", None)
+            if (
+                intr is not None and not judged and message.person
+                and hasattr(self.model, "resume")
+                and self.words.consent(message.text, self.names) is not None
+            ):
+                self._pending_interrupt = None
+                reply, calls, outcome, broke = await self._voice(
+                    out, messages, judged,
+                    resume_answer=message.text, resume_thread=intr.get("thread_id"),
+                )
+            else:
+                if not judged and message.person:
+                    self._pending_interrupt = None
+                reply, calls, outcome, broke = await self._voice(out, messages, judged)
             if judged:
                 if not reply and not calls:
                     # It chose silence. Nothing is kept: what was not
@@ -771,6 +787,9 @@ class Core:
         messages: list[dict],
         may_be_silent: bool = False,
         verbs: list[dict] | None = None,
+        *,
+        resume_answer: str | None = None,
+        resume_thread: str | None = None,
     ) -> tuple[str, list[dict], str, bool]:
         """The model's reply, delivered while it is written. Returns the
         text, the verbs it called, how delivery ended, and whether the
@@ -791,10 +810,27 @@ class Core:
         async def pieces() -> AsyncIterator[str]:
             nonlocal broke, held, decided
             try:
-                async for event in self.model.reply(messages, schemas):
+                stream = (
+                    self.model.resume(resume_answer, thread_id=resume_thread)
+                    if resume_answer is not None
+                    else self.model.reply(messages, schemas)
+                )
+                async for event in stream:
                     kind = event.get("type")
                     if kind == "acted":
                         self._acted_internally = True
+                    elif kind == "interrupt":
+                        self._pending_interrupt = event
+                        payload = event.get("payload") or {}
+                        ask = str(payload.get("reason") or "").strip()
+                        if ask:
+                            if not parts and out is not None:
+                                self.state.set_phase("speaking")
+                                if self._first_word is None:
+                                    self._first_word = time.monotonic()
+                            decided = True
+                            parts.append(ask)
+                            yield ask
                     elif kind == "delta":
                         text = event["text"]
                         if not decided:

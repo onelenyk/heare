@@ -14,7 +14,7 @@ import json
 import logging
 from contextlib import AsyncExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, AsyncIterator, Callable
+from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable
 
 if TYPE_CHECKING:
     from langchain_core.runnables import RunnableConfig
@@ -37,6 +37,23 @@ _DEFAULT_MAX_KEEP = 16
 _DEFAULT_HANDOFF_MESSAGES = 36
 _DEFAULT_HANDOFF_CHARS = 24_000
 _DEFAULT_MAX_TOOL_STEPS = 12
+
+
+def _is_approved(decision: Any) -> bool:
+    """Interpret a human-in-the-loop resume decision across voice/text channels."""
+    if isinstance(decision, bool):
+        return decision
+    if isinstance(decision, dict):
+        if "approved" in decision:
+            return bool(decision["approved"])
+        if "allow" in decision:
+            return bool(decision["allow"])
+    text = str(decision or "").strip()
+    if text.lower() in {"yes", "y", "ok", "true", "allow", "approve"}:
+        return True
+    from heare.reactive.agent.language import en, uk
+
+    return bool(uk.consent(text) or en.consent(text))
 
 
 def _parse_tool_args(raw: object) -> dict[str, Any]:
@@ -234,6 +251,7 @@ class GraphRuntime:
         handoff_chars: int = _DEFAULT_HANDOFF_CHARS,
         max_tool_steps: int = _DEFAULT_MAX_TOOL_STEPS,
         on_verb: Callable[[str, dict[str, Any]], None] | None = None,
+        approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
     ) -> None:
         self._settings = settings
         self._provider = provider
@@ -244,6 +262,7 @@ class GraphRuntime:
         self._handoff_chars = handoff_chars
         self._max_tool_steps = max_tool_steps
         self._on_verb = on_verb
+        self._approval_gate = approval_gate
 
         self._init_lock = asyncio.Lock()
         self._exit_stack: AsyncExitStack | None = None
@@ -522,10 +541,45 @@ class GraphRuntime:
         force_answer = False
         acted = bool(state.get("acted"))
         acknowledging = self._tools.acknowledging()
+        # Check all approvals up-front so an interrupt() never leaves earlier
+        # tools in the same batch half-executed before resume replays the node.
+        declined_ids: dict[str, str] = {}
+        if self._approval_gate is not None:
+            for idx, tc in enumerate(tool_calls, 1):
+                name = str(tc.get("name", ""))
+                if name not in acknowledging or name not in verbs_map:
+                    continue
+                call_id = str(tc.get("id") or f"call_{idx}")
+                args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
+                allowed, reason = await self._approval_gate(name, args)
+                if not allowed:
+                    from langgraph.types import interrupt
+
+                    decision = interrupt(
+                        {
+                            "kind": "approval",
+                            "tool": name,
+                            "arguments": args,
+                            "reason": reason,
+                        }
+                    )
+                    if not _is_approved(decision):
+                        declined_ids[call_id] = reason or "cancelled"
+
         for idx, tc in enumerate(tool_calls, 1):
             name = str(tc.get("name", ""))
             call_id = str(tc.get("id") or f"call_{idx}")
             args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
+
+            if call_id in declined_ids:
+                out_messages.append(
+                    ToolMessage(
+                        content=f"User declined {name}: {declined_ids[call_id]}.",
+                        tool_call_id=call_id,
+                        name=name,
+                    )
+                )
+                continue
 
             cycle = _detect_repeating_cycle(recent, name, args)
             if cycle:

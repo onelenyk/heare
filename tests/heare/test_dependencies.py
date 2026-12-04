@@ -59,7 +59,8 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # knows by name, not a sentence for a model to route and reword — and for the
 # session a task goes on with: «продовж ту, де був нотпад» names one.
 # +3 for ``acted`` event from internal graph tool execution before Stage 4 cleanup.
-CORE_LINES = 1648
+# +20 for Stage 2 LangGraph interrupt/resume routing in Core before Stage 4 cleanup.
+CORE_LINES = 1684
 
 
 def _imports(path: Path) -> set[str]:
