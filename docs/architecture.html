@@ -1250,7 +1250,7 @@
 
   <nav class="toc" aria-label="Зміст">
     <a href="#frame"><span class="n">01</span>Один кадр</a>
-    <a href="#distributions"><span class="n">02</span>Вісім дистрибутивів</a>
+    <a href="#distributions"><span class="n">02</span>Чотирнадцять дистрибутивів</a>
     <a href="#phrase"><span class="n">03</span>Шлях фрази</a>
     <a href="#executor"><span class="n">04</span>Справи й руки</a>
     <a href="#trust"><span class="n">05</span>Ключі й довіра</a>
@@ -1327,7 +1327,7 @@
               </div>
               <div class="part">
                 <div class="part-top"><b>руки</b><span class="ch">виконавець</span></div>
-                <p>Агент opencode через ACP: файли, команди, пошук.</p>
+                <p>Агент omp через RPC: файли, команди, пошук.</p>
                 <span class="proc">heare-cli-hands</span>
               </div>
               <div class="part">
@@ -1410,8 +1410,8 @@
               <p>синтез мови; запасний — системний голос</p>
             </div>
             <div class="service">
-              <div class="via"><span>hands →</span><span>ACP · stdio</span></div>
-              <b>opencode</b>
+              <div class="via"><span>hands →</span><span>RPC · stdio</span></div>
+              <b>omp</b>
               <p>агент: файли, команди, пошук</p>
             </div>
           </div>
@@ -1426,14 +1426,14 @@
     <div class="sec-head">
       <span class="sec-num" aria-hidden="true">02</span>
       <div>
-        <h2 id="dist-title">Вісім дистрибутивів</h2>
-        <p class="sec-sub">Усі вісім живуть під одним простором імен <code>heare</code> і збираються з <code>packages/</code>. Ядро — одне; навколо нього — мозок, частини, наглядач і шар для агентів.</p>
+        <h2 id="dist-title">Чотирнадцять дистрибутивів</h2>
+        <p class="sec-sub">Чотирнадцять пакетів живуть під одним простором імен <code>heare</code> і збираються з <code>packages/</code>; нижче — вісім із них. Ядро — одне; навколо нього — мозок, частини, наглядач і шар для агентів.</p>
       </div>
     </div>
 
     <div class="dist-grid">
       <article class="dist core">
-        <div class="dist-top"><span class="dist-name">heare-core</span><span class="dist-index">01 / 08</span></div>
+        <div class="dist-top"><span class="dist-name">heare-core</span><span class="dist-index">01 / 14</span></div>
         <h3>Мова системи</h3>
         <p>Форми, якими все розмовляє: <code>Message</code>, <code>Port</code>, <code>Output</code>, <code>Executor</code>. Дріт частини — <code>follow()</code> як SSE і <code>report()</code> як стан. Налаштування, Keychain, закони.</p>
         <div class="files">
@@ -1443,17 +1443,17 @@
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-reach</span><span class="dist-index">02 / 08</span></div>
+        <div class="dist-top"><span class="dist-name">heare-reach</span><span class="dist-index">02 / 14</span></div>
         <h3>Зв'язок з агентами</h3>
-        <p>ACP через stdio: <code>session/resume</code>, <code>usage_update</code>. Обгортки opencode і claude, модель на сесію, дозволи. Життя агента — 5 хв простою / 30 хв усього. MCP-міст з інструментом <code>ask</code>. <code>RemoteExecutor</code> — бік мозку в черзі справ.</p>
+        <p>RPC через stdio: <code>ready</code>, <code>prompt</code>, <code>prompt_result</code>. Один агент — omp, модель на сесію, дозволи. Життя агента — 5 хв простою / 30 хв усього. <code>show</code> — host tool, без сокета. <code>RemoteExecutor</code> — бік мозку в черзі справ.</p>
         <div class="files">
-          <code>acp.py</code><code>agents.py</code><code>life.py</code><code>bridge.py</code><code>remote.py</code>
+          <code>omp.py</code><code>agents.py</code><code>life.py</code><code>remote.py</code><code>runner.py</code><code>changes.py</code><code>terminal.py</code>
         </div>
         <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.reach</code></div>
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-brain</span><span class="dist-index">03 / 08</span></div>
+        <div class="dist-top"><span class="dist-name">heare-brain</span><span class="dist-index">03 / 14</span></div>
         <h3>Мозок</h3>
         <p>Двері, розмова, двигун — і внутрішнє життя: конституція, особа, пам'ять, увага. Сторінка на 127.0.0.1:9790, події, API; <code>canvas.py</code> — те, що малює модель; <code>auth.py</code> — SHA-256 відбитки токенів.</p>
         <div class="files">
@@ -1463,7 +1463,7 @@
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-keeper</span><span class="dist-index">04 / 08</span></div>
+        <div class="dist-top"><span class="dist-name">heare-keeper</span><span class="dist-index">04 / 14</span></div>
         <h3>Наглядач</h3>
         <p>Кожні 5 с читає маніфести з <code>~/.heare/parts/*/heare.json</code>. Запускає частини, перезапускає полеглу через 3 с, зупиняє, коли маніфест прибрали.</p>
         <div class="files"><code>keeper.py</code></div>
@@ -1471,7 +1471,7 @@
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-eyes</span><span class="dist-index">05 / 08</span></div>
+        <div class="dist-top"><span class="dist-name">heare-eyes</span><span class="dist-index">05 / 14</span></div>
         <h3>Що навколо</h3>
         <p>Переднє вікно, простій, звук. Очі не вирішують — вони повідомляють мозок про те, що бачать і чують навколо.</p>
         <div class="files"><code>eyes.py</code><code>surroundings/</code></div>
@@ -1479,7 +1479,7 @@
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-voice</span><span class="dist-index">06 / 08</span></div>
+        <div class="dist-top"><span class="dist-name">heare-voice</span><span class="dist-index">06 / 14</span></div>
         <h3>Слухає і говорить</h3>
         <p>Мікрофон, VAD, Groq для розпізнавання, Edge TTS для синтезу (запасний шлях — системний голос), програвання.</p>
         <div class="files"><code>voice.py</code><code>channels/voice/</code></div>
@@ -1487,15 +1487,15 @@
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-cli-hands</span><span class="dist-index">07 / 08</span></div>
+        <div class="dist-top"><span class="dist-name">heare-cli-hands</span><span class="dist-index">07 / 14</span></div>
         <h3>Агент у системі</h3>
-        <p>opencode через ACP: файли, команди, пошук. Тримає unix-сокет для MCP-мосту. Руки — єдина частина, якій мозок дає роботу.</p>
-        <div class="files"><code>hands.py</code><code>heare-reach</code></div>
+        <p>omp через RPC: файли, команди, пошук. <code>show</code> — host tool, без сокета. Руки — єдина частина, якій мозок дає роботу.</p>
+        <div class="files"><code>cli_hands.py</code><code>heare-reach</code></div>
         <div class="import"><b>може імпортувати:</b> <code>heare.core</code>, <code>heare.reach</code>, <code>heare.cli_hands</code></div>
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-chat</span><span class="dist-index">08 / 08</span></div>
+        <div class="dist-top"><span class="dist-name">heare-chat</span><span class="dist-index">08 / 14</span></div>
         <h3>Розмова в терміналі</h3>
         <p>Текстовий канал до того самого мозку. Те саме вікно, тільки без сторінки й без голосу.</p>
         <div class="files"><code>chat.py</code></div>
@@ -1703,7 +1703,7 @@
         </div>
         <div class="fact">
           <b>Агент</b>
-          <p>Руки → opencode: ACP через stdio. Життя агента — 5 хв простою / 30 хв усього. MCP-міст — unix-сокет, інструмент <code>ask</code>.</p>
+          <p>Руки → omp: RPC через stdio. Життя агента — 5 хв простою / 30 хв усього. <code>show</code> — host tool, без сокета.</p>
         </div>
       </div>
     </div>
@@ -1773,7 +1773,7 @@
       <span class="sec-num" aria-hidden="true">06</span>
       <div>
         <h2 id="delivery-title">Доставка</h2>
-        <p class="sec-sub">Від репозиторію до запущеного сервісу — ланцюг, який сьогодні ще не замкнений: остання ланка існує в коді, але релізу ще немає.</p>
+        <p class="sec-sub">Історичний знімок (28 жовтня 2026, до першого релізу): ланцюг від репозиторію до запущеного сервісу, який тоді ще не був замкнений.</p>
       </div>
     </div>
 

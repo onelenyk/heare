@@ -30,7 +30,7 @@ from heare.memory.contracts import Fact, ReviewReport
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
 from heare.memory.review import review_day
-from heare.model.chat import Chat
+from heare.reactive.agent.chat import Chat
 
 CASES = (
     Path(__file__).resolve().parents[1]

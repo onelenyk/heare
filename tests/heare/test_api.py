@@ -21,7 +21,7 @@ from heare.api import server as api_server
 from heare.api.server import Screen, VoiceOut, build
 from heare.config import Settings
 from heare.core import PROTOCOL
-from heare.model.providers import PROVIDERS
+from heare.providers import PROVIDERS
 from tests.heare.fakes import Says, Worker, open_room
 
 
@@ -37,6 +37,7 @@ async def _open(tmp_path, *, facts=None, intents=None, memory_dir=None,
         pair_codes_file=tmp_path / "pair_codes.json",
         memory_dir=memory_dir if memory_dir is not None else tmp_path / "memory",
         heard_dir=tmp_path / "heard",
+        machine_name_file=tmp_path / "machine_name",
         # Never the developer's own ~/.heare: the backup door works on it.
         backups_dir=tmp_path / "home" / "backups",
     )
@@ -1765,7 +1766,7 @@ async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path)
     import time
     from datetime import datetime
 
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory.contracts import CONFIRMED, Fact
     from heare.memory.facts import SQLiteFacts
     from heare.memory.profile import Profile
@@ -1829,7 +1830,7 @@ async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path)
 
 
 async def test_a_fact_is_confirmed_or_rejected_through_the_mind(tmp_path):
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory.contracts import CONFIRMED, REJECTED, Fact
     from heare.memory.facts import SQLiteFacts
 
@@ -1876,7 +1877,7 @@ async def test_a_fact_is_confirmed_or_rejected_through_the_mind(tmp_path):
 
 
 async def test_a_reminder_is_cancelled_through_the_mind(tmp_path):
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
 
     facts = SQLiteFacts(tmp_path / "facts.db")
@@ -1907,7 +1908,7 @@ async def test_a_reminder_is_cancelled_through_the_mind(tmp_path):
 
 
 async def test_the_profile_is_saved_through_the_mind(tmp_path):
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
 
     facts = SQLiteFacts(tmp_path / "facts.db")
@@ -1950,7 +1951,7 @@ async def test_the_journal_lists_events_newest_first_with_ukrainian_titles(
         tmp_path):
     from datetime import datetime
 
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
     from heare.memory.journal import Journal
 
@@ -1995,7 +1996,7 @@ async def test_the_journal_lists_events_newest_first_with_ukrainian_titles(
 
 
 async def test_the_journal_limit_is_clamped_and_must_be_an_integer(tmp_path):
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
     from heare.memory.journal import Journal
 
@@ -2023,7 +2024,7 @@ async def test_the_journal_limit_is_clamped_and_must_be_an_integer(tmp_path):
 
 
 async def test_the_journal_and_search_need_their_stores(tmp_path):
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
 
     facts = SQLiteFacts(tmp_path / "facts.db")
@@ -2042,7 +2043,7 @@ async def test_search_returns_the_spoken_answer_and_the_same_fragments(
         tmp_path, monkeypatch):
     from datetime import datetime as real_datetime
 
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory import persist
     from heare.memory import book as book_module
     from heare.memory.book import Book
@@ -2116,7 +2117,7 @@ async def test_a_forgotten_event_leaves_the_journal_and_the_search(
         tmp_path, monkeypatch):
     from datetime import datetime as real_datetime
 
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory import persist
     from heare.memory import book as book_module
     from heare.memory.book import Book
@@ -2176,7 +2177,7 @@ async def test_a_forgotten_event_leaves_the_journal_and_the_search(
 
 
 async def test_forget_refuses_bad_bodies(tmp_path):
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory.book import Book
     from heare.memory.facts import SQLiteFacts
     from heare.memory.journal import Journal
@@ -2209,7 +2210,7 @@ async def test_forget_refuses_bad_bodies(tmp_path):
 
 
 async def test_forget_needs_the_memory_store(tmp_path):
-    from heare.engine import Intents
+    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
 
     facts = SQLiteFacts(tmp_path / "facts.db")

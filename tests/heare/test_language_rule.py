@@ -35,8 +35,8 @@ PLACE = re.compile(r"\{(\w+)\}")
 # says it in English and lets the catalog translate.
 MAY_SPEAK = {
     # Understanding the person: a dictionary per language, never a translation.
-    "heare-brain/heare/language/uk.py": "words of the person's language",
-    "heare-brain/heare/language/promises.py": "how the person's language promises",
+    "heare-brain/heare/reactive/agent/language/uk.py": "words of the person's language",
+    "heare-brain/heare/reactive/agent/language/promises.py": "how the person's language promises",
     "heare-memory/heare/memory/when.py": "dates as the person says them",
     "heare-memory/heare/memory/fts.py": "how the person's words decline, for search",
     "heare-memory/heare/memory/consolidate.py": "phrases the person says about themselves",
@@ -45,10 +45,10 @@ MAY_SPEAK = {
     "heare-voice/heare/channels/voice/turn.py": "words that do not end a turn",
     "heare-voice/heare/channels/voice/language.py": "telling the languages apart",
     "heare-voice/heare/channels/voice/channel.py": "a letter to pick a voice by",
-    "heare-brain/heare/prompt/persona.py": "the default name, a word the person says",
+    "heare-brain/heare/reactive/agent/prompt/persona.py": "the default name, a word the person says",
     "heare-eyes/heare/surroundings/sense.py": "macOS window titles, as macOS writes them",
     # Examples of the owner's words and of the answer in their language.
-    "heare-brain/heare/model/judge.py": "examples of the owner's words",
+    "heare-brain/heare/reactive/agent/judge.py": "examples of the owner's words",
     "heare-memory/heare/memory/review.py": "examples of the owner's words",
     # Data, as it is.
     "heare-memory/heare/memory/persist.py": "the mark old rows still carry",
@@ -98,8 +98,8 @@ def test_everything_allowed_to_speak_still_exists():
 # below are not translations: a language's own name, and an old line the
 # terminal still prints.
 PAGES = [
-    PACKAGES / "heare-brain/heare/api/page.html",
-    PACKAGES / "heare-brain/heare/api/page.js",
+    PACKAGES / "heare-hub/heare/api/page.html",
+    PACKAGES / "heare-hub/heare/api/page.js",
     PACKAGES / "heare-keeper/heare/installer.html",
     *sorted((ROOT / "apps/mac/Sources").rglob("*.swift")),
     *sorted(p for p in (ROOT / "apps/mobile").rglob("*.kt")
@@ -184,7 +184,7 @@ def test_english_is_the_key_so_english_needs_no_catalog():
 
 async def test_what_the_voice_reads_is_english(tmp_path, monkeypatch):
     """The persona with no data of the person: rules, laws, the body."""
-    from heare.prompt import persona
+    from heare.reactive.agent.prompt import persona
 
     monkeypatch.setattr(persona, "IDENTITY", tmp_path / "none.json")
     text = await persona.prompt({}, {"p": {
@@ -194,10 +194,10 @@ async def test_what_the_voice_reads_is_english(tmp_path, monkeypatch):
 
 
 def test_the_tools_the_voice_is_offered_are_english():
-    from heare.tools import schemas
+    from heare.reactive.tools import schemas
 
-    offered = [schemas._RECALL, schemas._STOP, schemas._DELEGATE, schemas._REMIND,
-               schemas._LIST_REMINDERS, schemas._CANCEL_REMINDER, schemas._READ_BODY]
+    offered = [schemas._SESSION_SEARCH, schemas._STOP, schemas._DELEGATE, schemas._SCHEDULE_WAKEUP,
+               schemas._MEMORY, schemas._SKILLS, schemas._WEB_SEARCH, schemas._WEB_FETCH]
     assert not [s["function"]["name"] for s in offered if _speaks(str(s))]
 
 

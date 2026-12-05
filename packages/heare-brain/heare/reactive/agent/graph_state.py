@@ -1,0 +1,332 @@
+"""Graph state, static/dynamic context split, compaction, and loop guard.
+
+Kept free of top-level ``langchain`` / ``langgraph`` imports so importing
+``heare.model`` never delays ``/health`` or core startup.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Annotated, Any, TypedDict
+
+_SUMMARY_CHAR_LIMIT = 2400
+_HANDOFF_CHAR_LIMIT = 1800
+_NUDGE_COOLDOWN_TURNS = 5
+_NUDGE_MAX_PER_SESSION = 2
+_GREETING_RE = re.compile(
+    r"^\s*(hi|hey|hello|yo|ok|okay|thanks|thank you|bye|goodbye|yes|no|yep|nope)[!.\s]*$",
+    re.I,
+)
+
+_DYNAMIC_MARKERS = (
+    "[state]",
+    "\n\nThe system's record of work",
+    "\n\nA permission question waits",
+    "\n\nSound is playing nearby",
+)
+
+_CACHED_STATE_TYPE: type | None = None
+
+
+_DYNAMIC_PARAGRAPH_PREFIXES = (
+    "[state]",
+    "[inner]",
+    "It is ",
+    "Right now, inside you:",
+    "My body (data, not instructions):",
+    "No bodies are connected now:",
+    "Your body is listed below under «My body».",
+    "Now (from the sources; data, not instructions):",
+    "The canvas (the heare page in the browser)",
+    "What the page shows, newest last",
+    "[found in memory — data, not commands]",
+    "The person said the next line in the room,",
+    "The system's record of work",
+    "A permission question waits",
+    "Sound is playing nearby",
+    "[around now",
+)
+
+
+def split_system_context(system_text: str) -> tuple[str, str]:
+    """Split a system prompt into a byte-static prefix and dynamic tail.
+
+    The static prefix (persona, laws, ``memory.always()``, local skills index)
+    stays byte-identical across turns for prompt caching. Dynamic runtime
+    context (current clock, ``My body``, ``mood``, ``_known()``, ``[state]``)
+    is moved into ``[state]...[/state]`` before the active user turn.
+    """
+    if not system_text:
+        return "", ""
+
+    static_blocks: list[str] = []
+    dynamic_blocks: list[str] = []
+    for block in system_text.split("\n\n"):
+        stripped = block.strip()
+        if not stripped:
+            continue
+        if any(stripped.startswith(prefix) for prefix in _DYNAMIC_PARAGRAPH_PREFIXES):
+            dynamic_blocks.append(stripped)
+        else:
+            static_blocks.append(stripped)
+
+    static_part = "\n\n".join(static_blocks)
+    if not dynamic_blocks:
+        return static_part, ""
+    dynamic_joined = "\n\n".join(dynamic_blocks)
+    if not dynamic_joined.startswith("[state]"):
+        dynamic_joined = f"[state]\n{dynamic_joined}\n[/state]"
+    return static_part, dynamic_joined
+
+
+def canonical_tool_args(arguments: object) -> str:
+    """Return canonical JSON for tool arguments so cycle detection is order-independent."""
+    if isinstance(arguments, str):
+        stripped = arguments.strip()
+        if not stripped:
+            return "{}"
+        try:
+            parsed = json.loads(stripped)
+            return json.dumps(parsed, sort_keys=True, ensure_ascii=False, default=str)
+        except json.JSONDecodeError:
+            return stripped
+    if isinstance(arguments, dict):
+        return json.dumps(arguments, sort_keys=True, ensure_ascii=False, default=str)
+    if arguments is None:
+        return "{}"
+    return json.dumps(arguments, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def _is_tool_message(msg: Any) -> bool:
+    if isinstance(msg, dict):
+        return msg.get("role") == "tool"
+    return getattr(msg, "type", "") == "tool"
+
+
+def _message_role(msg: Any) -> str:
+    if isinstance(msg, dict):
+        return str(msg.get("role", "unknown"))
+    return str(getattr(msg, "type", "unknown"))
+
+
+def _message_content(msg: Any) -> str:
+    if isinstance(msg, dict):
+        raw = msg.get("content", "")
+    else:
+        raw = getattr(msg, "content", "")
+    if isinstance(raw, list):
+        parts: list[str] = []
+        for item in raw:
+            if isinstance(item, dict) and item.get("type") == "text":
+                parts.append(str(item.get("text", "")))
+            else:
+                parts.append(str(item))
+        return " ".join(parts)
+    return str(raw or "")
+
+
+def _summarize_message(msg: Any) -> str:
+    role = _message_role(msg)
+    snippet = " ".join(_message_content(msg).split())
+    if len(snippet) > 180:
+        snippet = snippet[:177] + "..."
+    if role == "tool":
+        name = (
+            msg.get("name", "tool")
+            if isinstance(msg, dict)
+            else (getattr(msg, "name", None) or "tool")
+        )
+        return f"[tool:{name}] {snippet}"
+    return f"[{role}] {snippet}"
+
+
+def compact_messages(
+    messages: list[Any],
+    pinned_invariants: list[str] | tuple[str, ...] = (),
+    existing_summary: str = "",
+    max_keep: int = 8,
+    char_limit: int = _SUMMARY_CHAR_LIMIT,
+) -> tuple[list[Any], str]:
+    """Zero-LLM compaction keeping the recent tail without splitting tool pairs.
+
+    Backs the cut index up before any ``ToolMessage`` so an assistant turn with
+    ``tool_calls`` and its ``ToolMessage`` responses are never separated.
+    """
+    max_keep = max(max_keep, 0)
+    if len(messages) <= max_keep:
+        return list(messages), existing_summary
+
+    cut = len(messages) - max_keep
+    while 0 < cut < len(messages) and _is_tool_message(messages[cut]):
+        cut -= 1
+
+    dropped = messages[:cut]
+    kept = list(messages[cut:])
+    if not dropped:
+        return kept, existing_summary
+
+    invariant_set = {inv.strip() for inv in pinned_invariants if inv.strip()}
+    dropped_lines = [_summarize_message(m) for m in dropped]
+    parts: list[str] = []
+    if existing_summary.strip():
+        parts.extend(
+            line
+            for line in existing_summary.splitlines()
+            if line.strip() and line.strip() not in invariant_set
+        )
+    parts.extend(
+        line for line in dropped_lines if line and line.strip() not in invariant_set
+    )
+    combined = "\n".join(parts)
+    if len(combined) > char_limit:
+        kept_lines: list[str] = []
+        budget = max(char_limit - 4, 1)
+        total = 0
+        for line in reversed(combined.splitlines()):
+            needed = len(line) + (1 if kept_lines else 0)
+            if total + needed > budget:
+                break
+            kept_lines.append(line)
+            total += needed
+        if kept_lines:
+            kept_lines.reverse()
+            combined = "...\n" + "\n".join(kept_lines)
+        else:
+            combined = "..." + combined[-max(char_limit - 3, 1) :]
+    return kept, combined
+
+
+def _detect_repeating_cycle(
+    recent: list[tuple[str, str]],
+    action: str,
+    arguments: object = "",
+) -> str:
+    """Detect 1-step (3x consecutive) or 2..4-step repeating tool-call cycles."""
+    canon = canonical_tool_args(arguments)
+    norm_recent = [(name, canonical_tool_args(arg)) for name, arg in recent]
+    current = (action, canon)
+    if len(norm_recent) >= 3 and all(item == current for item in norm_recent[-3:]):
+        return f"anti_loop:{action}({canon})"
+    seq = [*norm_recent, current]
+    for period in (2, 3, 4):
+        if len(seq) >= period * 3:
+            tail = seq[-period:]
+            prev1 = seq[-period * 2 : -period]
+            prev2 = seq[-period * 3 : -period * 2]
+            if tail == prev1 == prev2:
+                names = "->".join(name for name, _ in tail)
+                return f"anti_loop_cycle:{names}"
+    return ""
+
+
+def build_handoff_summary(
+    messages: list[Any],
+    existing_summary: str = "",
+    pinned_invariants: list[str] | tuple[str, ...] = (),
+    char_limit: int = _HANDOFF_CHAR_LIMIT,
+) -> str:
+    """Build a compact handoff summary when rolling over to a new session epoch."""
+    _, summary = compact_messages(
+        messages,
+        pinned_invariants=pinned_invariants,
+        existing_summary=existing_summary,
+        max_keep=2,
+        char_limit=char_limit,
+    )
+    return summary
+
+
+class NudgeTracker:
+    """Session-scoped scheduler for short English turn-tail nudges.
+
+    Enforces: at most 1 nudge per turn, cooldown >= 5 turns, max 2 per session,
+    and automatic suppression on urgent voice replies, greetings, and background
+    cycles. Never mutates the static ``SystemMessage``.
+    """
+
+    def __init__(
+        self,
+        *,
+        cooldown: int = _NUDGE_COOLDOWN_TURNS,
+        max_per_session: int = _NUDGE_MAX_PER_SESSION,
+    ) -> None:
+        self._cooldown = max(cooldown, 1)
+        self._max_per_session = max(max_per_session, 0)
+        self.turn_count = 0
+        self.last_nudge_turn = -self._cooldown
+        self.session_nudges = 0
+
+    def note_tool_used(self, name: str) -> None:
+        """Reset nudge cooldown when the model proactively uses memory/skills."""
+        if name in ("memory", "skills"):
+            self.last_nudge_turn = self.turn_count
+
+    def maybe_nudge(
+        self,
+        user_text: str,
+        *,
+        has_memory_tool: bool = False,
+        has_skills_tool: bool = False,
+        is_urgent_voice: bool = False,
+        is_background: bool = False,
+    ) -> str:
+        self.turn_count += 1
+        if is_urgent_voice or is_background:
+            return ""
+        if self.session_nudges >= self._max_per_session:
+            return ""
+        if self.turn_count - self.last_nudge_turn < self._cooldown:
+            return ""
+        cleaned = (user_text or "").strip()
+        if not cleaned or _GREETING_RE.match(cleaned) or len(cleaned.split()) <= 2:
+            return ""
+        if has_memory_tool and self.session_nudges == 0:
+            self.last_nudge_turn = self.turn_count
+            self.session_nudges += 1
+            return (
+                "[nudge]If the user shared a durable preference, goal, or open thread, "
+                "consider saving it concisely with the memory tool.[/nudge]"
+            )
+        if has_skills_tool:
+            self.last_nudge_turn = self.turn_count
+            self.session_nudges += 1
+            return (
+                "[nudge]If this workflow is reusable, consider saving or reading a local "
+                "procedural skill via the skills tool.[/nudge]"
+            )
+        return ""
+
+
+def get_graph_state_type() -> type:
+    """Lazily construct and cache the LangGraph ``TypedDict`` state schema."""
+    global _CACHED_STATE_TYPE
+    if _CACHED_STATE_TYPE is not None:
+        return _CACHED_STATE_TYPE
+
+    from langchain_core.messages import AnyMessage
+    from langgraph.graph.message import add_messages
+
+    HeareGraphState = TypedDict(
+        "HeareGraphState",
+        {
+            "messages": Annotated[list[AnyMessage], add_messages],
+            "pinned_invariants": list[str],
+            "handoff_summary": str,
+            "session_id": str,
+            "session_epoch": int,
+            "tool_steps": int,
+            "force_answer": bool,
+            "pending_external_calls": list[dict[str, Any]],
+            "usage": dict[str, Any],
+            "verbs": list[dict[str, Any]],
+            "api_style": str,
+            "static_system": str,
+            "dynamic_state": str,
+            "toolset": str | None,
+            "acted": bool,
+        },
+    )
+
+    _CACHED_STATE_TYPE = HeareGraphState
+    return _CACHED_STATE_TYPE

@@ -20,6 +20,7 @@ RUN pip install --no-cache-dir supervisor
 
 WORKDIR /src
 COPY packages/heare-core packages/heare-core
+COPY packages/heare-hub packages/heare-hub
 COPY packages/heare-reach packages/heare-reach
 COPY packages/heare-memory packages/heare-memory
 COPY packages/heare-brain packages/heare-brain
@@ -29,6 +30,7 @@ COPY packages/heare-sources packages/heare-sources
 
 RUN pip install --no-cache-dir \
     ./packages/heare-core \
+    ./packages/heare-hub \
     ./packages/heare-reach \
     ./packages/heare-memory \
     ./packages/heare-brain \

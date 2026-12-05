@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 import pytest
 
-from heare.model.llm import LLMConfig, resolve_llm, stream_chat, stream_chat_events
+from heare.reactive.agent.llm import LLMConfig, resolve_llm, stream_chat, stream_chat_events
 
 
 def _sse(*data_lines: str) -> bytes:

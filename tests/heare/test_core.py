@@ -15,7 +15,7 @@ from heare.core import FAILURE_LINE, RESULT_PREFIX, Core, Message
 from heare.core.i18n import _ as said_as
 from heare.core.conversation import CONTEXTS_KEPT, HISTORY_TURNS, LOOKED_ALREADY, LOOK_STEPS
 from heare.core.state import State
-from heare.language import uk
+from heare.reactive.agent.language import uk
 from heare.memory.book import Book
 from heare.memory.journal import Journal
 from tests.heare.fakes import Line, Page, Says, Script, Worker, open_room
@@ -165,7 +165,7 @@ async def test_stop_with_nothing_running_just_agrees():
 async def test_recall_is_said_as_found():
     room = await open_room()
     room.model.will_say(
-        Says(calls=(("recall", {"query": "відпустка"}),)),
+        Says(calls=(("session_search", {"query": "відпустка"}),)),
         "Ти казав про це вчора.",
     )
     room.says("Що я казав про відпустку?")
@@ -178,7 +178,7 @@ async def test_a_silent_recall_gets_a_follow_up_answer():
     room = await open_room()
     room.memory.found = "Ти казав про це вчора."
     room.model.will_say(
-        Says(text="", calls=(("recall", {"query": "проект"}),)),
+        Says(text="", calls=(("session_search", {"query": "проект"}),)),
         Says("Ти казав про це вчора."),
     )
     room.says("Що було з проектом?")
@@ -200,7 +200,7 @@ async def test_text_plus_recall_gets_a_native_follow_up():
     room = await open_room()
     room.memory.found = "Ти казав про це вчора."
     room.model.will_say(
-        Says(text="Зараз гляну.", calls=(("recall", {"query": "проект"}),)),
+        Says(text="Зараз гляну.", calls=(("session_search", {"query": "проект"}),)),
         Says("Ти казав про це вчора."),
     )
     room.says("Що було з проектом?")
@@ -232,7 +232,7 @@ async def test_text_plus_delegate_keeps_one_call():
 async def test_a_silent_recall_follow_up_that_breaks_still_reports_failure():
     room = await open_room()
     room.model.will_say(
-        Says(text="", calls=(("recall", {"query": "проект"}),)),
+        Says(text="", calls=(("session_search", {"query": "проект"}),)),
         Says(text="", fails=True),
     )
     room.says("Що було з проектом?")
@@ -268,13 +268,13 @@ async def test_a_verb_is_offered_only_when_it_can_work():
     room.model.will_say("Привіт.")
     room.says("Привіт")
     await room.settled()
-    assert room.model.offered == [["remind", "list_reminders", "cancel_reminder"]]
+    assert room.model.offered == [["web_search", "web_fetch", "send_message", "schedule_wakeup"]]
     room.core.add_executor(Worker())
     room.model.will_say("Привіт ще раз.")
     room.says("Привіт")
     await room.settled()
     assert room.model.offered[-1] == [
-        "delegate", "remind", "list_reminders", "cancel_reminder",
+        "web_search", "web_fetch", "send_message", "delegate", "schedule_wakeup",
     ]
     await room.close()
 
@@ -283,7 +283,7 @@ async def test_the_model_can_set_a_one_off_reminder():
     room = await open_room()
     room.model.will_say(
         Says(calls=(
-            ("remind", {"text": "подзвонити мамі", "in_seconds": 600}),
+            ("schedule_wakeup", {"action": "create", "mode": "remind", "text": "подзвонити мамі", "in_seconds": 600}),
         )),
         Says("Добре, нагадаю."),
     )
@@ -291,7 +291,7 @@ async def test_the_model_can_set_a_one_off_reminder():
     await room.settled()
 
     assert room.page.said[-1] == "Добре, нагадаю."
-    assert "remind" in room.model.offered[-1]
+    assert "schedule_wakeup" in room.model.offered[-1]
     [held] = room.extra["intents"].alive(now=time.time() + 601)
     assert held.why == "reminder"
     assert held.not_before > time.time()
@@ -304,7 +304,7 @@ async def test_listing_reminders_is_a_read_only_follow_up():
         "подзвонити мамі", "reminder", 3, not_before=time.time() + 600,
     )
     room.model.will_say(
-        Says(calls=(("list_reminders", {}),)),
+        Says(calls=(("schedule_wakeup", {"action": "list"}),)),
         Says("У тебе одне нагадування."),
     )
     room.says("Що я просив нагадати?")
@@ -325,7 +325,7 @@ async def test_cancelling_a_reminder_is_a_side_effect():
         "подзвонити мамі", "reminder", 3, not_before=time.time() + 600,
     )
     room.model.will_say(
-        Says(calls=(("cancel_reminder", {"id": held.id}),)),
+        Says(calls=(("schedule_wakeup", {"action": "cancel", "id": held.id}),)),
         Says("Скасував."),
     )
     room.says("Скасуй нагадування про дзвінок")
@@ -344,8 +344,8 @@ async def test_two_lookups_in_one_turn_get_a_third_answer():
         "подзвонити мамі", "reminder", 3, not_before=time.time() + 600,
     )
     room.model.will_say(
-        Says(text="Зараз гляну.", calls=(("recall", {"query": "проект"}),)),
-        Says(calls=(("list_reminders", {}),)),
+        Says(text="Зараз гляну.", calls=(("session_search", {"query": "проект"}),)),
+        Says(calls=(("schedule_wakeup", {"action": "list"}),)),
         Says("Ти казав про це вчора, і маєш одне нагадування."),
     )
     room.says("Що було з проектом?")
@@ -369,8 +369,8 @@ async def test_a_silent_lookup_does_not_claim_to_speak():
     room = await open_room()
     events = room.core.state.subscribe()
     room.model.will_say(
-        Says(calls=(("recall", {"query": "проект"}),)),
-        Says(text="Гляну в профіль.", calls=(("recall", {"query": "профіль"}),)),
+        Says(calls=(("session_search", {"query": "проект"}),)),
+        Says(text="Гляну в профіль.", calls=(("session_search", {"query": "профіль"}),)),
         Says("Ти казав про це вчора."),
     )
     room.says("Що було з проектом?")
@@ -391,7 +391,7 @@ async def test_a_lookup_then_delegate_runs_the_lookup_once():
     worker = Worker()
     room.core.add_executor(worker)
     room.model.will_say(
-        Says(calls=(("recall", {"query": "проект"}),)),
+        Says(calls=(("session_search", {"query": "проект"}),)),
         Says(text="Беру.", calls=(("delegate", {"task": "зроби"}),)),
     )
     room.says("Зроби")
@@ -407,7 +407,7 @@ async def test_a_lookup_then_delegate_runs_the_lookup_once():
 async def test_lookups_stop_at_the_step_cap_and_force_an_answer():
     room = await open_room()
     room.model.will_say(
-        *[Says(calls=(("recall", {"query": f"q{step}"}),))
+        *[Says(calls=(("session_search", {"query": f"q{step}"}),))
           for step in range(LOOK_STEPS)],
         Says("Досить."),
     )
@@ -424,7 +424,7 @@ async def test_room_talk_gets_one_lookup_and_answers():
     room = await open_room()
     room.memory.found = "Ти казав про це вчора."
     room.model.will_say(
-        Says(calls=(("recall", {"query": "проект"}),)),
+        Says(calls=(("session_search", {"query": "проект"}),)),
         Says("Ти казав про це вчора."),
     )
     room.core.hear(Message(
@@ -443,7 +443,7 @@ async def test_room_talk_gets_one_lookup_and_answers():
 async def test_a_break_in_a_later_pass_reports_the_failure():
     room = await open_room()
     room.model.will_say(
-        Says(text="Зараз гляну.", calls=(("recall", {"query": "проект"}),)),
+        Says(text="Зараз гляну.", calls=(("session_search", {"query": "проект"}),)),
         Says(fails=True),
     )
     room.says("Що було з проектом?")
@@ -461,7 +461,7 @@ async def test_stop_while_speaking_skips_the_pending_lookup():
     )
     room.model.will_say(Says(
         text="Зараз подивлюся, що там було.",
-        calls=(("cancel_reminder", {"id": held.id}),),
+        calls=(("schedule_wakeup", {"action": "cancel", "id": held.id}),),
     ))
     room.says("Скасуй нагадування")
     await room.until(lambda: room.page.speaking)
@@ -476,7 +476,7 @@ async def test_stop_while_speaking_skips_the_pending_lookup():
 
 async def test_the_same_lookup_twice_is_not_run_twice():
     room = await open_room()
-    recall = ("recall", {"query": "проект"})
+    recall = ("session_search", {"query": "проект"})
     room.model.will_say(
         Says(calls=(recall,)),
         Says(calls=(recall,)),
@@ -509,7 +509,7 @@ async def test_the_look_loop_respects_its_deadline(monkeypatch):
         "heare.core.conversation.time.monotonic", Clock().monotonic,
     )
     room.model.will_say(
-        *[Says(calls=(("recall", {"query": f"q{step}"}),))
+        *[Says(calls=(("session_search", {"query": f"q{step}"}),))
           for step in range(LOOK_STEPS)],
         Says("Досить."),
     )
@@ -1018,7 +1018,7 @@ async def test_a_lookup_turn_counts_its_calls():
     room = await open_room()
     events = room.core.state.subscribe()
     room.model.will_say(
-        Says(calls=(("recall", {"query": "проект"}),)),
+        Says(calls=(("session_search", {"query": "проект"}),)),
         "Ти казав про це вчора.",
     )
     room.says("Що було з проектом?")
@@ -1347,7 +1347,7 @@ async def test_a_broken_take_does_not_stop_the_conversation():
 
 
 async def test_a_failed_hand_work_is_not_done():
-    from heare.engine.intent import ref, tag
+    from heare.proactive.intent import ref, tag
     from heare.reach.remote import RemoteExecutor
 
     room = await open_room()

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
 from heare.core import Core, Message
-from heare.language import uk
+from heare.reactive.agent.language import uk
 
 
 class Line:
@@ -216,7 +216,7 @@ async def open_room(*, memory: bool = True, slow: float = 0.0, **core_kw) -> Roo
     import tempfile
     from pathlib import Path
 
-    from heare.engine import Engine, Intents
+    from heare.proactive import Engine, Intents
 
     model, line, page = Script(), Line(), Page(slow=slow)
     notebook = Notebook()
@@ -225,7 +225,7 @@ async def open_room(*, memory: bool = True, slow: float = 0.0, **core_kw) -> Roo
                 names=frozenset({"дока"}), words=uk, **core_kw)
     core.add_input(line)
     core.add_output(page)
-    from heare.tools import Toolbox
+    from heare.reactive.tools import Toolbox
     core.attach_tools(Toolbox(
         memory=notebook if memory else None, state=core.state,
         delegate=core.delegate, stop=core.stop_all, words=uk,

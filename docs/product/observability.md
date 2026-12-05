@@ -5,7 +5,10 @@
 показує ці дані; головне тут самі записи.
 
 Номери рядків звірені з кодом на коміті `b1b7c61` (випуск 0.9.1). Перед
-роботою їх варто перевірити: вони зсуваються.
+роботою їх варто перевірити: вони зсуваються. Модулі з того часу переїхали:
+`api/` → `heare-hub/heare/api/`, `model/`, `prompt/`, `language/` →
+`heare-brain/heare/reactive/agent/`, `engine/` → `heare-brain/heare/proactive/`,
+а `at_hand.py`/`fence.py` → `heare-native-hands/heare/native_hands.py`.
 
 ## 1. Що є зараз
 
@@ -17,20 +20,20 @@
 | Журнал пам'яті | `heare-memory/.../journal.py`, `_record` рядок 502 | лише події про життя розмови |
 | Остання помилка на картці | `part.py`, `_Trouble` рядок 233 | один рядок |
 | Стан частин | `keeper.py`, `_note` рядок 216 | лише поточний, файл на маку |
-| Використання моделі | `model/llm.py`, подія `usage` рядки 202–214 | перевірити на кроці 4, куди вона доходить |
+| Використання моделі | `reactive/agent/llm.py`, подія `usage` | перевірити на кроці 4, куди вона доходить |
 
 ### Знайдені проблеми
 
-1. **Порожня причина.** `part.py:218` пише `%s` винятку, а в таймаутів httpx текст
-   порожній. Те саме в `:136`, `:230`, `:270`, `:358`.
+1. ~~**Порожня причина.**~~ Виправлено: `part.py` `broke()` завжди дає тип
+   винятку, скільки жив потік і скільки мовчав, а `token=` у тексті замінено.
 2. **Гіпотеза про обриви, поки не доказ.** Потік читається з `read=SILENT_S`, це
-   15 с (`part.py:50`, `:198`). Якщо за 15 с не прийшло жодного байта, частина сама
+   45 с (`part.py`). Якщо за 45 с не прийшло жодного байта, частина сама
    рве потік. Усі частини падають разом, що схоже і на цю причину, і на мережу.
    Крок 1 має перевірити, чи шле `events` (`server.py:972`) сигнали життя частіше.
 3. **Токен в адресі.** `part.py:201` кладе токен у `?token=`. Текст винятку httpx може
    містити URL, тому повний текст винятку без очищення в журнал не можна.
-4. **Ядро заповнене до межі.** `core/` має рівно 1605 рядків, межа `CORE_LINES = 1605`
-   (`tests/heare/test_dependencies.py:49`). Див. рішення 3.
+4. **Ядро заповнене до межі.** `core/` має 1718 рядків, межа `CORE_LINES = 1720`
+   (`tests/heare/test_dependencies.py:64`). Див. рішення 3.
 5. **Закриття heare.app.** Swift-застосунок `apps/mac` у цю схему не входить, поки
    не вирішено питання В2.
 
@@ -68,8 +71,8 @@
    тож частини вже мають його без нової залежності, а межа ядра не зачеплена.
 3. **Номер репліки потребує змін у ядрі.** `Message` (`core/forms.py:26`) не має поля
    для номера, а черга розриває `contextvars`. Потрібне поле `trace: str = ""` і
-   передача в `_take`/`_answer`, близько 10 рядків. Межу `CORE_LINES` піднімаємо до
-   1620 окремим очевидним рядком у кроці 5, бо це обдумане розширення.
+   передача в `_take`/`_answer`, близько 10 рядків. Межа `CORE_LINES` уже 1720;
+   номер має вкластися в неї окремим очевидним рядком у кроці 5.
 
 ## 3. Запис
 
@@ -144,14 +147,14 @@ def count(kind: str, **labels) -> None: ...    # лічильник, скида�
 | `tts.done` | info | `chars`, `voice` | `channel.py:369` `_synthesise` | 4 |
 | `tts.failed` | error | `cause` | `channel.py:404` | 4 |
 | `audio.device` | warn | `state`, `device` | `channel.py:177`, `device.py` | 4 |
-| `model.call` | info | `provider`, `model`, `in`, `out`, `cost_usd`, `first_ms`; `ms` | `model/llm.py:97` `stream_chat_events` | 4 |
+| `model.call` | info | `provider`, `model`, `in`, `out`, `cost_usd`, `first_ms`; `ms` | `reactive/agent/llm.py` `stream_chat_events` | 4 |
 | `model.failed` | error | `provider`, `model`; `cause` | там само | 4 |
 | `tool.verb` | info | `name` | міст `verb`; без аргументів | 4 |
-| `hands.route` | info | `hands`, `continued` | `model/route.py`, `delegate.py` | 4 |
+| `hands.route` | info | `hands`, `continued` | `reactive/tools/route.py`, `reactive/tools/hands.py` | 4 |
 | `hands.task` | info | `state`, `deep` | міст `task`, лише зміна стану | 4 |
-| `hands.step` | info | `tool`, `outcome` | `at_hand.py:198` `run` | 4 |
-| `hands.command` | info | `exit`, `fenced`, `net` | `at_hand.py:69` `_exec`, `:164` `_deep`; без тексту команди | 4 |
-| `hands.fence` | warn | `what` | `fence.py:50`, коли огорожі немає | 4 |
+| `hands.step` | info | `tool`, `outcome` | `native_hands.py` `run` | 4 |
+| `hands.command` | info | `exit`, `fenced`, `net` | `native_hands.py` `_shell`; без тексту команди | 4 |
+| `hands.fence` | warn | `what` | `native_hands.py` `refused`/`_shell`, коли огорожі немає | 4 |
 | `hands.permission` | info | `kind`, `allowed` | міст `permission_closed` | 4 |
 | `keys.asked` | info | `key`, `fingerprint8` | `server.py:850` | 4 |
 | `keys.answered` | info | `key`, `allow` | `server.py:871` | 4 |
@@ -202,7 +205,7 @@ CREATE INDEX events_part ON events(part, at DESC);
 CREATE TABLE meta (name TEXT PRIMARY KEY, value TEXT);
 ```
 
-- Міграції: `PRAGMA user_version`, простий список кроків у `api/logbook.py`.
+- Міграції: `PRAGMA user_version`, простий список кроків у `heare-hub/heare/api/logbook.py`.
   База несуттєва, тому за несумісної схеми файл просто відкладається убік, а не
   блокує запуск.
 - Зберігання: `every_day` видаляє `level < warn` старші за 14 днів, решту старші за
@@ -220,7 +223,7 @@ CREATE TABLE meta (name TEXT PRIMARY KEY, value TEXT);
 
 ## 6. API
 
-Новий модуль `heare-brain/heare/api/logbook.py` (база, запис, запити); маршрути в
+Новий модуль `heare-hub/heare/api/logbook.py` (база, запис, запити); маршрути в
 `server.py` поруч із `history`, рядок 1592.
 
 **`POST /api/logs`**
@@ -259,14 +262,14 @@ Cloudflare Access доступ іде service token, який створює в�
 
 Оцінки: рядки без тестів і перекладів.
 
-### Крок 1. Причина обриву. Самостійний випуск
+### Крок 1. Причина обриву. ✅ Зроблено
 
 - **Мета:** дізнатись причину обривів уже завтра.
-- **Файли:** `logs.py` (додати `why`, `scrub`); `part.py` рядки 136, 198–218, 230, 270,
-  358; `scripts/smoke.py` (читати нову форму рядка).
+- **Файли:** `part.py` (`broke()`: тип винятку, час життя, тишина, події, scrub
+  `token=`); `scripts/smoke.py` (групує «the stream broke»).
 - **Робота:** у `follow` рахувати час життя, час від останнього байта, кількість подій;
-  рядок `the stream broke after 42 s, silent 15 s, 310 events: ReadTimeout`.
-  Прочитати `events` (`server.py:972`) і перевірити інтервал сигналів життя проти 15 с.
+  рядок `the stream broke after 42 s, silent 45 s, 310 events: ReadTimeout`.
+  Прочитати `events` (`server.py:972`) і перевірити інтервал сигналів життя проти 45 с.
 - **Збої:** зміна лише тексту запису, поведінка та сама.
 - **Тести:** `test_part.py`: порожній виняток дає ім'я типу; URL з токеном очищено.
 - **Вживу:** `make live`, день журналів, `make smoke` групує причини.
@@ -290,7 +293,7 @@ Cloudflare Access доступ іде service token, який створює в�
 ### Крок 3. Доставка
 
 - **Мета:** записи всіх машин лежать у мозку й читаються запитом.
-- **Файли:** новий `api/logbook.py`; `server.py` маршрути, `PART_CALLS`, `guard`,
+- **Файли:** новий `heare-hub/heare/api/logbook.py`; `server.py` маршрути, `PART_CALLS`, `guard`,
   `every_day`; новий `Shipper` у `part.py`, запуск із `part.live` (рядок 288); keeper
   запускає свій.
 - **Сигнатури:** `Logbook(path).add(records, who) -> dict`,
@@ -312,9 +315,9 @@ Cloudflare Access доступ іде service token, який створює в�
 |---|---|---|
 | 4а зв'язок, частини | `part.py`, `keeper.py`, `server.py` реєстрація | 120 |
 | 4б запити, система | middleware, `brain.py`, `config.py`, `system.vitals` | 130 |
-| 4в міст подій, модель | новий `api/logbridge.py`, `model/llm.py`, `route.py`, `delegate.py` | 150 |
+| 4в міст подій, модель | новий `heare-hub/heare/api/logbridge.py`, `reactive/agent/llm.py`, `reactive/tools/route.py`, `reactive/tools/hands.py` | 150 |
 | 4г голос | `channel.py`, `device.py`, `tts.py` | 80 |
-| 4д руки, ключі | `at_hand.py`, `fence.py`, `hand.py`, `server.py` ключі | 100 |
+| 4д руки, ключі | `native_hands.py`, `heare-core/heare/hand.py`, `server.py` ключі | 100 |
 
 - **Збої:** запис завжди поза гілкою логіки, тож помилка запису не змінить поведінку.
 - **Тести:** тест проходить `KINDS` і вимагає для кожного імені виклику в коді; бенч
@@ -331,7 +334,7 @@ Cloudflare Access доступ іде service token, який створює в�
 - **Файли:** `core/forms.py` `Message.trace`; `conversation.py` `_take`, `_answer`,
   `_exchange`; `server.py` `input_event` (рядок 908), `claim`, `result`;
   `heare-voice`: створює `trace` у `_turns` і надсилає в `/api/input`; `hand.py` передає
-  номер у кроки; `CORE_LINES` 1620.
+  номер у кроки; `CORE_LINES` (зараз 1720).
 - **Правило:** `trace` створює той, хто почув (`t-` + 8 hex). Завдання рук отримує
   власний `span` під тим самим `trace`.
 - **Збої:** без `trace` усе працює як раніше.
@@ -380,7 +383,7 @@ Cloudflare Access доступ іде service token, який створює в�
 │ частина ▾  машина ▾  за годину ▾  пошук…   ● наживо  │
 ├──────────────────────────────────────────────────────┤
 │ 21:36:57 ⚠ Зв'язок обірвався · голос, очі, руки  ×3  │
-│          ReadTimeout · мовчав 15 с · відновився за 65 с│
+│          ReadTimeout · мовчав 45 с · відновився за 65 с│
 │ 21:35:02 ◉ Репліка · 3,2 с · передано рукам · відмова│
 └──────────────────────────────────────────────────────┘
 ```
@@ -424,7 +427,7 @@ Cloudflare Access доступ іде service token, який створює в�
 - **В2.** Чи писати `apps/mac` (Swift) у журнал? Без цього причина закриття застосунку
   лишиться невідомою. Рекомендую малий окремий крок після 4: Swift пише той самий JSONL,
   а `Shipper` keeper його дочитує.
-- **В3.** Підняти `CORE_LINES` до 1620? Рекомендую так, бо це єдиний спосіб передати номер.
+- **В3.** Підняти `CORE_LINES` понад 1720? Рекомендую так, бо це єдиний спосіб передати номер.
 - **В4.** Назва постійного тому Coolify й обсяг щоденної копії: звірити на міні-ПК на кроці 3.
 - **В5.** Строки 14 і 90 днів та межа 500 МБ: типові значення, власник може змінити.
 - **В6.** Service token Cloudflare створює власник перед кроком 7.

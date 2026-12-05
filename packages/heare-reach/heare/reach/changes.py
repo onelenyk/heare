@@ -1,9 +1,9 @@
 """What a task changed: the files, the patches, and one sentence about them.
 
-The server knows exactly what one message touched (it keeps the snapshot),
-so nothing here reads the disk: it shapes the answer into a card the page
-can draw and a sentence the voice can say. Numbers are counted from the
-diff, never from the server's ``summary`` — that one lags behind.
+Nothing here reads the disk: it shapes the answer into a card the page can
+draw and a sentence the voice can say. The diff itself is read from git by
+the hands (``agents._git_changes``); numbers are counted from it, never from
+a lagging summary.
 """
 
 from __future__ import annotations

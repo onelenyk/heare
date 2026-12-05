@@ -61,16 +61,14 @@ DEFAULTS = {
     # Where the keeper's setup form listens. Fixed, with a fallback to the
     # next free port; the address is printed when the form starts.
     "setup_port": 9791,
-    # One agent does the work unless the person names another; two at
-    # once made three versions of one program in twenty minutes.
-    "executor": "opencode",
-    # Which CLI and how it signs in. A blank binary means "find the known
-    # one"; a key is named by its variable, never kept here.
+    # The agent that does the work; one at a time.
+    "executor": "omp",
+    # Which binary and how it signs in. A blank binary means "find the
+    # known one"; a key is named by its variable, never kept here.
     "executor_binary": "",
     "executor_model": "",
     "executor_auth": "login",
     "executor_auth_env": "",
-    "executor_base_url": "",
     # How much the agent does without asking: careful · normal · auto.
     "executor_mode": "normal",
     # Who weighs an action in «normal»; blank: the one that writes tasks.

@@ -15,10 +15,7 @@ import argparse
 import asyncio
 import logging
 import sys
-import time as clock
-from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
-from functools import partial
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -26,77 +23,21 @@ from heare import layout, logs
 from heare import lifeline
 from heare.core import i18n
 from heare.core.i18n import _
-from heare.prompt import budget, persona
-from heare.tools.ports import Bodies
+from heare.reactive.agent.prompt import persona
+from heare.reactive.tools.ports import Bodies
 from heare.api import backup
 from heare.api import notify
 from heare.api import pair as codes
 from heare.config import HOME, Settings
 from heare.core import Core
-from heare.engine import Engine, Intents
+from heare.proactive import Engine, Intents
+from heare.sleep import ReviewRun, Sleep
 from heare.features import build_features
-from heare.language import for_language
+from heare.reactive.agent.language import for_language
 from heare.memory.contracts import ReviewReport
-from heare.memory.review import last_reviewed, mark_reviewed, notice
 from heare.mind import Mind
 
 logger = logging.getLogger("heare.brain")
-
-# How often a pass turns heard words into proposed facts. The first one
-# comes after the interval, never during startup.
-CONSOLIDATE_EVERY_S = 5 * 60.0
-
-# A failed daily review is retried rather than skipped until tomorrow.
-REVIEW_RETRY_S = 15 * 60.0
-
-# The hour used when the file holds something that is not an hour of the day.
-DEFAULT_REVIEW_HOUR = 4
-
-# How many missed days a single run will catch up on. A week is enough to
-# survive a holiday without turning one startup into a month of model
-# calls; older days stay unreviewed by choice.
-REVIEW_CATCH_UP_DAYS = 7
-
-
-@dataclass(frozen=True)
-class ReviewRun:
-    """What one run of the daily review did: a report, or nothing to do.
-
-    ``already`` is separate from an empty report on purpose: the page's
-    «Review now» said done whether it had reviewed a day or skipped one,
-    and the person could not tell a success from a no-op.
-    """
-
-    day: date | None = None
-    report: ReviewReport | None = None
-    already: bool = False
-
-
-def next_review_at(now: float, hour: int) -> float:
-    """The next local ``hour:00``; today's if it is still ahead."""
-    hour = int(hour) % 24
-    moment = datetime.fromtimestamp(now)
-    when = datetime.combine(moment.date(), time(hour=hour))
-    if when.timestamp() <= now:
-        when += timedelta(days=1)
-    return when.timestamp()
-
-
-def next_review_day(last: date | None, today: date) -> date | None:
-    """The day a review owes next, or None when there is nothing due.
-
-    A missing marker means yesterday: the first review is the last whole
-    day. A marker older than the catch-up window moves forward a week at a
-    time rather than replaying a month, and a marker that already covers
-    yesterday means the next review is tomorrow's.
-    """
-    yesterday = today - timedelta(days=1)
-    if last is None:
-        return yesterday
-    if (yesterday - last).days > REVIEW_CATCH_UP_DAYS:
-        last = yesterday - timedelta(days=REVIEW_CATCH_UP_DAYS)
-    target = last + timedelta(days=1)
-    return None if target > yesterday else target
 
 
 def model_info(settings: Settings) -> dict:
@@ -105,18 +46,18 @@ def model_info(settings: Settings) -> dict:
     A chosen provider with no key falls back to another, and that has to be
     visible: the old dashboard showed a choice that changed nothing.
     """
-    from heare.model.llm import resolve_llm
-    from heare.model.providers import PROVIDERS
+    from heare.reactive.agent.llm import resolve_llm
+    from heare.providers import PROVIDERS
 
     wanted = str(settings.llm_provider or "deepseek").lower()
-    logging.getLogger("heare.model.llm").disabled = True
+    logging.getLogger("heare.reactive.agent.llm").disabled = True
     try:
         cfg = resolve_llm(settings)
     except RuntimeError as exc:
         return {"wanted": wanted, "error": str(exc),
                 "name": persona.name(settings.identity_file)}
     finally:
-        logging.getLogger("heare.model.llm").disabled = False
+        logging.getLogger("heare.reactive.agent.llm").disabled = False
     return {
         "provider": cfg.provider, "model": cfg.model, "wanted": wanted,
         "fallback": cfg.provider != wanted, "providers": sorted(PROVIDERS),
@@ -131,10 +72,6 @@ class Brain:
         from heare.memory.book import Book
         from heare.memory.facts import SQLiteFacts
         from heare.memory.journal import Journal
-        from heare.model.chat import Chat
-        from heare.model.route import NATIVE as route_native, Router
-        from heare.model.judge import Judge
-        from heare.tools import Toolbox
 
         self.settings = settings or Settings()
         persona.ensure(self.settings.identity_file)
@@ -155,36 +92,185 @@ class Brain:
         i18n.choose(lambda: str(self.settings.language))
         # The door owns the registry and hands its reader over when it opens.
         self.bodies: Bodies | None = None
-        self.core = Core(
-            Chat(self.settings),
-            memory=self.memory,
-            delegator=Router(
-                self.settings, lambda: self.core.state.tasks,
-                expected=lambda: (Path(self.settings.parts_dir) / route_native / "heare.json").is_file(),
-                present=lambda: list(self.core.executors.values())),
-            gate=Judge(self.settings),
-            prompt=lambda: persona.prompt(
+        self._skills_dir = Path(self.settings.memory_dir).parent / "skills"
+
+        self._build_reactive_loop(names)
+        self._build_proactive_loop()
+        self._attach_reactive_tools()
+
+        self.features = build_features(self)
+        self._runner: Any = None
+
+    def _build_reactive_loop(self, names: set[str]) -> None:
+        """Loop 1 (foreground): conversation, LLM graph, prompt, and delegation."""
+        from heare.api.pins import PinStore
+        from heare.reactive.agent.chat import Chat
+        from heare.reactive.agent.judge import Judge
+        from heare.reactive.agent.llm import resolve_llm, stream_chat_events
+        from heare.core.forms import Task
+        from heare.reactive.tools.dispatch import FEEDBACK_MARKER, VerifyVerdict, root_request
+        from heare.reactive.tools.route import Router
+        from heare.reactive.tools.skills import render_index
+
+        async def _approval_gate(name: str, args: dict[str, Any]) -> tuple[bool, str]:
+            if str(getattr(self.settings, "executor_mode", "") or "").strip() == "auto":
+                return True, ""
+            if not name.startswith("mcp__"):
+                return True, ""
+            cmd = str(args.get("command") or "").strip()
+            detail = f" (`{cmd}`)" if cmd else ""
+            return False, _("Allow {name}{detail}?").format(name=name, detail=detail)
+
+        self._chat = Chat(
+            self.settings,
+            checkpoint_db=Path(self.settings.memory_dir) / "graph_checkpoints.sqlite",
+            on_verb=lambda name, args: self.core.state.emit("verb", name=name, arguments=args),
+            approval_gate=_approval_gate,
+        )
+
+        async def _build_prompt() -> str:
+            base = await persona.prompt(
                 self.core.state.around, self.bodies.parts() if self.bodies else None,
                 identity=self.settings.identity_file,
                 mood=lambda: self.engine.mood(),
-                hands=bool(self.core.executors)),
+                hands=bool(self.core.executors),
+            )
+            extras: list[str] = []
+            index = render_index(self._skills_dir, max_chars=256)
+            if index:
+                extras.append(f"[local skills]\n{index}\n[/local skills]")
+            inner = self.engine.consume_inner_note()
+            if inner:
+                extras.append(inner)
+            if extras:
+                return f"{base}\n\n" + "\n\n".join(extras)
+            return base
+
+        def _delegate_context() -> str:
+            parts: list[str] = []
+            prof = self.memory.profile.render()
+            if prof:
+                parts.append(prof[:1200])
+            top_facts = self.facts.current()[:5]
+            if top_facts:
+                parts.append(
+                    "[confirmed facts]\n"
+                    + "\n".join(f"- {f.predicate}: {f.value}" for f in top_facts)
+                    + "\n[/confirmed facts]"
+                )
+            sk = render_index(self._skills_dir, max_chars=256)
+            if sk:
+                parts.append(f"[local skills]\n{sk}\n[/local skills]")
+            return "\n\n".join(parts)
+
+        async def _delegate_ask(system: str, user: str) -> str:
+            provider = str(getattr(self.settings, "delegate_provider", "") or "") or None
+            cfg = resolve_llm(self.settings, provider)
+            parts: list[str] = []
+            messages = [{"role": "system", "content": system},
+                        {"role": "user", "content": user}]
+            async for event in stream_chat_events(messages, cfg, temperature=0.2):
+                if event.get("type") == "delta":
+                    parts.append(event["text"])
+            return "".join(parts).strip()
+
+        async def _verify_task(task: Task) -> VerifyVerdict:
+            return await self._chat.structured(
+                [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Verify whether the executor's result satisfies the user's request. "
+                            "Return 'accept' if complete or clearly answered; 'retry_with_feedback' "
+                            "only if a concrete fixable gap remains; 'ask_user' if user input is needed."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Request: {task.request}\n"
+                            f"Status: {task.status}\n"
+                            f"Result:\n{task.result[:3000]}"
+                        ),
+                    },
+                ],
+                VerifyVerdict,
+            )
+
+        def _retry_task(task: Task, feedback: str) -> None:
+            root = root_request(task.request)
+            self.core.delegate(
+                f"{root}{FEEDBACK_MARKER} {feedback}",
+                follows=True,
+                hand=task.executor,
+            )
+
+        self.core = Core(
+            self._chat,
+            memory=self.memory,
+            delegator=Router(
+                self.settings, lambda: self.core.state.tasks,
+                present=lambda: list(self.core.executors.values()),
+                context=_delegate_context,
+                ask_llm=_delegate_ask,
+                verify_fn=_verify_task,
+                retry_fn=_retry_task),
+            gate=Judge(self.settings),
+            prompt=_build_prompt,
             names=names, judge=lambda: persona.JUDGE,
             words=lambda: for_language(self.settings.language),
-            fit=partial(budget.fit, limit=int(self.settings.context_tokens)),
+            # LangGraph owns compaction, epoch handoff, and session_search; avoid duplicates in Core.
+            fit=None,
+            auto_recall=False,
         )
-        # Hands are a body: they register over the door and are added then.
-        # The brain itself holds no agent's process.
+        self.pins = PinStore(
+            Path(self.settings.memory_dir) / "sessions" / "pins.json",
+            self.core.state.emit,
+        )
+
+    def _build_proactive_loop(self) -> None:
+        """Loop 2 (background): attention, critic, proactive engine, and sleep."""
+        from heare.proactive.critic import Critic
+        from heare.proactive.gate import LoopVerdictSchema
+
+        async def _critic_structured(
+            system_prompt: str, user_prompt: str, schema: type[LoopVerdictSchema]
+        ) -> LoopVerdictSchema:
+            return await self._chat.structured(
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                schema,
+            )
+
+        self.critic = Critic(structured_call=_critic_structured)
         self.engine = Engine(
             self.intents, state=self.core.state, speak=self.core.hear,
             quiet=(self.settings.quiet_from, self.settings.quiet_to),
             daily_limit=int(self.settings.unsolicited_per_day),
             attention_path=self.settings.intents_path.with_name("attention.json"),
             open_loop=lambda text: for_language(self.settings.language).open_loop(text),
+            evaluator=self.critic.evaluate,
         )
-        from heare.api.pins import PinStore
-        self.pins = PinStore(Path(self.settings.memory_dir) / "sessions" / "pins.json",
-                             self.core.state.emit)
-        self.core.attach_tools(Toolbox(
+        self.sleep = Sleep(
+            settings=self.settings,
+            facts=self.facts,
+            journal=self.journal,
+            profile=self.memory.profile,
+            model=self.core.model,
+            chat=self._chat,
+            skills_dir=lambda: self._skills_dir,
+        )
+
+    def _attach_reactive_tools(self) -> None:
+        from heare.reactive.tools import Toolbox
+
+        async def _record_said(text: str, channel: str) -> None:
+            self.core.history.append({"role": "assistant", "content": text})
+            await self.memory.keep("assistant", text, channel)
+
+        toolbox = Toolbox(
             memory=self.core.memory, state=self.core.state,
             delegate=self.core.delegate, stop=self.core.stop_all,
             undo=lambda hand: self.core.delegate(
@@ -204,112 +290,32 @@ class Brain:
             bodies=lambda: self.bodies,
             pins=self.pins,
             plans=self.engine,
-        ))
-        self._review_lock = asyncio.Lock()
-        self._consolidate_lock = asyncio.Lock()
-        self.features = build_features(self)
-        self._runner: Any = None
+            profile=self.memory.profile,
+            facts=self.facts,
+            skills_dir=self._skills_dir,
+            record_said=_record_said,
+            await_task=self.core.wait_task,
+            inline_wait_s=1.8,
+        )
+        self.core.attach_tools(toolbox)
+        self._chat.attach_tools(toolbox)
 
     async def consolidate_once(self) -> ReviewReport:
-        """One learning pass, shared by the clock and the page. It reuses
-        the consolidation cursor: the old regex pass is no longer run here,
-        and that cursor already sits at the end of the journal."""
-        async with self._consolidate_lock:
-            report = await notice(
-                self.facts, self.journal, self.core.model,
-                state_path=Path(self.settings.memory_dir) / "consolidate.json",
-            )
-        if report.error:
-            raise RuntimeError(report.error)
-        if report.added:
-            logger.info("learned %d fact(s)", report.added)
-        return report
-
-    async def _consolidate(self) -> None:
-        while True:
-            await asyncio.sleep(CONSOLIDATE_EVERY_S)
-            try:
-                await self.consolidate_once()
-            except Exception:
-                logger.exception("consolidation failed (non-fatal)")
+        return await self.sleep.consolidate_once()
 
     async def review_once(self) -> ReviewRun:
-        """Review the day that is due, and mark it only when it succeeded."""
-        async with self._review_lock:
-            root = Path(self.settings.memory_dir)
-            last = last_reviewed(root)
-            due = next_review_day(last, date.today())
-            if due is None:
-                return ReviewRun(day=last, already=True)
-            report = await self.review_now(due)
-            if report.error is None:
-                mark_reviewed(root, due)
-                if report.added:
-                    logger.info(
-                        "daily review for %s added %d fact(s)",
-                        due, report.added,
-                    )
-            else:
-                logger.warning(
-                    "daily review for %s failed: %s", due, report.error)
-            return ReviewRun(day=due, report=report)
+        return await self.sleep.review_once()
+
+    async def reflect_once(self) -> Any:
+        return await self.sleep.reflect_once()
 
     async def review_now(self, day: date | None = None) -> ReviewReport:
-        from heare.memory.review import review_day
-
-        if day is None:
-            day = date.today() - timedelta(days=1)
-        return await review_day(
-            self.facts, self.journal, self.core.model, day=day
-        )
-
-    async def _review(self) -> None:
-        """Wait for the hour, then catch up one day at a time.
-
-        Settings are read again every minute, so turning the review off or
-        moving its hour does not need a restart. The loop never returns on a
-        disabled review: it waits and looks again.
-        """
-        while True:
-            if not bool(self.settings.review_enabled):
-                await asyncio.sleep(60.0)
-                continue
-            now = clock.time()
-            try:
-                hour = int(self.settings.review_hour)
-                if not 0 <= hour <= 23:
-                    raise ValueError(f"not an hour: {hour}")
-            except (TypeError, ValueError):
-                logger.warning(
-                    "review_hour is not an hour of the day (%r); using %d",
-                    self.settings.review_hour, DEFAULT_REVIEW_HOUR)
-                hour = DEFAULT_REVIEW_HOUR
-            gate = datetime.combine(date.today(), time(hour=hour)).timestamp()
-            if now < gate:
-                await asyncio.sleep(min(60.0, gate - now))
-                continue
-            root = Path(self.settings.memory_dir)
-            if next_review_day(last_reviewed(root), date.today()) is None:
-                when = next_review_at(now, hour)
-                await asyncio.sleep(min(60.0, max(1.0, when - now)))
-                continue
-            try:
-                run = await self.review_once()
-            except Exception:
-                logger.exception("daily review failed (non-fatal)")
-                await asyncio.sleep(REVIEW_RETRY_S)
-                continue
-            if run.already or run.report is None:
-                when = next_review_at(now, hour)
-                await asyncio.sleep(min(60.0, max(1.0, when - now)))
-                continue
-            if run.report.error:
-                await asyncio.sleep(REVIEW_RETRY_S)
+        return await self.sleep.review_now(day)
 
     async def run(self) -> None:
         """Live until cancelled: open the door, answer, hold intents."""
         from heare.api.server import serve
-        from heare.model import route
+        from heare.reactive.tools import route
         from heare.reach.remote import RemoteExecutor
 
         self.core.hydrate(self.journal.tail_messages())
@@ -325,10 +331,13 @@ class Brain:
             pins=self.pins,
         )
         logs.say(_("the brain is at {url}").format(url=f"http://127.0.0.1:{self.settings.api_port}/"))
-        await asyncio.gather(
-            self.core.run(), self.engine.run(), self.journal.run(self.core.state),
-            self._consolidate(), self._review(),
-        )
+        try:
+            await asyncio.gather(
+                self.core.run(), self.engine.run(), self.journal.run(self.core.state),
+                self.sleep.run_consolidate(), self.sleep.run_review(),
+            )
+        finally:
+            await self._chat.aclose()
 
 
 def _unpair(machine: str | None, pid: str | None) -> int:

@@ -60,7 +60,7 @@ PARTS = {part.name: part for part in (
     Part("sources", N_("Sources"), N_("the weather and more: what is around now"), "sources", ("input",),
          "the weather outside"),
     # "hands" is the folder the cli hands were turned on in before 26 October.
-    Part("hands", N_("CLI hands"), N_("an agent acts in the system: code, files, commands"), "opencode",
+    Part("hands", N_("CLI hands"), N_("an agent acts in the system: code, files, commands"), "omp",
          ("executor",), "an agent in the terminal: code, files, commands, web search",
          module="cli_hands"),
     Part("native-hands", N_("Native hands"), N_("quick acts on the bodies: OLED, light, pins"),

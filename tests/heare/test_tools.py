@@ -10,9 +10,9 @@ import pytest
 
 from heare.core.forms import Task
 from heare.core.state import State
-from heare.engine.store import Intents
-from heare.language import uk
-from heare.tools import REMIND_GRACE_S, Toolbox
+from heare.proactive.store import Intents
+from heare.reactive.agent.language import uk
+from heare.reactive.tools import REMIND_GRACE_S, Toolbox
 from tests.heare.fakes import Notebook
 
 
@@ -51,8 +51,8 @@ def _toolbox(
 
 
 def test_recall_is_offered_only_with_memory():
-    assert "recall" in _toolbox(memory=Notebook()).verbs()
-    assert "recall" not in _toolbox(memory=None).verbs()
+    assert "session_search" in _toolbox(memory=Notebook()).verbs()
+    assert "session_search" not in _toolbox(memory=None).verbs()
 
 
 def test_delegate_is_offered_only_with_executors():
@@ -190,27 +190,23 @@ def test_stop_work_is_offered_only_with_a_running_task():
 def test_acknowledging_names_the_verbs_that_only_acknowledge():
     assert _toolbox().acknowledging() == {
         "delegate", "undo", "plan", "recent_work", "continue_work",
-        "stop_work", "remind", "cancel_reminder", "merge_plans",
+        "stop_work", "schedule_wakeup", "merge_plans",
     }
 
 
 def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     box = _toolbox(memory=Notebook(), reminders=notes)
-    assert box.read_only("recall") is True
-    assert box.read_only("list_reminders") is True
-    assert box.read_only("cancel_reminder") is False
+    assert box.read_only("session_search") is True
     assert box.read_only("plans") is True
     assert box.read_only("merge_plans") is False
     assert box.read_only("delegate") is False
-    assert box.read_only("remind") is False
+    assert box.read_only("schedule_wakeup") is False
 
-    assert box.lookup("recall") is True
-    assert box.lookup("list_reminders") is True
-    assert box.lookup("read_body") is True
+    assert box.lookup("session_search") is True
+    assert box.lookup("web_search") is True
     assert box.lookup("canvas_view") is False
-    assert box.lookup("remind") is True
-    assert box.lookup("cancel_reminder") is True
+    assert box.lookup("schedule_wakeup") is True
     assert box.lookup("plans") is True
     assert box.lookup("merge_plans") is True
     assert box.lookup("delegate") is False
@@ -218,24 +214,21 @@ def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
 
 
 def test_remind_is_offered_only_with_intents(tmp_path):
-    assert "remind" not in _toolbox().verbs()
+    assert "schedule_wakeup" not in _toolbox().verbs()
     notes = Intents(tmp_path / "intents.json")
-    assert "remind" in _toolbox(reminders=notes).verbs()
+    assert "schedule_wakeup" in _toolbox(reminders=notes).verbs()
 
 
 def test_reminder_management_is_offered_only_with_intents(tmp_path):
-    assert "list_reminders" not in _toolbox().verbs()
-    assert "cancel_reminder" not in _toolbox().verbs()
+    assert "schedule_wakeup" not in _toolbox().verbs()
     notes = Intents(tmp_path / "intents.json")
-    verbs = _toolbox(reminders=notes).verbs()
-    assert "list_reminders" in verbs
-    assert "cancel_reminder" in verbs
+    assert "schedule_wakeup" in _toolbox(reminders=notes).verbs()
 
 
 async def test_recall_returns_the_memorys_answer():
     notebook = Notebook(found="Ти казав про це вчора.")
 
-    spoken = await _toolbox(memory=notebook)._run_recall(
+    spoken = await _toolbox(memory=notebook)._run_session_search(
         {"query": "файл", "when": "вчора"}
     )
 
@@ -489,29 +482,6 @@ def _with(bodies) -> Toolbox:
                    bodies=lambda: bodies)
 
 
-def test_read_body_is_offered_only_when_something_reads():
-    assert "read_body" in _with(_Bodies(_KITCHEN)).verbs()
-    only_changes = {"p": {"name": "реле", "skills": [{"name": "on", "effect": "change"}]}}
-    assert "read_body" not in _with(_Bodies(only_changes)).verbs()
-    assert "read_body" not in _with(None).verbs()
-    assert _with(None).read_only("read_body")
-
-
-async def test_read_body_asks_the_part_and_says_its_answer():
-    bodies = _Bodies(_KITCHEN)
-    _schema, run = _with(bodies).verbs()["read_body"]
-    assert await run({"part": "кухня", "skill": "temp"}) == "22.5 °C"
-    assert bodies.called == [("kitchen@mac", "temp", {})]
-
-
-async def test_read_body_never_changes_anything():
-    bodies = _Bodies(_KITCHEN)
-    _schema, run = _with(bodies).verbs()["read_body"]
-    said = await run({"part": "кухня", "skill": "on"})
-    assert "delegate" in said and bodies.called == []
-    assert "No body" in await run({"part": "спальня", "skill": "temp"})
-
-
 class FakePlans:
     def __init__(self) -> None:
         self.merged: tuple[str, str] | None = None
@@ -540,3 +510,79 @@ def test_plans_and_merge_are_offered_with_attention():
     assert answer
     assert plans.merged == ("plan:a", "plan:b")
     assert plans.label == "податки"
+
+
+async def test_body_skills_exposed_as_native_mcp_tools():
+    bodies = _Bodies({
+        "kitchen@mac": {
+            "name": "кухня",
+            "skills": [
+                {"name": "temp", "about": "Read temp", "effect": "read",
+                 "params": {"type": "object", "properties": {"unit": {"type": "string"}}}},
+                {"name": "ping", "about": "Ping", "effect": "harmless"},
+                {"name": "on", "about": "Turn on", "effect": "change"},
+            ],
+        },
+    })
+    box = _with(bodies)
+    verbs = box.verbs()
+    temp_name = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__temp"))
+    ping_name = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__ping"))
+    on_name = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__on"))
+
+    assert temp_name == "mcp__kitchen_mac__temp"
+    assert box.requires_approval(temp_name) is False
+    assert box.requires_approval(ping_name) is False
+    assert box.requires_approval(on_name) is True
+
+    # Voice toolset keeps mcp__* tools too.
+    voice_verbs = box.verbs(toolset="voice")
+    assert temp_name in voice_verbs and on_name in voice_verbs
+
+    schema, run_temp = verbs[temp_name]
+    assert "unit" in schema["function"]["parameters"]["properties"]
+    assert await run_temp({"unit": "C"}) == "22.5 °C"
+    assert bodies.called == [("kitchen@mac", "temp", {"unit": "C"})]
+
+
+async def test_native_hands_run_direct_skill_blocks_banned_and_runs_safe(tmp_path):
+    from heare import native_hands
+
+    ok_bad, msg_bad = await native_hands.run_direct_skill({"command": "sudo ls"})
+    assert ok_bad is False
+    assert "Not done:" in msg_bad
+
+    ok_good, msg_good = await native_hands.run_direct_skill(
+        {"command": "echo ok", "cwd": str(tmp_path)},
+    )
+    assert ok_good is True
+    assert "exit 0" in msg_good
+    assert "ok" in msg_good
+
+
+async def test_native_hands_read_skills(tmp_path):
+    from heare import native_hands
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    sample = sub / "hello.txt"
+    sample.write_text("alpha\nbeta target\ngamma\n", encoding="utf-8")
+
+    ok_dir, out_dir = await native_hands.run_direct_skill(
+        {"path": str(tmp_path)}, "list_dir"
+    )
+    assert ok_dir is True
+    assert "sub/" in out_dir
+
+    ok_read, out_read = await native_hands.run_direct_skill(
+        {"path": str(sample), "start_line": 2, "end_line": 3}, "read_file"
+    )
+    assert ok_read is True
+    assert "2: beta target" in out_read
+    assert "1: alpha" not in out_read
+
+    ok_grep, out_grep = await native_hands.run_direct_skill(
+        {"pattern": "target", "path": str(tmp_path)}, "grep"
+    )
+    assert ok_grep is True
+    assert "hello.txt:2: beta target" in out_grep

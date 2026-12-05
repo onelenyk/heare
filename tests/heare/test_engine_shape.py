@@ -10,7 +10,7 @@ from pathlib import Path
 
 ENGINE = (
     Path(__file__).resolve().parents[2]
-    / "packages" / "heare-brain" / "heare" / "engine" / "engine.py"
+    / "packages" / "heare-brain" / "heare" / "proactive" / "engine.py"
 )
 # 580: 11 November 2026, +35 for listing attention's entries to the model
 # and merging two that are the same unfinished thing. The merge is attention's;

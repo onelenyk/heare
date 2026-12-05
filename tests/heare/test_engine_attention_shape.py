@@ -2,7 +2,7 @@
 
 A feature that grows by adding modules spreads through the app. Attention
 grows by one row in its own table, and this file holds the edge of that
-room: nothing outside ``engine/`` may import it, and its public methods are
+room: nothing outside ``proactive/`` may import it, and its public methods are
 exactly the ones the engine already uses — a new one is a decision, not a
 drift. The same idea as ``test_dependencies.py``, one room smaller.
 """
@@ -13,11 +13,11 @@ import ast
 import inspect
 from pathlib import Path
 
-from heare.engine.attention import Attention
+from heare.proactive.attention import Attention
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGES = ROOT / "packages"
-ENGINE = PACKAGES / "heare-brain" / "heare" / "engine"
+ENGINE = PACKAGES / "heare-brain" / "heare" / "proactive"
 ATTENTION = ENGINE / "attention.py"
 
 # Room to finish a thought, not to grow a wing. Raised deliberately, with a
@@ -46,13 +46,13 @@ def _attention_names(path: Path) -> set[str]:
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name == "heare.engine.attention" or alias.name.startswith("heare.engine.attention."):
+                if alias.name == "heare.proactive.attention" or alias.name.startswith("heare.proactive.attention."):
                     found.add("*")
         elif isinstance(node, ast.ImportFrom) and not node.level:
             module = node.module or ""
-            if module == "heare.engine.attention":
+            if module == "heare.proactive.attention":
                 found.update(alias.name for alias in node.names)
-            elif module == "heare.engine":
+            elif module == "heare.proactive":
                 found.update(alias.name for alias in node.names if alias.name == "Attention")
     return found
 
@@ -65,7 +65,7 @@ def test_only_the_engine_imports_the_attention():
         and ENGINE not in path.parents
         and _attention_names(path)
     ]
-    assert not guilty, f"attention leaks outside engine/: {guilty}"
+    assert not guilty, f"attention leaks outside proactive/: {guilty}"
 
 
 def test_attention_offers_nothing_but_what_the_engine_uses():

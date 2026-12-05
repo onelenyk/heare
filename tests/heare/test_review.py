@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 import stat
@@ -10,7 +9,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from heare.brain import next_review_at, next_review_day
+from heare.sleep import next_review_at, next_review_day
 from heare.memory.book import Book
 from heare.memory.contracts import (
     CONFIRMED,
@@ -494,17 +493,21 @@ def test_next_review_day_with_a_future_marker_is_none():
 async def test_review_once_reviews_yesterday_and_marks_it(tmp_path, monkeypatch):
     from heare.brain import Brain
     from heare.config import Settings
+    from heare.sleep import Sleep
 
     brain = object.__new__(Brain)
     brain.settings = Settings(memory_dir=tmp_path, review_hour=4)
-    brain._review_lock = asyncio.Lock()
+    brain.sleep = Sleep(
+        settings=brain.settings, facts=None, journal=None,
+        profile=None, model=None, chat=None,
+    )
     asked: list[date | None] = []
 
     async def fake(day: date | None = None) -> ReviewReport:
         asked.append(day)
         return ReviewReport(considered=1, added=1)
 
-    monkeypatch.setattr(brain, "review_now", fake)
+    monkeypatch.setattr(brain.sleep, "review_now", fake)
 
     run = await brain.review_once()
 
@@ -526,10 +529,14 @@ async def test_review_now_says_when_today_was_already_reviewed(tmp_path):
     from heare.config import Settings
     from heare.core.i18n import _ as said
     from heare.features import build_features
+    from heare.sleep import Sleep
 
     brain = object.__new__(Brain)
     brain.settings = Settings(memory_dir=tmp_path, review_hour=4)
-    brain._review_lock = asyncio.Lock()
+    brain.sleep = Sleep(
+        settings=brain.settings, facts=None, journal=None,
+        profile=None, model=None, chat=None,
+    )
     brain.core = SimpleNamespace(
         state=SimpleNamespace(emit=lambda kind, **data: None))
     today = date.today()
@@ -550,17 +557,21 @@ async def test_review_now_says_when_today_was_already_reviewed(tmp_path):
 async def test_a_failed_review_is_retried_and_not_marked(tmp_path, monkeypatch):
     from heare.brain import Brain
     from heare.config import Settings
+    from heare.sleep import Sleep
 
     brain = object.__new__(Brain)
     brain.settings = Settings(memory_dir=tmp_path, review_hour=4)
-    brain._review_lock = asyncio.Lock()
+    brain.sleep = Sleep(
+        settings=brain.settings, facts=None, journal=None,
+        profile=None, model=None, chat=None,
+    )
     asked: list[date | None] = []
 
     async def fake(day: date | None = None) -> ReviewReport:
         asked.append(day)
         return ReviewReport(error="boom")
 
-    monkeypatch.setattr(brain, "review_now", fake)
+    monkeypatch.setattr(brain.sleep, "review_now", fake)
 
     first = await brain.review_once()
     second = await brain.review_once()

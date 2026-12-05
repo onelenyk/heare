@@ -8,11 +8,11 @@ from datetime import date, datetime, time
 
 import pytest
 
-from heare import brain
+from heare import brain, sleep
 from heare.channels.voice.wake_phrases import wake_phrases
 from heare.config import Settings
 from heare.core import Message, i18n
-from heare.prompt import persona
+from heare.reactive.agent.prompt import persona
 from tests.heare.fakes import Page, Script
 
 
@@ -98,20 +98,20 @@ async def test_a_bad_review_hour_does_not_kill_the_brain(tmp_path, monkeypatch, 
     path.write_text("review_hour = 25\n", encoding="utf-8")
     settings = Settings(path=path, memory_dir=tmp_path / "memory")
     noon = datetime.combine(date.today(), time(hour=12)).timestamp()
-    monkeypatch.setattr(brain.clock, "time", lambda: noon)
+    monkeypatch.setattr(sleep.clock, "time", lambda: noon)
 
     class Loop:
         def __init__(self) -> None:
-            self.settings = settings
+            self._settings = settings
             self.calls = 0
 
         async def review_once(self):
             self.calls += 1
-            return brain.ReviewRun(already=True)
+            return sleep.ReviewRun(already=True)
 
     loop = Loop()
-    with caplog.at_level(logging.WARNING, logger="heare.brain"):
-        task = asyncio.create_task(brain.Brain._review(loop))
+    with caplog.at_level(logging.WARNING, logger="heare.sleep"):
+        task = asyncio.create_task(sleep.Sleep.run_review(loop))
         await asyncio.sleep(0.05)
         assert not task.done()
         assert loop.calls >= 1

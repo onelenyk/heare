@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from heare import config
 from heare.core import i18n
-from heare.language import en, for_language, uk
+from heare.reactive.agent.language import en, for_language, uk
 
 SHIPPED_DEFAULT = (config.DEFAULTS["language"], i18n.DEFAULT)
 

@@ -39,10 +39,10 @@
 | Поняття | Зараз | Має бути | Чому |
 |---|---|---|---|
 | `pid` (`канал@машина`) | реєстр, довіра, скіли | **+ ідентичність руки** | унікальний, довіряється по pid, уже на дроті |
-| канал (`native-hands`, `opencode`) | і вид, і ідентичність | тільки **вид** | один рід рук може стояти на багатьох машинах |
+| канал (`native-hands`, `omp`) | і вид, і ідентичність | тільки **вид** | один рід рук може стояти на багатьох машинах |
 | `Executor` | `name`, `about` | **+ `id`, `machine`** | ядро адресує екземпляр, не знаючи реєстру |
 | `core.executors` | ключ-канал | ключ-**pid** | дві машини живуть поруч |
-| `Task.executor` | канал | **pid** (`opencode@mac`) | картка й питання дозволу називають машину |
+| `Task.executor` | канал | **pid** (`omp@mac`) | картка й питання дозволу називають машину |
 | claim/step/permit/result | шукає за `name` | за **`request["part"]`** | двері вже автентифікували руку |
 | події | частина чує весь канал | **руки — лише адресоване** | близнюки перестають чути одне одного |
 | голос/вихід | один на канал | **лишається** | один голос на кімнату |
@@ -141,8 +141,8 @@
 Список рук в описі `delegate` (англійською, як усе, що читає модель):
 
 ```
-- server: native-hands@server — quick acts on the bodies; runs commands on its own machine.
-- mac: opencode@mac — an agent in the terminal: code, files, commands, web search.
+- server: native-hands@server — runs direct machine skills on this host: read_file, list_dir, grep, and run (/bin/sh).
+- mac: omp@mac — an agent in the terminal: code, files, commands, web search.
 ```
 
 Формат рядка: `- {machine}: {pid} — {about}`. Параметр:
@@ -154,13 +154,14 @@
 }
 ```
 
-`native_hands.ABOUT` стає нейтральним: «…on its own machine: files, commands,
-reports…». Ім'я машини — те, під яким її спарували (`machine_name`, суфікс
-pid); у список іде лише ім'я, ніколи токен.
+`native_hands.ABOUT` стає нейтральним: «runs direct machine skills on this
+host: read_file, list_dir, grep, and run (/bin/sh)». Ім'я машини — те, під
+яким її спарували (`machine_name`, суфікс pid); у список іде лише ім'я,
+ніколи токен.
 
 Пульт структурно не міняється: картки вже ключовані за pid і згруповані за
 `host`, тож дві руки одного каналу — дві картки під своїми машинами; рядок
-задачі, дозвіл і питання показують pid (`opencode@mac`).
+задачі, дозвіл і питання показують pid (`omp@mac`).
 
 ## 3. Не робимо
 

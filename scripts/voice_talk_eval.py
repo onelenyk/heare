@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from heare.config import Settings  # noqa: E402
 from heare.core import Message, i18n  # noqa: E402
-from heare.model.chat import Chat  # noqa: E402
+from heare.reactive.agent.chat import Chat  # noqa: E402
 from voice_eval import _assemble, _load, _score  # noqa: E402
 
 TALKS = Path(__file__).resolve().parents[1] / "tests/heare/evals/voice_talks.jsonl"

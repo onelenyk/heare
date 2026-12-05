@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from heare.prompt import persona
+from heare.reactive.agent.prompt import persona
 from heare.laws import TEXT
 
 
@@ -29,5 +29,5 @@ async def test_the_laws_come_after_the_rules_and_the_name(
 async def test_the_body_stands_in_the_prompt_with_the_rules_once():
     text = await persona.prompt(parts={"a": {"name": "панель", "state": "approved"}})
     assert "- панель" in text
-    assert "not the Mac's screen" in text and text.count("read_body") == 1
+    assert "not the Mac's screen" in text and text.count("mcp__*") == 1
 

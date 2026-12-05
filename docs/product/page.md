@@ -46,7 +46,7 @@
   Налаштувань; демо `?demo=1`; мобільне 390. Дозволи, питання, запущені руки
   й наміри — картками в `#hold` у стрічці (лічильник на обличчі). Деталі й відхилення —
   [page-redesign/implementation.md](page-redesign/implementation.md).
-- `packages/heare-brain/heare/api/server.py` віддає сторінку й API; `page.html`
+- `packages/heare-hub/heare/api/server.py` віддає сторінку й API; `page.html`
   показує стан, стрічку й керування. Сторінка читає **потік**
   (`GET /api/events`, SSE) і опитує стан; вона **реєструється** як частина
   каналу `web`.

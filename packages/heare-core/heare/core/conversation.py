@@ -106,7 +106,7 @@ LOOK_TOTAL_CHARS = 6000
 
 class NoWords:
     """The language the core has when it is handed none: nothing is a
-    command and nothing is a promise. A real one (``heare.language.uk``)
+    command and nothing is a promise. A real one (``heare.reactive.agent.language.uk``)
     is given by whoever assembles the app; the core holds no words."""
 
     def is_halt(self, text: str, names: frozenset = frozenset()) -> bool:
@@ -211,7 +211,7 @@ class Core:
         permission_reminder: float = PERMISSION_REMINDER_S,
         judge: str | Callable[[], str] = JUDGE,
         words: object | Callable[[], object] | None = None,
-        fit: Callable[[str, list[dict]], tuple[str, list[dict]]] | None = None,
+        fit: Callable[[str, list[dict]], tuple[str, list[dict]]] | None = None, auto_recall: bool = True,
     ) -> None:
         """names: the assistant's own name in every spelling, lower case.
         It is not a word of a command: «Дока, стоп» is «стоп». ``judge`` and
@@ -224,7 +224,7 @@ class Core:
         self.permission_reminder = permission_reminder
         self._judge = judge
         self._words = words or NoWords()
-        self._fit = fit
+        self._fit, self._auto_recall = fit, auto_recall
         self.state = State()
         self.port = _Port(self)
         self.history: list[dict] = []
@@ -248,6 +248,8 @@ class Core:
         self._origin = ""
         self._ids = itertools.count(1)
         self._jobs: dict[int, asyncio.Task] = {}
+        self._work_done: dict[int, asyncio.Event] = {}
+        self._inline_waiters: set[int] = set()
         self._permission: Permission | None = None
         self._answered: asyncio.Future | None = None
         self._question: Question | None = None
@@ -313,6 +315,7 @@ class Core:
         """Stop the reply and all work, now, without a word: the button's
         «стоп». Returns how many tasks were called off."""
         await self._interrupt()
+        self._clear_interrupt()
         called_off = self.stop_all()
         self.state.emit("halted", tasks=called_off)
         self._refresh()
@@ -519,10 +522,17 @@ class Core:
             turn.cancel()
             await asyncio.gather(turn, return_exceptions=True)
 
+    def _clear_interrupt(self) -> None:
+        self._pending_interrupt = None
+        if self.state.approval is not None:
+            self.state.approval = None
+            self.state.emit("approval_closed")
+
     async def _halt(self, message: Message) -> None:
         """«Стоп» as a turn: the reply and the work stop, and it says so.
         Never sent to the model — a command has to work every time."""
         await self._interrupt()
+        self._clear_interrupt()
         called_off = self.stop_all()
         await self._keep("user", message.text, message.channel)
         self.history.append({"role": "user", "content": message.text})
@@ -578,7 +588,7 @@ class Core:
         # answer — and every such reply cost a second of waiting.)
         judged = not message.addressed
         system = await self.system()
-        if self.memory is not None and self.words.recall_cue(message.text):
+        if self._auto_recall and self.memory is not None and self.words.recall_cue(message.text):
             try:
                 found = await self.memory.recall(message.text)
             except Exception:
@@ -609,7 +619,18 @@ class Core:
         try:
             started = time.monotonic()
             self._turn_started, self._first_word = started, None
-            reply, calls, outcome, broke = await self._voice(out, messages, judged)
+            intr = getattr(self, "_pending_interrupt", None)
+            if (intr is not None and not judged and message.person
+                    and hasattr(self.model, "resume")
+                    and self.words.consent(message.text, self.names) is not None):
+                self._clear_interrupt()
+                reply, calls, outcome, broke = await self._voice(
+                    out, messages, judged, resume_answer=message.text,
+                    resume_thread=intr.get("thread_id"))
+            else:
+                if not judged and message.person:
+                    self._clear_interrupt()
+                reply, calls, outcome, broke = await self._voice(out, messages, judged)
             if judged:
                 if not reply and not calls:
                     # It chose silence. Nothing is kept: what was not
@@ -680,8 +701,8 @@ class Core:
         self.state.emit("said", **said)
 
         if (
-            failure is None and not calls and message.person
-            and outcome != "stopped" and self._verbs()
+            failure is None and not calls and not getattr(self, "_acted_internally", False)
+            and message.person and outcome != "stopped" and self._verbs()
         ):
             if self.words.promises_work(reply) or (
                 len(self._acknowledging()) > 2 and self.words.claims_done(reply)
@@ -758,19 +779,14 @@ class Core:
         if must_answer:
             reply, calls, outcome, broke = await self._voice(
                 out if judged else None,
-                [*messages, {"role": "user", "content": FORCE_ANSWER}],
-                judged,
-                verbs=[],
-            )
+                [*messages, {"role": "user", "content": FORCE_ANSWER}], judged, verbs=[])
             calls = []
         return reply, calls, outcome, broke, spent
 
     async def _voice(
-        self,
-        out: Output | None,
-        messages: list[dict],
-        may_be_silent: bool = False,
-        verbs: list[dict] | None = None,
+        self, out: Output | None, messages: list[dict], may_be_silent: bool = False,
+        verbs: list[dict] | None = None, *, resume_answer: str | None = None,
+        resume_thread: str | None = None,
     ) -> tuple[str, list[dict], str, bool]:
         """The model's reply, delivered while it is written. Returns the
         text, the verbs it called, how delivery ended, and whether the
@@ -786,13 +802,39 @@ class Core:
         held, decided = "", not may_be_silent
         schemas = self._schemas() if verbs is None else verbs
         (self.last_context or {})["verbs"] = schemas
+        self._acted_internally = False
 
         async def pieces() -> AsyncIterator[str]:
             nonlocal broke, held, decided
             try:
-                async for event in self.model.reply(messages, schemas):
+                stream = (
+                    self.model.resume(resume_answer, thread_id=resume_thread)
+                    if resume_answer is not None
+                    else self.model.reply(messages, schemas)
+                )
+                async for event in stream:
                     kind = event.get("type")
-                    if kind == "delta":
+                    if kind == "acted":
+                        self._acted_internally = True
+                    elif kind == "thinking":
+                        chunk_t = str(event.get("text", ""))
+                        if chunk_t:
+                            self.state.emit("thinking", text=chunk_t)
+                    elif kind == "interrupt":
+                        self._pending_interrupt = event
+                        payload = event.get("payload") or {}
+                        ask = str(payload.get("reason") or "").strip()
+                        self.state.approval = {"tool": str(payload.get("tool") or ""), "reason": ask, "thread_id": str(event.get("thread_id") or "")}
+                        self.state.emit("approval", **self.state.approval)
+                        if ask:
+                            if not parts and out is not None:
+                                self.state.set_phase("speaking")
+                                if self._first_word is None:
+                                    self._first_word = time.monotonic()
+                            decided = True
+                            parts.append(ask)
+                            yield ask
+                    elif kind == "delta":
                         text = event["text"]
                         if not decided:
                             held += text
@@ -1014,12 +1056,14 @@ class Core:
                     verb=verb, session=session)
         # A continuation keeps context, never permission.
         self.state.tasks[task.id] = task
+        self._work_done[task.id] = asyncio.Event()
         job = asyncio.create_task(self._work(task), name=f"task-{task.id}")
         self._jobs[task.id] = job
         job.add_done_callback(lambda _: self._jobs.pop(task.id, None))
         return task
 
     async def _work(self, task: Task) -> None:
+        done_ev = self._work_done.get(task.id)
         try:
             if task.verb:
                 # An order is not routed and not reworded: it names its hands.
@@ -1041,6 +1085,9 @@ class Core:
         except asyncio.CancelledError:
             task.status = "stopped"
             task.ended = time.time()
+            if done_ev is not None:
+                done_ev.set()
+            self._work_done.pop(task.id, None)
             self.state.emit("task", **task.view())
             raise
         except TimeoutError:
@@ -1050,8 +1097,14 @@ class Core:
         except Exception as exc:  # failed work must still be reported
             logger.exception("task %d failed: %.120s", task.id, task.request)
             task.status, task.result = "failed", f"Failed: {exc}"
-        if task.status == "stopped":
-            news = task.result
+        task.ended = time.time()
+        if done_ev is not None:
+            done_ev.set()
+        self._work_done.pop(task.id, None)
+        if task.id in self._inline_waiters:
+            await asyncio.sleep(0)
+        if task.status == "stopped" or getattr(task, "_inline_consumed", False):
+            news = "" if getattr(task, "_inline_consumed", False) else task.result
         else:
             try:
                 news = await self.delegator.brief(task)
@@ -1061,12 +1114,30 @@ class Core:
         # Named only when others are still running: one result needs no
         # label, two arriving out of order cannot be told apart without.
         others = any(t.status == "running" for t in self.state.tasks.values())
-        tag = f" [{task.request[:40]}]" if others else ""
-        task.ended = time.time()
+        tag = f" [{task.request[:40]}]" if (others and news) else ""
         # The engine delivers it: the core says only that a piece of work
         # ended and what came of it, and never puts it into the conversation
         # itself. Delivery is the engine's job now — see docs/engine.md, D3.
         self.state.emit("task", **task.view(), news=f"{tag} {news}".strip())
+
+    async def wait_task(self, task_id: int, timeout: float = 1.8) -> Task | None:
+        """Wait briefly for a fast hand task; if it finishes in time, mark it inline."""
+        task = self.state.tasks.get(task_id)
+        if task is None:
+            return None
+        done_ev = self._work_done.get(task_id)
+        if done_ev is not None and not done_ev.is_set():
+            self._inline_waiters.add(task_id)
+            try:
+                await asyncio.wait_for(done_ev.wait(), timeout=timeout)
+            except TimeoutError:
+                return None
+            finally:
+                self._inline_waiters.discard(task_id)
+        if task.status in ("done", "failed"):
+            task._inline_consumed = True  # type: ignore[attr-defined]  # internal mark for _work
+            return task
+        return None
 
     def stop_task(self, task_id: int) -> bool:
         job = self._jobs.get(task_id)

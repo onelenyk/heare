@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-15 21:14+0200\n"
+"POT-Creation-Date: 2026-12-05 17:42+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -396,6 +396,10 @@ msgstr ""
 msgid "The brain does not answer at {url}"
 msgstr ""
 
+#, python-brace-format
+msgid "Allow {name}{detail}?"
+msgstr ""
+
 msgid "put back the last change"
 msgstr ""
 
@@ -502,6 +506,497 @@ msgid "forgotten"
 msgstr ""
 
 msgid "profile"
+msgstr ""
+
+msgid "not checked — saved"
+msgstr ""
+
+msgid "no connection to the provider — check the internet"
+msgstr ""
+
+msgid "the key does not fit"
+msgstr ""
+
+#, python-brace-format
+msgid "the provider answered {code}"
+msgstr ""
+
+msgid "alive"
+msgstr ""
+
+#, python-brace-format
+msgid "Reminder: {what}"
+msgstr ""
+
+msgid "as asked"
+msgstr ""
+
+msgid "not sure"
+msgstr ""
+
+msgid "the judge did not answer"
+msgstr ""
+
+msgid "No hands are connected now."
+msgstr ""
+
+#, python-brace-format
+msgid "No such hands: {hand}."
+msgstr ""
+
+#, python-brace-format
+msgid "Which hands? {hands}."
+msgstr ""
+
+msgid "Nothing to plan: the task was empty."
+msgstr ""
+
+msgid "Asked the hands for a plan."
+msgstr ""
+
+msgid "Asked the hands what they did lately."
+msgstr ""
+
+msgid "Nothing to do: the task was empty."
+msgstr ""
+
+msgid "Which piece of work? Ask what the hands did lately first."
+msgstr ""
+
+msgid "Asked the hands to go on with it."
+msgstr ""
+
+msgid "Asked the hands to put it back."
+msgstr ""
+
+msgid "Say when to remind you."
+msgstr ""
+
+msgid "That time has passed."
+msgstr ""
+
+msgid "I do not remind that far ahead."
+msgstr ""
+
+msgid "What should I remind you of?"
+msgstr ""
+
+msgid "Say which reminder to cancel."
+msgstr ""
+
+msgid "Cancelled."
+msgstr ""
+
+msgid "I did not find that reminder."
+msgstr ""
+
+#, python-brace-format
+msgid "The hands on {where} are not connected."
+msgstr ""
+
+msgid "No hands are here."
+msgstr ""
+
+msgid "No plans are open."
+msgstr ""
+
+msgid "Merged."
+msgstr ""
+
+msgid "No such plan."
+msgstr ""
+
+msgid "Stopped."
+msgstr ""
+
+msgid "Nothing was running."
+msgstr ""
+
+msgid "Print"
+msgstr ""
+
+msgid "State"
+msgstr ""
+
+msgid "listening to the terminal"
+msgstr ""
+
+msgid "silent"
+msgstr ""
+
+msgid "you: "
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Binary"
+msgstr ""
+
+msgid "empty — find it yourself"
+msgstr ""
+
+msgid "Folder"
+msgstr ""
+
+msgid "empty — ~/heare-work; a real project folder works too"
+msgstr ""
+
+msgid "Found"
+msgstr ""
+
+msgid "not found"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "empty — omp's own default"
+msgstr ""
+
+msgid "Sign-in"
+msgstr ""
+
+msgid "CLI login"
+msgstr ""
+
+msgid "Own token"
+msgstr ""
+
+msgid "the last one"
+msgstr ""
+
+msgid "Continue"
+msgstr ""
+
+msgid "pick a key"
+msgstr ""
+
+msgid "Key"
+msgstr ""
+
+msgid "Token"
+msgstr ""
+
+msgid "present (from the environment)"
+msgstr ""
+
+msgid "present (in Keychain)"
+msgstr ""
+
+msgid "pick one"
+msgstr ""
+
+msgid "Provider"
+msgstr ""
+
+msgid "Sign in"
+msgstr ""
+
+msgid "paste the key omp asks for"
+msgstr ""
+
+msgid "no provider signed in"
+msgstr ""
+
+msgid "Check"
+msgstr ""
+
+msgid "Checks"
+msgstr ""
+
+msgid "Careful — asks about every change"
+msgstr ""
+
+msgid "Normal — weighs itself whether to ask"
+msgstr ""
+
+msgid "Auto — asks nothing"
+msgstr ""
+
+#, python-brace-format
+msgid "I do not know that order: {verb}."
+msgstr ""
+
+#, python-brace-format
+msgid "unknown agent {kind}"
+msgstr ""
+
+#, python-brace-format
+msgid "no agent {kind}: {binary} not found — set the path in the settings"
+msgstr ""
+
+#, python-brace-format
+msgid "agent {kind} is not in the table"
+msgstr ""
+
+msgid "no agent found — see ⚙"
+msgstr ""
+
+msgid "Take work"
+msgstr ""
+
+msgid "Mode"
+msgstr ""
+
+msgid "Agent"
+msgstr ""
+
+msgid "waiting"
+msgstr ""
+
+msgid "not ready"
+msgstr ""
+
+msgid "Price"
+msgstr ""
+
+msgid "Plan"
+msgstr ""
+
+msgid "Agent's sessions"
+msgstr ""
+
+msgid "Terminal"
+msgstr ""
+
+msgid "no omp: set the path in the settings"
+msgstr ""
+
+msgid "paste the key"
+msgstr ""
+
+msgid "Signed in."
+msgstr ""
+
+msgid "Not signed in:"
+msgstr ""
+
+msgid "pick a provider first"
+msgstr ""
+
+msgid "signing in…"
+msgstr ""
+
+msgid "will apply the settings once free"
+msgstr ""
+
+#, python-brace-format
+msgid "taken {id}: {what}"
+msgstr ""
+
+msgid "Could not branch the work."
+msgstr ""
+
+#, python-brace-format
+msgid "done {id}: {status} {what}"
+msgstr ""
+
+#, python-brace-format
+msgid "hands: {name}"
+msgstr ""
+
+#, python-brace-format
+msgid "no agent: {binary} not found"
+msgstr ""
+
+#, python-brace-format
+msgid "agent's home: {where}"
+msgstr ""
+
+#, python-brace-format
+msgid "no key {name}; known: {known}"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} (not shown): "
+msgstr ""
+
+msgid "nothing entered — not saved"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} is saved on {host}. The hands take it when they start again: after any change in ⚙ or a restart."
+msgstr ""
+
+msgid "save the agent's token on this machine"
+msgstr ""
+
+msgid "sign the agent in to its own home"
+msgstr ""
+
+msgid "hands: new settings, starting again"
+msgstr ""
+
+#, python-brace-format
+msgid "({n} more times in {m} min)"
+msgstr ""
+
+#, python-brace-format
+msgid "no key ({file}) — waiting for the brain to make one"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain refused the key ({code}) — the machine may be paired with another brain"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain has no such route ({code}) — it may be another version"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain answered {code}"
+msgstr ""
+
+#, python-brace-format
+msgid "keys are not borrowed over plain http: {base}"
+msgstr ""
+
+msgid "waiting for the keys to be allowed on the page…"
+msgstr ""
+
+msgid "waiting to be approved on the page…"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain does not answer at {base} yet — waiting"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain does not answer at {base}: {why}"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain did not approve: {why}"
+msgstr ""
+
+msgid "rejected"
+msgstr ""
+
+msgid "Something went wrong — I could not answer."
+msgstr ""
+
+msgid "Okay."
+msgstr ""
+
+msgid "Okay, I won't."
+msgstr ""
+
+msgid "I do not know that action."
+msgstr ""
+
+msgid "That did not work. Try again."
+msgstr ""
+
+msgid "The hands did not answer in time."
+msgstr ""
+
+#, python-brace-format
+msgid "{who} wants to: {what}. I ask because {why}. Allow?"
+msgstr ""
+
+#, python-brace-format
+msgid "{who} asks leave to make changes for this work. It starts with: {what}. Allow?"
+msgstr ""
+
+#, python-brace-format
+msgid "Still waiting: {who} asks leave. Allow?"
+msgstr ""
+
+#, python-brace-format
+msgid "{who} asks: {what}"
+msgstr ""
+
+msgid "Look"
+msgstr ""
+
+msgid "Sees"
+msgstr ""
+
+msgid "quiet"
+msgstr ""
+
+msgid "eyes: looking around"
+msgstr ""
+
+msgid "Deliver"
+msgstr ""
+
+msgid "The brain is not connected yet."
+msgstr ""
+
+msgid "Could not read brain state."
+msgstr ""
+
+#, python-brace-format
+msgid "Brain: {name} | phase: {phase} | running tasks: {count}"
+msgstr ""
+
+#, python-brace-format
+msgid "Working: {verb}…"
+msgstr ""
+
+#, python-brace-format
+msgid "Permission required: {what}"
+msgstr ""
+
+msgid "Allow"
+msgstr ""
+
+msgid "Deny"
+msgstr ""
+
+msgid "Your input is needed."
+msgstr ""
+
+#, python-brace-format
+msgid "Access denied. Your Telegram ID: {id}"
+msgstr ""
+
+msgid "Access denied."
+msgstr ""
+
+msgid "Allowed."
+msgstr ""
+
+msgid "Denied."
+msgstr ""
+
+msgid "Could not send decision."
+msgstr ""
+
+msgid "Session switched."
+msgstr ""
+
+msgid "Failed to switch session."
+msgstr ""
+
+#, python-brace-format
+msgid "Switched to session {id}."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Connected to {name}.\n"
+"Commands: /status, /stop, /new, /sessions, /help"
+msgstr ""
+
+msgid "Nothing is running."
+msgstr ""
+
+msgid "Started a new session."
+msgstr ""
+
+msgid "Could not create a session."
+msgstr ""
+
+msgid "No sessions yet."
+msgstr ""
+
+msgid "Choose a session:"
 msgstr ""
 
 msgid "this is not a heare backup: no description inside"
@@ -648,6 +1143,21 @@ msgstr ""
 msgid "Values are never shown — only where a key comes from."
 msgstr ""
 
+msgid "Telegram"
+msgstr ""
+
+msgid "enable Telegram gateway"
+msgstr ""
+
+msgid "allowed Telegram IDs"
+msgstr ""
+
+msgid "e.g. 123456789"
+msgstr ""
+
+msgid "Set TELEGRAM_BOT_TOKEN under Keys above."
+msgstr ""
+
 msgid "Devices"
 msgstr ""
 
@@ -760,9 +1270,6 @@ msgid "a code was just sent — wait a minute"
 msgstr ""
 
 msgid "no Telegram chat is set up — use heare-brain code in the terminal"
-msgstr ""
-
-msgid "waiting"
 msgstr ""
 
 msgid "listening to you"
@@ -889,13 +1396,16 @@ msgstr ""
 msgid "HANDS ASK FOR PERMISSION"
 msgstr ""
 
-msgid "Allow"
-msgstr ""
-
 msgid "Not now"
 msgstr ""
 
 msgid "full screen"
+msgstr ""
+
+msgid "Page"
+msgstr ""
+
+msgid "Chat"
 msgstr ""
 
 msgid "Doka"
@@ -1145,9 +1655,6 @@ msgstr ""
 msgid "cube · pause off screen"
 msgstr ""
 
-msgid "quiet"
-msgstr ""
-
 msgid "you are here"
 msgstr ""
 
@@ -1156,6 +1663,21 @@ msgid "replies: {n}"
 msgstr ""
 
 msgid "looking in memory"
+msgstr ""
+
+msgid "searching past sessions"
+msgstr ""
+
+msgid "updating memory"
+msgstr ""
+
+msgid "reading local skills"
+msgstr ""
+
+msgid "searching the web"
+msgstr ""
+
+msgid "reading a web page"
 msgstr ""
 
 msgid "checking the reminders"
@@ -1171,6 +1693,9 @@ msgid "setting a reminder"
 msgstr ""
 
 msgid "cancelling a reminder"
+msgstr ""
+
+msgid "scheduling a wakeup"
 msgstr ""
 
 msgid "Earlier"
@@ -1291,10 +1816,6 @@ msgstr ""
 msgid "HANDS"
 msgstr ""
 
-#, python-brace-format
-msgid "{who} asks: {what}"
-msgstr ""
-
 msgid "Answer…"
 msgstr ""
 
@@ -1331,12 +1852,6 @@ msgstr ""
 msgid "executor"
 msgstr ""
 
-msgid "Page"
-msgstr ""
-
-msgid "Chat"
-msgstr ""
-
 msgid "CLI hands"
 msgstr ""
 
@@ -1355,7 +1870,7 @@ msgstr ""
 msgid "an agent acts in the system: code, files, commands"
 msgstr ""
 
-msgid "quick acts on the bodies: OLED, light, pins"
+msgid "local files and shell commands"
 msgstr ""
 
 msgid "a page in the browser"
@@ -1368,9 +1883,6 @@ msgid "connected"
 msgstr ""
 
 msgid "not connected"
-msgstr ""
-
-msgid "rejected"
 msgstr ""
 
 msgid "timed out"
@@ -1461,9 +1973,6 @@ msgid "Built-in · in the brain"
 msgstr ""
 
 msgid "journal, facts, profile"
-msgstr ""
-
-msgid "Model"
 msgstr ""
 
 msgid "served by the brain"
@@ -1912,11 +2421,14 @@ msgstr ""
 msgid "the list did not come — type the id."
 msgstr ""
 
-msgid "Saved. It counts from the next reply."
+msgid "Saved."
 msgstr ""
 
 #, python-brace-format
 msgid "Not saved: {why}"
+msgstr ""
+
+msgid "Saved. It counts from the next reply."
 msgstr ""
 
 #, python-brace-format
@@ -2092,394 +2604,6 @@ msgstr ""
 msgid "the app could not install the new version"
 msgstr ""
 
-#, python-brace-format
-msgid "Reminder: {what}"
-msgstr ""
-
-msgid "as asked"
-msgstr ""
-
-msgid "not sure"
-msgstr ""
-
-msgid "the judge did not answer"
-msgstr ""
-
-msgid "not checked — saved"
-msgstr ""
-
-msgid "no connection to the provider — check the internet"
-msgstr ""
-
-msgid "the key does not fit"
-msgstr ""
-
-#, python-brace-format
-msgid "the provider answered {code}"
-msgstr ""
-
-msgid "alive"
-msgstr ""
-
-#, python-brace-format
-msgid "The hands on {where} are not connected."
-msgstr ""
-
-msgid "No hands are here."
-msgstr ""
-
-msgid "This is not for the quick hands, and no other hands are here."
-msgstr ""
-
-#, python-brace-format
-msgid "No CLI hands on {where}."
-msgstr ""
-
-#, python-brace-format
-msgid "handed over from {name}"
-msgstr ""
-
-msgid "No hands are connected now."
-msgstr ""
-
-#, python-brace-format
-msgid "No such hands: {hand}."
-msgstr ""
-
-#, python-brace-format
-msgid "Which hands? {hands}."
-msgstr ""
-
-msgid "Nothing to plan: the task was empty."
-msgstr ""
-
-msgid "Asked the hands for a plan."
-msgstr ""
-
-msgid "What exactly should I recall?"
-msgstr ""
-
-msgid "What should I remind you of?"
-msgstr ""
-
-msgid "Say when to remind you."
-msgstr ""
-
-msgid "That time has passed."
-msgstr ""
-
-msgid "I do not remind that far ahead."
-msgstr ""
-
-msgid "Say which reminder to cancel."
-msgstr ""
-
-msgid "Cancelled."
-msgstr ""
-
-msgid "I did not find that reminder."
-msgstr ""
-
-msgid "Asked the hands what they did lately."
-msgstr ""
-
-msgid "Nothing to do: the task was empty."
-msgstr ""
-
-msgid "Which piece of work? Ask what the hands did lately first."
-msgstr ""
-
-msgid "Asked the hands to go on with it."
-msgstr ""
-
-msgid "No plans are open."
-msgstr ""
-
-msgid "Merged."
-msgstr ""
-
-msgid "No such plan."
-msgstr ""
-
-msgid "Stopped."
-msgstr ""
-
-msgid "Nothing was running."
-msgstr ""
-
-msgid "Asked the hands to put it back."
-msgstr ""
-
-msgid "Print"
-msgstr ""
-
-msgid "State"
-msgstr ""
-
-msgid "listening to the terminal"
-msgstr ""
-
-msgid "silent"
-msgstr ""
-
-msgid "you: "
-msgstr ""
-
-msgid "Type"
-msgstr ""
-
-msgid "Binary"
-msgstr ""
-
-msgid "empty — find it yourself"
-msgstr ""
-
-msgid "Folder"
-msgstr ""
-
-msgid "empty — ~/heare-work; a real project folder works too"
-msgstr ""
-
-msgid "Found"
-msgstr ""
-
-msgid "not found"
-msgstr ""
-
-msgid "Home"
-msgstr ""
-
-msgid "— as in the CLI —"
-msgstr ""
-
-msgid "the list did not come — type the id"
-msgstr ""
-
-msgid "Sign-in"
-msgstr ""
-
-msgid "CLI login"
-msgstr ""
-
-msgid "Own token"
-msgstr ""
-
-msgid "the last one"
-msgstr ""
-
-msgid "Continue"
-msgstr ""
-
-msgid "pick a key"
-msgstr ""
-
-msgid "Key"
-msgstr ""
-
-msgid "Token"
-msgstr ""
-
-msgid "present (from the environment)"
-msgstr ""
-
-msgid "present (in Keychain)"
-msgstr ""
-
-msgid "Login"
-msgstr ""
-
-msgid "empty — the native endpoint; only for a proxy"
-msgstr ""
-
-msgid "Check"
-msgstr ""
-
-msgid "Checks"
-msgstr ""
-
-#, python-brace-format
-msgid "unknown agent {kind}; known: {known}"
-msgstr ""
-
-#, python-brace-format
-msgid "no agent {kind}: {binary} not found — set the path in the settings"
-msgstr ""
-
-#, python-brace-format
-msgid "agent {kind} is not in the table"
-msgstr ""
-
-msgid "Careful — asks about every change"
-msgstr ""
-
-msgid "Normal — weighs itself whether to ask"
-msgstr ""
-
-msgid "Auto — asks nothing"
-msgstr ""
-
-#, python-brace-format
-msgid "I do not know that order: {verb}."
-msgstr ""
-
-msgid "no agent found — see ⚙"
-msgstr ""
-
-msgid "Take work"
-msgstr ""
-
-msgid "Mode"
-msgstr ""
-
-msgid "Agent"
-msgstr ""
-
-msgid "not ready"
-msgstr ""
-
-msgid "Price"
-msgstr ""
-
-msgid "Plan"
-msgstr ""
-
-msgid "Agent's sessions"
-msgstr ""
-
-msgid "Terminal"
-msgstr ""
-
-msgid "will apply the settings once free"
-msgstr ""
-
-#, python-brace-format
-msgid "taken {id}: {what}"
-msgstr ""
-
-msgid "Could not branch the work."
-msgstr ""
-
-#, python-brace-format
-msgid "done {id}: {status} {what}"
-msgstr ""
-
-#, python-brace-format
-msgid "hands: {name}"
-msgstr ""
-
-#, python-brace-format
-msgid "no agent: {binary} not found"
-msgstr ""
-
-#, python-brace-format
-msgid "agent's home: {where}"
-msgstr ""
-
-#, python-brace-format
-msgid "no key {name}; known: {known}"
-msgstr ""
-
-#, python-brace-format
-msgid "{name} (not shown): "
-msgstr ""
-
-msgid "nothing entered — not saved"
-msgstr ""
-
-#, python-brace-format
-msgid "{name} is saved on {host}. The hands take it when they start again: after any change in ⚙ or a restart."
-msgstr ""
-
-msgid "save the agent's token on this machine"
-msgstr ""
-
-msgid "sign the agent in to its own home"
-msgstr ""
-
-msgid "hands: new settings, starting again"
-msgstr ""
-
-#, python-brace-format
-msgid "({n} more times in {m} min)"
-msgstr ""
-
-#, python-brace-format
-msgid "no key ({file}) — waiting for the brain to make one"
-msgstr ""
-
-#, python-brace-format
-msgid "the brain refused the key ({code}) — the machine may be paired with another brain"
-msgstr ""
-
-#, python-brace-format
-msgid "the brain has no such route ({code}) — it may be another version"
-msgstr ""
-
-#, python-brace-format
-msgid "the brain answered {code}"
-msgstr ""
-
-#, python-brace-format
-msgid "keys are not borrowed over plain http: {base}"
-msgstr ""
-
-msgid "waiting for the keys to be allowed on the page…"
-msgstr ""
-
-msgid "waiting to be approved on the page…"
-msgstr ""
-
-#, python-brace-format
-msgid "the brain does not answer at {base} yet — waiting"
-msgstr ""
-
-#, python-brace-format
-msgid "the brain does not answer at {base}: {why}"
-msgstr ""
-
-#, python-brace-format
-msgid "the brain did not approve: {why}"
-msgstr ""
-
-msgid "Something went wrong — I could not answer."
-msgstr ""
-
-msgid "Okay."
-msgstr ""
-
-msgid "Okay, I won't."
-msgstr ""
-
-msgid "I do not know that action."
-msgstr ""
-
-msgid "That did not work. Try again."
-msgstr ""
-
-msgid "The hands did not answer in time."
-msgstr ""
-
-#, python-brace-format
-msgid "{who} wants to: {what}. I ask because {why}. Allow?"
-msgstr ""
-
-#, python-brace-format
-msgid "{who} asks leave to make changes for this work. It starts with: {what}. Allow?"
-msgstr ""
-
-#, python-brace-format
-msgid "Still waiting: {who} asks leave. Allow?"
-msgstr ""
-
-msgid "Look"
-msgstr ""
-
-msgid "Sees"
-msgstr ""
-
-msgid "eyes: looking around"
-msgstr ""
-
 msgid "Role"
 msgstr ""
 
@@ -2569,9 +2693,6 @@ msgstr ""
 msgid "a new key, if needed"
 msgstr ""
 
-msgid "paste the key"
-msgstr ""
-
 msgid "asking the provider…"
 msgstr ""
 
@@ -2655,6 +2776,9 @@ msgid "Only the brain"
 msgstr ""
 
 msgid "the parts connect from other machines"
+msgstr ""
+
+msgid "quick acts on the bodies: OLED, light, pins"
 msgstr ""
 
 msgid "only on a Mac"
@@ -2783,24 +2907,6 @@ msgid "move"
 msgstr ""
 
 msgid "run the command"
-msgstr ""
-
-msgid "Nothing to undo."
-msgstr ""
-
-msgid "Could not put it back."
-msgstr ""
-
-msgid "Put it back the way it was."
-msgstr ""
-
-msgid "Nothing to bring back."
-msgstr ""
-
-msgid "Could not bring it back."
-msgstr ""
-
-msgid "Brought the change back."
 msgstr ""
 
 #, python-brace-format
@@ -3225,5 +3331,65 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "{count} files"
+#~ msgstr ""
+
+#~ msgid "Say when to remind you."
+#~ msgstr ""
+
+#~ msgid "That time has passed."
+#~ msgstr ""
+
+#~ msgid "I do not remind that far ahead."
+#~ msgstr ""
+
+#~ msgid "Gateway"
+#~ msgstr ""
+
+#~ msgid "Telegram and messaging channels"
+#~ msgstr ""
+
+#~ msgid "What exactly should I recall?"
+#~ msgstr ""
+
+#~ msgid "This is not for the quick hands, and no other hands are here."
+#~ msgstr ""
+
+#~ msgid "No CLI hands on {where}."
+#~ msgstr ""
+
+#~ msgid "handed over from {name}"
+#~ msgstr ""
+
+#~ msgid "— as in the CLI —"
+#~ msgstr ""
+
+#~ msgid "the list did not come — type the id"
+#~ msgstr ""
+
+#~ msgid "empty — the native endpoint; only for a proxy"
+#~ msgstr ""
+
+#~ msgid "unknown agent {kind}; known: {known}"
+#~ msgstr ""
+
+#~ msgid "Nothing to undo."
+#~ msgstr ""
+
+#~ msgid "Could not put it back."
+#~ msgstr ""
+
+#~ msgid "Put it back the way it was."
+#~ msgstr ""
+
+#~ msgid "Nothing to bring back."
+#~ msgstr ""
+
+#~ msgid "Could not bring it back."
+#~ msgstr ""
+
+#~ msgid "Brought the change back."
+#~ msgstr ""
+
+#~ msgid "Login"
 #~ msgstr ""
 
