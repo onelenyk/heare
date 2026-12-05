@@ -338,11 +338,22 @@ def _agent(settings: Settings, tap, show) -> Agent | None:
     if known is None:
         print(_("agent {kind} is not in the table").format(kind=kind), file=sys.stderr)
         return None
+    # The agent runs in its own home, so the person's shell is no help: the
+    # sign-in or the one key it may use has to be carried in from here, or
+    # omp starts with no model and dies. (5 December: it died that way —
+    # "No default model selected" — because only the login path was built.)
+    env = runner.agent_env(
+        runner.agent_home(),
+        runner.env(str(settings.executor_auth or "login"),
+                   str(settings.executor_auth_env or ""),
+                   str(settings.executor_model or "")),
+    )
     return Agent(
         known,
         cwd=Path(str(settings.executor_cwd)).expanduser() if settings.executor_cwd else None,
         command=command,
         model=str(settings.executor_model or "").strip() or None,
+        env=env,
         tap=tap,
         show=show,
         mode=_mode(settings),
