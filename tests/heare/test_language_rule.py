@@ -197,7 +197,7 @@ def test_the_tools_the_voice_is_offered_are_english():
     from heare.reactive.tools import schemas
 
     offered = [schemas._SESSION_SEARCH, schemas._STOP, schemas._DELEGATE, schemas._SCHEDULE_WAKEUP,
-               schemas._READ_BODY, schemas._MEMORY, schemas._SKILLS, schemas._WEB_SEARCH, schemas._WEB_FETCH]
+               schemas._MEMORY, schemas._SKILLS, schemas._WEB_SEARCH, schemas._WEB_FETCH]
     assert not [s["function"]["name"] for s in offered if _speaks(str(s))]
 
 

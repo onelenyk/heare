@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 22:51+0200\n"
+"POT-Creation-Date: 2026-12-05 10:21+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -596,17 +596,6 @@ msgstr "Руки на {where} не на зв'язку."
 
 msgid "No hands are here."
 msgstr "Тут немає рук."
-
-msgid "This is not for the quick hands, and no other hands are here."
-msgstr "Це не для швидких рук, а інших рук зараз немає."
-
-#, python-brace-format
-msgid "No CLI hands on {where}."
-msgstr "На {where} немає рук-агентів."
-
-#, python-brace-format
-msgid "handed over from {name}"
-msgstr "передано від {name}"
 
 msgid "No plans are open."
 msgstr "Немає відкритих справ."
@@ -1859,8 +1848,8 @@ msgstr "погода й інше: що зараз навколо"
 msgid "an agent acts in the system: code, files, commands"
 msgstr "агент діє в системі: код, файли, команди"
 
-msgid "quick acts on the bodies: OLED, light, pins"
-msgstr "швидкі дії з тілами: OLED, світло, піни"
+msgid "local files and shell commands"
+msgstr "локальні файли й команди в терміналі"
 
 msgid "a page in the browser"
 msgstr "сторінка в браузері"
@@ -2779,6 +2768,9 @@ msgstr "Лише мозок"
 msgid "the parts connect from other machines"
 msgstr "частини підключаються з інших машин"
 
+msgid "quick acts on the bodies: OLED, light, pins"
+msgstr "швидкі дії з тілами: OLED, світло, піни"
+
 msgid "only on a Mac"
 msgstr "лише на Mac"
 
@@ -3363,4 +3355,13 @@ msgstr "я перестав чути {s} секунд тому — схоже, �
 
 #~ msgid "What exactly should I recall?"
 #~ msgstr "Що саме згадати?"
+
+#~ msgid "This is not for the quick hands, and no other hands are here."
+#~ msgstr "Це не для швидких рук, а інших рук зараз немає."
+
+#~ msgid "No CLI hands on {where}."
+#~ msgstr "На {where} немає рук-агентів."
+
+#~ msgid "handed over from {name}"
+#~ msgstr "передано від {name}"
 

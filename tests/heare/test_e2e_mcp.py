@@ -20,7 +20,6 @@ from heare.core.i18n import _
 from heare.reactive.agent.chat import Chat
 from heare.reactive.tools.toolbox import Toolbox
 from heare.reactive.agent.language import uk
-from tests.heare.fakes import Script
 
 
 async def _until(check, seconds: float = 5.0, what: str = "") -> None:
@@ -99,7 +98,7 @@ async def test_e2e_mcp_read_file_and_run_with_approval(monkeypatch, tmp_path: Pa
         url=base,
     )
     hand_task = asyncio.create_task(
-        native_hands.run(hand_settings, model=Script(), host=host)
+        native_hands.run(hand_settings, host=host)
     )
     core_task = asyncio.create_task(core.run())
 

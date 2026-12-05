@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 22:51+0200\n"
+"POT-Creation-Date: 2026-12-05 10:21+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -595,17 +595,6 @@ msgid "The hands on {where} are not connected."
 msgstr ""
 
 msgid "No hands are here."
-msgstr ""
-
-msgid "This is not for the quick hands, and no other hands are here."
-msgstr ""
-
-#, python-brace-format
-msgid "No CLI hands on {where}."
-msgstr ""
-
-#, python-brace-format
-msgid "handed over from {name}"
 msgstr ""
 
 msgid "No plans are open."
@@ -1857,7 +1846,7 @@ msgstr ""
 msgid "an agent acts in the system: code, files, commands"
 msgstr ""
 
-msgid "quick acts on the bodies: OLED, light, pins"
+msgid "local files and shell commands"
 msgstr ""
 
 msgid "a page in the browser"
@@ -2768,6 +2757,9 @@ msgstr ""
 msgid "the parts connect from other machines"
 msgstr ""
 
+msgid "quick acts on the bodies: OLED, light, pins"
+msgstr ""
+
 msgid "only on a Mac"
 msgstr ""
 
@@ -3354,5 +3346,14 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "What exactly should I recall?"
+#~ msgstr ""
+
+#~ msgid "This is not for the quick hands, and no other hands are here."
+#~ msgstr ""
+
+#~ msgid "No CLI hands on {where}."
+#~ msgstr ""
+
+#~ msgid "handed over from {name}"
 #~ msgstr ""
 

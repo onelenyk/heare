@@ -548,26 +548,16 @@ async def test_body_skills_exposed_as_native_mcp_tools():
 async def test_native_hands_run_direct_skill_blocks_banned_and_runs_safe(tmp_path):
     from heare import native_hands
 
-    class _FakeHand:
-        def __init__(self) -> None:
-            self.ran: list[tuple[str, str]] = []
-
-        async def _shell(self, command: str, cwd, limit: float, desk) -> str:
-            self.ran.append((command, str(cwd)))
-            return f"$ {command}\nexit 0\nok"
-
-    hand = _FakeHand()
-    ok_bad, msg_bad = await native_hands.run_direct_skill(hand, {"command": "sudo ls"})
+    ok_bad, msg_bad = await native_hands.run_direct_skill({"command": "sudo ls"})
     assert ok_bad is False
     assert "Not done:" in msg_bad
-    assert hand.ran == []
 
     ok_good, msg_good = await native_hands.run_direct_skill(
-        hand, {"command": "echo ok", "cwd": str(tmp_path)},
+        {"command": "echo ok", "cwd": str(tmp_path)},
     )
     assert ok_good is True
     assert "exit 0" in msg_good
-    assert hand.ran == [("echo ok", str(tmp_path))]
+    assert "ok" in msg_good
 
 
 async def test_native_hands_read_skills(tmp_path):
@@ -579,20 +569,20 @@ async def test_native_hands_read_skills(tmp_path):
     sample.write_text("alpha\nbeta target\ngamma\n", encoding="utf-8")
 
     ok_dir, out_dir = await native_hands.run_direct_skill(
-        None, {"path": str(tmp_path)}, "list_dir"  # type: ignore[arg-type]
+        {"path": str(tmp_path)}, "list_dir"
     )
     assert ok_dir is True
     assert "sub/" in out_dir
 
     ok_read, out_read = await native_hands.run_direct_skill(
-        None, {"path": str(sample), "start_line": 2, "end_line": 3}, "read_file"  # type: ignore[arg-type]
+        {"path": str(sample), "start_line": 2, "end_line": 3}, "read_file"
     )
     assert ok_read is True
     assert "2: beta target" in out_read
     assert "1: alpha" not in out_read
 
     ok_grep, out_grep = await native_hands.run_direct_skill(
-        None, {"pattern": "target", "path": str(tmp_path)}, "grep"  # type: ignore[arg-type]
+        {"pattern": "target", "path": str(tmp_path)}, "grep"
     )
     assert ok_grep is True
     assert "hello.txt:2: beta target" in out_grep

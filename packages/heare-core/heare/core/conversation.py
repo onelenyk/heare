@@ -620,16 +620,13 @@ class Core:
             started = time.monotonic()
             self._turn_started, self._first_word = started, None
             intr = getattr(self, "_pending_interrupt", None)
-            if (
-                intr is not None and not judged and message.person
-                and hasattr(self.model, "resume")
-                and self.words.consent(message.text, self.names) is not None
-            ):
+            if (intr is not None and not judged and message.person
+                    and hasattr(self.model, "resume")
+                    and self.words.consent(message.text, self.names) is not None):
                 self._clear_interrupt()
                 reply, calls, outcome, broke = await self._voice(
-                    out, messages, judged,
-                    resume_answer=message.text, resume_thread=intr.get("thread_id"),
-                )
+                    out, messages, judged, resume_answer=message.text,
+                    resume_thread=intr.get("thread_id"))
             else:
                 if not judged and message.person:
                     self._clear_interrupt()
@@ -782,21 +779,13 @@ class Core:
         if must_answer:
             reply, calls, outcome, broke = await self._voice(
                 out if judged else None,
-                [*messages, {"role": "user", "content": FORCE_ANSWER}],
-                judged,
-                verbs=[],
-            )
+                [*messages, {"role": "user", "content": FORCE_ANSWER}], judged, verbs=[])
             calls = []
         return reply, calls, outcome, broke, spent
 
     async def _voice(
-        self,
-        out: Output | None,
-        messages: list[dict],
-        may_be_silent: bool = False,
-        verbs: list[dict] | None = None,
-        *,
-        resume_answer: str | None = None,
+        self, out: Output | None, messages: list[dict], may_be_silent: bool = False,
+        verbs: list[dict] | None = None, *, resume_answer: str | None = None,
         resume_thread: str | None = None,
     ) -> tuple[str, list[dict], str, bool]:
         """The model's reply, delivered while it is written. Returns the
@@ -835,11 +824,7 @@ class Core:
                         self._pending_interrupt = event
                         payload = event.get("payload") or {}
                         ask = str(payload.get("reason") or "").strip()
-                        self.state.approval = {
-                            "tool": str(payload.get("tool") or ""),
-                            "reason": ask,
-                            "thread_id": str(event.get("thread_id") or ""),
-                        }
+                        self.state.approval = {"tool": str(payload.get("tool") or ""), "reason": ask, "thread_id": str(event.get("thread_id") or "")}
                         self.state.emit("approval", **self.state.approval)
                         if ask:
                             if not parts and out is not None:

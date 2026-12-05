@@ -109,7 +109,7 @@ class Brain:
         from heare.reactive.agent.llm import resolve_llm, stream_chat_events
         from heare.core.forms import Task
         from heare.reactive.tools.dispatch import FEEDBACK_MARKER, VerifyVerdict, root_request
-        from heare.reactive.tools.route import NATIVE as route_native, Router
+        from heare.reactive.tools.route import Router
         from heare.reactive.tools.skills import render_index
 
         async def _approval_gate(name: str, args: dict[str, Any]) -> tuple[bool, str]:
@@ -210,7 +210,6 @@ class Brain:
             memory=self.memory,
             delegator=Router(
                 self.settings, lambda: self.core.state.tasks,
-                expected=lambda: (Path(self.settings.parts_dir) / route_native / "heare.json").is_file(),
                 present=lambda: list(self.core.executors.values()),
                 context=_delegate_context,
                 ask_llm=_delegate_ask,

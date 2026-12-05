@@ -1601,7 +1601,7 @@ const PART_WHAT = {
   eyes: tr("what is in front, whether you are here, whether something plays"),
   sources: tr("the weather and more: what is around now"),
   opencode: tr("an agent acts in the system: code, files, commands"),
-  "native-hands": tr("quick acts on the bodies: OLED, light, pins"),
+  "native-hands": tr("local files and shell commands"),
   web: tr("a page in the browser"),
   text: tr("a conversation in the terminal"),
 };
