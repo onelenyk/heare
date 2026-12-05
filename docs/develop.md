@@ -9,7 +9,7 @@ make brain        # мозок і його пульт на 127.0.0.1:9790
 make chat         # розмова в терміналі
 make voice        # мова туди й назад
 
-make check        # лінт, 2020 тестів tests/heare, 659 тестів прошивки, каталог мов
+make check        # лінт, 1949 тестів tests/heare (2 deselected), 659 тестів прошивки, каталог мов
 make live         # check, зібрати й поставити застосунок, запустити, дочекатися частин
 make rollback     # назад до попереднього релізу
 make e2e-dist     # встановлення, оновлення й видалення в пісочниці поруч із живим
@@ -35,7 +35,7 @@ docker build -f docker/server.Dockerfile -t heare-server .
 docker run -p 127.0.0.1:8095:9790 -v heare:/home/heare/.heare heare-server
 ```
 
-Станом на 15 листопада: 2020 тестів у `tests/heare` і 659 у `tests/firmware`;
+Станом на 5 грудня: 1949 тестів у `tests/heare` (2 deselected) і 659 у `tests/firmware`;
 `make check` додає лінт і перевірку каталогу мов.
 
 Застосунок для мака — у `apps/mac` (Swift); `make app` збирає його,

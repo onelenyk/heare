@@ -1668,6 +1668,14 @@ function controlsFor(pid, b, group = "", act = null) {
       field.onchange = () => send(c.name, field.value.trim());
       row.append(el("span", "", tr(c.label || c.name)), field, el("span", ""));
       grid.append(row);
+    } else if (c.kind === "secret") {
+      const row = el("div", "vol"), field = el("input");
+      field.type = "password"; field.value = value ?? "";
+      field.placeholder = tr(c.hint || "");
+      field.autocomplete = "off"; field.spellcheck = false;
+      field.onchange = () => send(c.name, field.value);
+      row.append(el("span", "", tr(c.label || c.name)), field, el("span", ""));
+      grid.append(row);
     } else if (c.kind === "label") {
       // The one marked head is what the part is doing now: the card's top
       // says it. The rest are facts — on a card one quiet line, in the

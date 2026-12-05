@@ -2,8 +2,8 @@
 
 opencode's Go gateway routes a call by its caller's session: 5 November
 2026, every call without one came back 400 MissingSessionID and the brain
-fell silent. One per process — the brain's turns, or one part's — is what
-it asks for. Shared by the brain and by the parts' own model (heare.talk).
+fell silent. One per process is what it asks for: the brain's model calls
+and a part's own wires both go through ``routed``.
 """
 
 from __future__ import annotations

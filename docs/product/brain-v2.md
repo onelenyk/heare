@@ -1,33 +1,33 @@
 # Brain v2 — Нове когнітивне ядро для `heare`
 
 > Архітектурний план нового модуля `brain` для `packages/heare-brain/`, що поєднує:
-> - **тіло, порти й протокол `heare`** (`packages/heare-core`, `heare-brain/api`, `heare-memory`, `heare-cli-hands`, `heare-native-hands`, `heare-voice`, `heare-eyes`),
+> - **тіло, порти й протокол `heare`** (`packages/heare-core`, `packages/heare-hub/heare/api`, `heare-memory`, `heare-cli-hands`, `heare-native-hands`, `heare-voice`, `heare-eyes`),
 > - **практичний цикл `hermes-agent`** (єдиний агент, нативна пам'ять, пошук по сесіях, самостійні скіли, nudges, планування пробуджень),
 > - **перевірені запобіжники й evals з `sasori/`** (`SILENT`-first вердикт, `epoch`/`cause_event_id`, безпечна компресія, гігієна FTS, анти-луп, `arena_bench`/`benchmark_50`/`curiosity_suite`),
-> - **тонкий `LangChain + LangGraph` шар** у `packages/heare-brain/heare/model/`.
+> - **тонкий `LangChain + LangGraph` шар** у `packages/heare-brain/heare/reactive/agent/`.
 
 ---
 
 ## 1. Архітектурна схема та межі (`AGENTS.md`)
 
 ```text
-packages/heare-core (100% stdlib, <= 1645 рядків; без змін у Core/Model/Tools)
+packages/heare-core (100% stdlib, <= 1720 рядків; без змін у Core/Model/Tools)
    ▲
    │ Model.reply(messages, verbs) -> AsyncIterator[delta | tool_call | usage]
    │
 packages/heare-brain/heare/
-   ├── model/                ← Тонкий LangGraph-рушій (lazy-import, без імпорту інших частин)
+   ├── reactive/agent/       ← Тонкий LangGraph-рушій (lazy-import, без імпорту інших частин)
    │    ├── graph_state.py      (HeareGraphState, static/dynamic split, compact_messages, _detect_repeating_cycle)
    │    ├── graph_nodes.py      (4 вузли: prepare -> model <-> tools -> finalize; AsyncSqliteSaver + [handoff])
    │    └── chat.py             (stream_mode=["messages", "updates"] -> TTS delta з 1-го токена)
    │
-   ├── tools/                ← Нативні тули в Toolbox.verbs() поверх heare-memory
+   ├── reactive/tools/       ← Нативні тули в Toolbox.verbs() поверх heare-memory
    │    ├── memory.py           (memory: user/threads/goals/facts; add/replace/remove + threat scan)
    │    ├── session_search.py   (session_search: FTS5 + anchored window + extractive summary)
    │    ├── skills.py           (skills: локальні ~/.heare/skills/*.md, окремо від heare-bodies)
    │    └── reminders.py        (schedule_wakeup: remind vs check)
    │
-   └── engine/               ← Віртуозний Heartbeat (заміна скалярної фізики attention.py)
+   └── proactive/            ← Віртуозний Heartbeat (заміна скалярної фізики attention.py)
         ├── attention.py        (Thing + trace, без care/pressing/SPEAK_COST, VERSION=3)
         └── engine.py           (2-фазний пульс + MergeGate epoch/cause_event_id + LoopVerdictSchema)
 ```
@@ -35,9 +35,9 @@ packages/heare-brain/heare/
 ### Обов'язкові обмеження репозиторію
 1. **`tests/heare/test_dependencies.py`:**
    - `heare-core` імпортує лише себе та stdlib.
-   - `heare/model/` **не входить** у `KNOW_EVERYTHING`, тому імпортує лише stdlib, third-party (`langchain*`, `langgraph`, `httpx`), `heare.core.*`, `heare.model.*` та листя (`LEAVES`). Імпортувати `heare.engine`, `heare.tools`, `heare.memory`, `heare.prompt` чи `heare.api` з `heare/model/` заборонено; `Tools` передається в конструктор з `brain.py`.
+   - `heare/reactive/agent/` **не входить** у `KNOW_EVERYTHING`, тому імпортує лише stdlib, third-party (`langchain*`, `langgraph`, `httpx`), `heare.core.*`, `heare.reactive.agent.*` та листя (`LEAVES`). Імпортувати `heare.proactive`, `heare.reactive.tools`, `heare.memory`, `heare.reactive.agent.prompt` чи `heare.api` з `heare/reactive/agent/` заборонено; `Tools` передається в конструктор з `brain.py`.
 2. **`tests/heare/test_engine_attention_shape.py`:**
-   - Лише `engine/` імпортує `attention.py`. `attention.py` не говорить, не знає store і не ходить у мережу.
+   - Лише `proactive/` імпортує `attention.py`. `attention.py` не говорить, не знає store і не ходить у мережу.
 3. **`tests/heare/test_language_rule.py`:**
    - Усе, що читає модель (промпти, описи тулів, `nudges`, `attention.state()`, відповіді тулів), — **лише англійською**.
    - Усе, що бачить/чує людина, — через `_()` / `N_()` + `make i18n` + `heare.po`.
@@ -46,7 +46,7 @@ packages/heare-brain/heare/
 
 ---
 
-## 2. Етап 1 — Ядро `LangGraph` у `packages/heare-brain/heare/model/`
+## 2. Етап 1 — Ядро `LangGraph` у `packages/heare-brain/heare/reactive/agent/`
 
 ### Топологія (рівно 4 вузли)
 `START -> prepare -> model -> (tools -> model | finalize) -> END`
@@ -71,20 +71,20 @@ packages/heare-brain/heare/
 
 ## 3. Етап 2 — Нативна пам'ять, пошук по сесіях, скіли та `nudges`
 
-Усі тули реєструються в `Toolbox.verbs()` (`packages/heare-brain/heare/tools/toolbox.py`) поверх **єдиної** бази `packages/heare-memory` (`heare.db`, `Profile`, `SQLiteFacts`, `Journal`) без створення паралельних БД.
+Усі тули реєструються в `Toolbox.verbs()` (`packages/heare-brain/heare/reactive/tools/toolbox.py`) поверх **єдиної** бази `packages/heare-memory` (`heare.db`, `Profile`, `SQLiteFacts`, `Journal`) без створення паралельних БД.
 
-### А. `memory` (`heare/tools/memory.py`)
+### А. `memory` (`heare/reactive/tools/memory.py`)
 - **Параметри:** `target ∈ {"user", "threads", "goals", "facts"}`, `action ∈ {"add", "replace", "remove"}`, `content`, `old_text`, `subject`, `predicate`.
 - **Поведінка:**
   - Для `user` / `threads` / `goals` — оновлює `Profile` (ліміти `1200 / 1000 / 600` символів, атомний запис із `.lock` + `fsync`). При переповненні повертає поточні записи, щоб модель стиснула або замінила старі.
   - Для `facts` — працює через `SQLiteFacts` (`add`, `supersede`, `forget`).
   - Перед будь-яким записом — суворий threat/injection-скан; максимум 3 невдалі спроби консолідації за хід.
 
-### Б. `session_search` (`heare/tools/session_search.py`)
+### Б. `session_search` (`heare/reactive/tools/session_search.py`)
 - **Режими:** `query` (FTS5 по `heare.db` + підтверджені факти), `when` (`today`, `yesterday`, `7d`, `YYYY-MM-DD`), `session_id` + `around_message_id` + `window` (скрол `[anchor - window, anchor + window]`), або без аргументів (огляд останніх сесій).
 - Повертає компактні зрізи з детермінованим екстрактивним саммарі (без зайвого LLM-виклику). `recall` зберігається як сумісний alias/маршрут.
 
-### В. `skills` (`heare/tools/skills.py`)
+### В. `skills` (`heare/reactive/tools/skills.py`)
 - Локальні процедурні Markdown-скіли у `~/.heare/skills/[category/]<name>/SKILL.md` (`action ∈ {"list", "read", "create", "update", "remove"}`).
 - Повністю ізольовані від можливостей тіл (`heare-bodies` / `read_body` / `delegate`).
 - У системний промпт іде лише компактний індекс `name: description` (<= 256 символів), повний текст підвантажується через `skills(action="read")`.
@@ -101,11 +101,11 @@ packages/heare-brain/heare/
 
 ## 4. Етап 3 — Віртуозний Heartbeat (заміна скалярів `attention.py`)
 
-### Спрощення `heare/engine/attention.py`
+### Спрощення `heare/proactive/attention.py`
 - Видаляємо скалярну фізику (`care`, `pressing`, `PRESS_REGROW_PER_S`, `SPEAK_COST`, `ENERGY_START`, `FADE_HALF_LIFE_S`, `TIRED_PENALTY`, `HABIT`).
 - Залишаємо якісну робочу пам'ять: `Thing(id, kind, label, state, born_at, last_raised_at, raise_count, carried)` (ліміт `HELD_AT_MOST = 12`) + `trace` (50) + міграція зі старого JSON (`VERSION = 3`).
 
-### 2-фазний пульс в `Engine` (`heare/engine/engine.py`)
+### 2-фазний пульс в `Engine` (`heare/proactive/engine.py`)
 - **Фаза 1 (0 токенів):** обробляє `heard`, `task`, due `REMINDER` (verbatim) та due `check`-wakeup. Будить модель (Фаза 2) **лише якщо**:
   - є неоцінений тригер (due `check` wakeup, новий `task_failed`/відкритий `Thing`, або буферизований `urge_slot`),
   - `_present_and_idle() == True`, не тихі години (якщо немає `quiet_override`), `gate.idle_state == "open"`, `now >= ready_at`, і є денний бюджет.
@@ -137,9 +137,9 @@ packages/heare-brain/heare/
 
 | Механізм | Модуль | Контракт і як розширювати |
 |---|---|---|
-| **TTSR (Stream Rules)** | `packages/heare-brain/heare/model/ttsr.py` | `StreamRule(id, pattern, correction, channels)` + `Chat.add_stream_rule(...)`. Перевіряє потік до першого відданого в TTS/UI токена і робить 1 коригуючий ре-стрім із `[stream_correction]`. Додавати нові правила сюди; не чіпати `heare-core`. |
-| **Critic / Advisor** | `packages/heare-brain/heare/engine/critic.py` | `Critic(llm_call=..., rules=[...])` → `LoopVerdictSchema`. Детерміновані 0-токенні risk-правила додаються через `brain.critic.add_rule(fn)` і виконуються перед LLM. |
-| **Deferred Urge (`[inner]`)** | `engine/engine.py` + `model/graph_state.py` | `Engine.consume_inner_note()` витягує `MergeGate.pop_urge()`, а `split_system_context` тримає `[inner]` у динамічному хвості `[state]` (prompt cache префіксу не ламається). |
+| **TTSR (Stream Rules)** | `packages/heare-brain/heare/reactive/agent/ttsr.py` | `StreamRule(id, pattern, correction, channels)` + `Chat.add_stream_rule(...)`. Перевіряє потік до першого відданого в TTS/UI токена і робить 1 коригуючий ре-стрім із `[stream_correction]`. Додавати нові правила сюди; не чіпати `heare-core`. |
+| **Critic / Advisor** | `packages/heare-brain/heare/proactive/critic.py` | `Critic(llm_call=..., rules=[...])` → `LoopVerdictSchema`. Детерміновані 0-токенні risk-правила додаються через `brain.critic.add_rule(fn)` і виконуються перед LLM. |
+| **Deferred Urge (`[inner]`)** | `proactive/engine.py` + `reactive/agent/graph_state.py` | `Engine.consume_inner_note()` витягує `MergeGate.pop_urge()`, а `split_system_context` тримає `[inner]` у динамічному хвості `[state]` (prompt cache префіксу не ламається). |
 
 ### Наступні кроки (за пріоритетом)
 1. **Чиста ізоляція `Core` vs `LangGraph` (радикально):** `Core` лишається чистим транспортом кімнати та зовнішніх `Executor`ів (без `history`-менеджменту для моделі, без `budget.fit`, без `auto_recall` і без `lookup`-циклу); `LangGraph` (`AsyncSqliteSaver`) — єдиний власник контексту, історії сегмента та `lookup`-тулів.
@@ -147,7 +147,7 @@ packages/heare-brain/heare/
 3. **Єдиний набір тулів у `Toolbox.verbs()`:** прибрати дублі `recall` і `remind`/`list_reminders`/`cancel_reminder` — залишити лише `session_search` і `schedule_wakeup`.
 4. **Native `with_structured_output(LoopVerdictSchema)` у `Critic`:** замінити JSON-екстракцію на нативний structured output провайдера.
 5. **`reflect`-прохід у `_review` / `_consolidate` (`brain.py`):** перевести фонову консолідацію на `MemoryTool` + `skills` (цикл `retain / recall / reflect`).
-6. **Read-only `research` subagent у `heare/model/`** та **typed результати від `Router`**.
+6. **Read-only `research` subagent у `heare/reactive/agent/`** та **typed результати від `Router`**.
 
 ### Чого НЕ переносити в `heare-brain`
-- LSP, DAP, GitHub `pr://` VFS, код-воркери та TUI з `oh-my-pi` належать агентним рукам (`heare-cli-hands` / `opencode`), а не `heare-brain`.
+- LSP, DAP, GitHub `pr://` VFS, код-воркери та TUI з `oh-my-pi` належать агентним рукам (`heare-cli-hands` / `omp`), а не `heare-brain`.

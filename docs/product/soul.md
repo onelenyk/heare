@@ -1,5 +1,7 @@
 # Душа: конституція, особа, пам'ять, увага
 
+*Історичний документ (стан на 11 листопада 2026, v0.9.14).*
+
 *11 листопада 2026, v0.9.14 у проді (мозок); мак — 0.9.13 (тіло).
 Стан звірено з кодом: `packages/heare-brain/heare/engine/attention.py`,
 `engine.py`, `intent.py`, `language/uk.py`, `tests/heare/test_engine_attention*.py`.*

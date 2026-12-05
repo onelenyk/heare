@@ -110,7 +110,7 @@
 
 **Рука.** Рука — частина з формою `executor`; її адреса — pid
 (`канал@машина`), не канал. Канал каже лише, якого роду руки (`native-hands`,
-`opencode`, `claude`), і рук одного каналу може бути багато — по одній на
+`omp`), і рук одного каналу може бути багато — по одній на
 машину. Друга машина привозить свою руку того ж каналу, не забираючи чужу.
 
 **Зміна форми — нове питання.** Згода людини пам'ятає не лише `change`-скіли,
@@ -144,22 +144,24 @@
 
 Частина, що лише показує, що діється, звужує потік запитом:
 
-`GET /api/events?kinds=phase,permission,permission_closed,question,question_closed,said,failed,cannot,halted,judged,part`
+`GET /api/events?kinds=phase,permission,permission_closed,question,question_closed,said,failed,cannot,halted,judged,part,control,call`
 
 - `kinds` — назви через кому. Невідома назва ігнорується, а незрозумілий
   фільтр не відчиняє потік — він лишається порожнім. Фільтр діє **після**
   `hears`: він лише звужує те, що частина вже могла чути, і нічого не додає.
 - Дозволені види: `phase`, `permission`, `permission_closed`, `question`,
-  `question_closed`, `said`, `failed`, `cannot`, `halted`, `judged`, `part`.
+  `question_closed`, `said`, `failed`, `cannot`, `halted`, `judged`, `part`,
+  `control`, `call`.
   Ті, що несуть слова (`heard`, `overheard`, `reply`, `task`, `verb`,
-  `canvas`, `control`, `screen`, `mind`, `key`, `update`, `feature`), у
+  `canvas`, `screen`, `mind`, `key`, `update`, `feature`), у
   фільтрований потік не потрапляють **ніколи**.
 - Проєкція (слова лишаються в мозку): `phase` — `{kind, at, phase}`;
   `permission`, `question`, `question_closed` — `{kind, at, id}`;
   `permission_closed` — `{kind, at, id, allowed}`; `said` — `{kind, at,
   channel, failed}` (без `text`); `failed` — `{kind, at, channel}`;
   `judged` — `{kind, at, allowed}`; `halted` — `{kind, at, tasks}`;
-  `cannot` — `{kind, at}`; `part` — без змін.
+  `cannot` — `{kind, at}`; `control` — `{kind, at, part, name, value}`;
+  `call` — `{kind, at, part, id, name, args}`; `part` — без змін.
 - На відкритті, до повтору, мозок шле синтетичні події: поточний `phase`,
   `permission` з `id` (якщо чекає) і `question` з `id` (якщо чекає). Той
   самий фільтр діє і на них, і на повтор.
@@ -278,7 +280,7 @@ URL, «Перевірити») — мозок про ранер нічого н�
 
 ## 6. Скіли — що руки можуть зробити з частиною
 
-*26 жовтня 2026. Код: [`heare/api/skills.py`](../../packages/heare-brain/heare/api/skills.py),
+*26 жовтня 2026. Код: [`heare/api/skills.py`](../../packages/heare-hub/heare/api/skills.py),
 план: [hands-infra.md](hands-infra.md).*
 
 Частина приносить скіли в стукові — своїми словами:
@@ -295,7 +297,7 @@ URL, «Перевірити») — мозок про ранер нічого н�
 ```
 
 - **Форма, не зміст.** Мозок перевіряє ім'я (`[a-z][a-z0-9_]{0,31}`), опис,
-  `params` як JSON-схему об'єкта (≤ 2 КБ), `effect` ∈ `read` · `harmless` ·
+  `params` як JSON-схему об'єкта (≤ 4 КБ), `effect` ∈ `read` · `harmless` ·
   `change`, `within` — необов'язкові секунди 1–30, ≤ 32 скіли. Решту відкидає.
 - **Час.** Скіл, що знає, що не встигне за виклик, каже `"within": 20` у
   стукові — і мозок чекає цей час замість 5 с. Без поля — 5 с, як було;
@@ -311,7 +313,7 @@ URL, «Перевірити») — мозок про ранер нічого н�
   не відповіла"}`.
 - **Хто може.** `GET /api/skills` і `/call` — лише впущений виконавець;
   відповідь на виклик приймається лише від тієї частини, якій він був.
-- **Руки.** Native hands роблять зі скілів інструменти `ім'я__скіл`;
+- **Руки.** Native hands роблять зі скілів інструменти `mcp__<ім'я>__<скіл>`;
   `read`/`harmless` — одразу, `change` — через суддю; дві частини одного
   імені — питає людину, яку.
 - **Перехід** зі старих `acts` закрито 26.10: панель стукає скілами.

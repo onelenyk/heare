@@ -1,13 +1,13 @@
 # heare
 
 macOS voice assistant: it listens, decides when to answer, and acts
-through an agent (opencode's own server, over HTTP) without blocking the
+through an agent (omp, over its stdio RPC) without blocking the
 conversation.
-The app is twelve distributions under `packages/` sharing one `heare`
+The app is fourteen distributions under `packages/` sharing one `heare`
 namespace; the old app that lived in `src/` was removed on
 18 October 2026 and its last commit is tagged `legacy-app`.
 
-## THE APP (`packages/`, twelve distributions)
+## THE APP (`packages/`, fourteen distributions)
 
 One core and five kinds of part: **input, output, model, memory,
 executor** (`packages/heare-core/heare/core/forms.py`). A channel (voice, text) is an input,
@@ -105,7 +105,7 @@ deploys nothing; a tag always builds the client release.
 Parts — separate processes that knock and wait for approval on the page:
 
 ```bash
-uv run heare-cli-hands     # руки через агентний CLI (opencode)
+uv run heare-cli-hands     # руки через агентний CLI (omp)
 uv run heare-native-hands  # термінал на цій машині й тіла, без агента
 uv run heare-bodies        # що вміють тіла; один скіл однієї частини
 uv run heare-eyes
@@ -124,7 +124,7 @@ model — and are excluded by default.
 | A spoken sentence becomes a reply | `packages/heare-core/heare/core/conversation.py` |
 | The door: HTTP, events, page, parts registry | `packages/heare-hub/heare/api/server.py`, `packages/heare-hub/heare/api/page.html` |
 | The canvas: what the model shows | `packages/heare-hub/heare/api/canvas.py` |
-| Hands: opencode's server, over HTTP | `packages/heare-cli-hands/heare/cli_hands.py`, `packages/heare-reach/heare/reach/opencode.py`; the agent's way back (`show`) `packages/heare-reach/heare/reach/bridge.py` |
+| Hands: omp, over stdio RPC | `packages/heare-cli-hands/heare/cli_hands.py`, `packages/heare-reach/heare/reach/omp.py`; the agent's way back (`show`) as a host tool (`set_host_tools`), no socket |
 | Native hands: a terminal on this machine and the body skills, no agent | `packages/heare-native-hands/heare/native_hands.py` (`run`, `body`), `heare/bodies.py` (`heare-bodies`); the hands' life `heare-core/heare/hand.py`; a model for parts `heare-core/heare/talk.py` |
 | Skills: what a part can do, calls with answers | `packages/heare-hub/heare/api/skills.py`; protocol §6; who gets the work `packages/heare-brain/heare/reactive/tools/route.py` |
 | A bench for hands and bodies | `make bench` (`tests/heare/test_bench.py`), virtual boards `packages/heare-sim/heare/sim.py`; live: `make eval-route` |

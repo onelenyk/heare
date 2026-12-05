@@ -15,7 +15,8 @@ brain assembly → Features registry → door /api/features → page
 
 - `Feature` живе в `heare-brain/heare/features.py` — це assembly-модуль,
   тому він може знати memory/engine.
-- Двері (`api/server.py`) **не імпортують** `heare.features`. Мозок передає
+- Двері (`packages/heare-hub/heare/api/server.py`) **не імпортують**
+  `heare.features`. Мозок передає
   готовий registry у `build(..., features=...)`, як уже передає `mind`.
 - Ядро про фічі не знає. `heare.core` лишається мовою розмови.
 - Фіча не малює HTML і не знає про DOM.

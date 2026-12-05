@@ -16,20 +16,21 @@
 - **справи** — `Task` (running · done · failed · stopped) зі згодою
   (`allowed`), і `Permission` — запитання, що чекає «так/ні».
 - **двигун** — наміри, моменти, спосіб донести ([../engine.md](../engine.md);
-  [`engine/`](../../packages/heare-brain/heare/engine/)).
+  [`proactive/`](../../packages/heare-brain/heare/proactive/)).
 - **стан** — журнал подій + знімок: `phase`, `parts`, `tasks`, `permission`,
-  `around` ([`core/state.py`](../../packages/heare-core/heare/core/state.py)).
-- **канвас** — те, що мозок показує: іменовані блоки в `~/.heare/memory/canvas.json`
-  ([`api/canvas.py`](../../packages/heare-brain/heare/api/canvas.py)). Це **вміст, не частина**:
+  `question`, `approval`, `around` ([`core/state.py`](../../packages/heare-core/heare/core/state.py)).
+- **канвас** — те, що мозок показує: html-картки у стрічці сесії (старий
+  `canvas.json` переноситься в неї один раз; `/api/canvas*` — сумісні шари,
+  [`api/timeline.py`](../../packages/heare-hub/heare/api/timeline.py)). Це **вміст, не частина**:
   сторінка — лише екран, а ручне редагування пише назад через двері
-  (`POST /api/canvas/put`), і всі відкриті екрани йдуть за подією `canvas`.
+  (`POST /api/canvas/put`), і всі відкриті екрани йдуть за подією `message`.
 
 ## Форми, які мозок знає
 
 П'ять видів частин: **вхід, вихід, модель, пам'ять, виконавець**. Плюс
 внутрішні контракти: `Port` (що вхід доносить), `Surface` (на чому модель
 пише — канвас), `Desk` (дозволи й кроки), `Delegator` (розподіл роботи).
-Мозок не знає, що за ними: ні мікрофон, ні DeepSeek, ні opencode.
+Мозок не знає, що за ними: ні мікрофон, ні DeepSeek, ні omp.
 
 ## Що віддає назовні (майбутній дріт)
 
@@ -42,14 +43,14 @@
 ## Стан сьогодні
 
 Мозок — **окремий процес** (`packages/heare-brain/heare/brain.py`): `packages/heare-core/heare/core/` +
-`packages/heare-memory/heare/memory/` + `packages/heare-brain/heare/model/` + `packages/heare-brain/heare/api/` + `packages/heare-brain/heare/engine/`; пам'ять —
+`packages/heare-memory/heare/memory/` + `packages/heare-brain/heare/reactive/agent/` + `packages/heare-hub/heare/api/` + `packages/heare-brain/heare/proactive/`; пам'ять —
 локальний SQLite. Тіла приходять через двері — руки, чат, сторінка, голос,
 очі — і мозок не тримає жодного чужого процесу. Той самий мозок збирається в
 Docker (`docker/brain.Dockerfile`, `docker/compose.yaml`) і ставиться роллю
 сервера (`install.sh --role brain`; `server` — аліас); вхід — токен на кожну частину або код
 парування, TLS і публічної адреси немає.
 
-Двері (`api/server.py`) **не імпортують жодної частини** — тест залежностей
+Двері (`heare-hub/heare/api/server.py`) **не імпортують жодної частини** — тест залежностей
 знову без винятків (19 жовтня: ранер рук пішов з ядра й дверей до рук).
 Присутність двері знають з потоків подій: тіло тут, поки слухає.
 
@@ -65,7 +66,7 @@ Docker (`docker/brain.Dockerfile`, `docker/compose.yaml`) і ставиться 
 - реєстр тіл — зроблено: у пам'яті, з довірою по ключу
   (`~/.heare/machine/parts.json`) і одобренням людини; присутність — з потоків;
   сторінки й частини перестукують самі після перезапуску мозку.
-  Реєстр — окремий об'єкт без HTTP (`api/registry.py`): довіра, список,
+  Реєстр — окремий об'єкт без HTTP (`heare-hub/heare/api/registry.py`): довіра, список,
   відповідь людини, присутність, хто що чує.
 - **версія — є** (Г3): `/api/state` `running` несе версію пакета й коміт
   (коміт — лише з робочої копії); сторінка показує версію й час роботи;
