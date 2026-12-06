@@ -132,7 +132,7 @@ model — and are excluded by default.
 | Architecture & canonical definitions (stable core) | `docs/architecture.md`, `docs/architecture.html` |
 | A spoken sentence becomes a reply | `packages/heare-core/heare/core/conversation.py` |
 | The door: HTTP, events, page, parts registry | `packages/heare-hub/heare/api/server.py`, `packages/heare-hub/heare/api/page.html` |
-| The canvas: what the model shows | `packages/heare-hub/heare/api/canvas.py` |
+| The canvas & timeline: what the model shows | `packages/heare-hub/heare/api/timeline.py` |
 | Hands: omp, over stdio RPC | `packages/heare-cli-hands/heare/cli_hands.py`, `packages/heare-reach/heare/reach/omp.py`; `docs/product/omp.md`; the agent's way back (`show`) as a host tool (`set_host_tools`), no socket |
 | Native hands: a terminal on this machine and the body skills, no agent | `packages/heare-native-hands/heare/native_hands.py` (`run`, `body`), `heare/bodies.py` (`heare-bodies`); the hands' life `heare-core/heare/hand.py`; a model for parts `heare-core/heare/talk.py` |
 | Skills: what a part can do, calls with answers | `packages/heare-hub/heare/api/skills.py`; protocol §6; who gets the work `packages/heare-brain/heare/reactive/tools/route.py` |

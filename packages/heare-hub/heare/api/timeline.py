@@ -1,34 +1,45 @@
 """The page as a feed of messages.
 
-A message is a session turn (``sessions.py``). The old canvas is a name for
-cards that are now ``kind: "html"`` messages: the timeline migrates the old
-``canvas.json`` once, keeps the ``/api/canvas*`` shims alive for one release,
-and is the Surface the model will draw on (the verbs arrive next).
+A message is a session turn (``sessions.py``) and the Surface the model
+draws on (``show``, ``show_link``, ``show_media``, ``show_page``).
 """
 
 from __future__ import annotations
 
 import base64
 import binascii
-import json
 import logging
 import mimetypes
 import re
-import time
 from pathlib import Path
 from typing import AsyncIterator
 from urllib.parse import urlparse
 
-from heare.api.canvas import _ID as _BLOCK
-from heare.api.canvas import _text, clean
 from heare.core.i18n import _
 
 logger = logging.getLogger("heare.api.timeline")
 
 _TITLE = re.compile(r"<\s*h[23][^>]*>(.*?)</\s*h[23]\s*>", re.IGNORECASE | re.DOTALL)
 _LIVE = re.compile(r"<\s*script\b", re.IGNORECASE)
-_MARK = "canvas.migrated.json"
-_WIDE = ("m", "l")
+_SCRIPT = re.compile(r"<\s*script\b", re.IGNORECASE)
+_PAIRED = re.compile(r"<\s*(iframe|object|embed)\b.*?</\s*\1\s*>", re.IGNORECASE | re.DOTALL)
+_LONE = re.compile(r"</?\s*(iframe|object|embed|link|meta|base)\b[^>]*>?", re.IGNORECASE)
+_HANDLER = re.compile(r"\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.IGNORECASE)
+_JS_URL = re.compile(r"javascript\s*:", re.IGNORECASE)
+_TAG = re.compile(r"<[^>]+>")
+_STYLE_BLOCK = re.compile(r"<\s*style\b.*?</\s*style\s*>", re.IGNORECASE | re.DOTALL)
+_STYLE_LONE = re.compile(r"</?\s*style\b[^>]*>?", re.IGNORECASE)
+_FORM = re.compile(r"</?\s*form\b[^>]*>", re.IGNORECASE)
+_FETCHING = re.compile(
+    r"<\s*(img|picture|source|video|audio|track|input)\b[^>]*>", re.IGNORECASE)
+_ANIMATION = re.compile(
+    r"<\s*(animate|animateMotion|animateTransform|set|discard)\b[^>]*>",
+    re.IGNORECASE)
+_URL_ATTR = re.compile(
+    r"\s(?:src|href|xlink:href|action|formaction|poster|background|ping|data)"
+    r"\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.IGNORECASE)
+_CSS_URL = re.compile(r"\burl\s*\([^)]*\)", re.IGNORECASE)
+
 # What a hand may put before the person, and how much of it: the kinds the
 # page draws, the card's own length, and a file kept beside the session.
 PART_KINDS = ("html", "link", "image", "audio", "video")
@@ -37,14 +48,40 @@ PART_BYTES = 4_000_000
 PART_NAME = 120
 
 
+def _drop_url(attribute: re.Match[str]) -> str:
+    value = attribute.group(1).strip("\"'")
+    return attribute.group(0) if value.startswith("#") else ""
+
+
+def _css_block(block: re.Match[str]) -> str:
+    return _JS_URL.sub("", block.group(0))
+
+
+def clean(html: str) -> str:
+    """Strip unsafe tags/attributes; cards with <script> run in a sealed iframe."""
+    live = bool(_SCRIPT.search(html))
+    html = _LONE.sub("", _PAIRED.sub("", html))
+    if live:
+        html = _STYLE_BLOCK.sub(_css_block, html)
+    else:
+        html = _STYLE_LONE.sub("", _STYLE_BLOCK.sub("", html))
+    html = _FORM.sub("", _ANIMATION.sub("", html))
+    if not live:
+        html = _FETCHING.sub("", html)
+        html = _HANDLER.sub("", html)
+        html = _URL_ATTR.sub(_drop_url, html)
+        html = _CSS_URL.sub("", html)
+    return _JS_URL.sub("", html)
+
+
+def _text(html: str) -> str:
+    html = re.sub(r"<\s*(script|style)\b.*?</\s*\1\s*>", " ", html, flags=re.I | re.S)
+    return re.sub(r"\s+", " ", _TAG.sub(" ", html)).strip()
+
+
 def _title(html: str) -> str:
     found = _TITLE.search(html)
     return clean("".join(found.groups())).strip() if found else ""
-
-
-def _artifact(html: str, block: str, label: str = "canvas") -> dict:
-    return {"label": label, "block": block, "title": _title(html) or block,
-            "live": bool(_LIVE.search(html))}
 
 
 def _label(html: str) -> str:
@@ -143,19 +180,18 @@ PAGE_CHARS = 200_000
 
 
 class Timeline:
-    """The page's feed, and the one place that still knows the old canvas.
+    """The page's feed.
 
-    It is a Surface (for the verbs that come next) and an Output (the page is
+    It is a Surface (for ``show*``) and an Output (the page is
     a channel, but Screen still speaks the replies; ``say`` here is quiet)."""
 
     name = "page"
     abilities: frozenset[str] = frozenset()
     speaking = False
 
-    def __init__(self, sessions, emit=None, canvas_file: Path | str | None = None) -> None:
+    def __init__(self, sessions, emit=None) -> None:
         self._sessions = sessions
         self._emit = emit
-        self._canvas_file = Path(canvas_file) if canvas_file is not None else None
 
     # -- the feed ---------------------------------------------------------
 
@@ -326,105 +362,3 @@ class Timeline:
     def resume(self) -> None: ...
 
     def stop(self) -> None: ...
-
-    # -- the old canvas, as a view over messages -------------------------
-
-    def _html(self) -> list[tuple[int, dict]]:
-        return [(n, m) for n, m in enumerate(self._sessions.read(self._sessions.active))
-                if m.get("kind") == "html" and m.get("status") != "withdrawn"]
-
-    def canvas_view(self) -> dict:
-        blocks = []
-        for _n, message in self._html()[-30:]:
-            artifact = message.get("artifact") or {}
-            blocks.append({
-                "id": str(artifact.get("block") or message["id"]),
-                "html": message.get("html", ""),
-                "size": "l" if message.get("width") == "w" else "s",
-            })
-        css = ""
-        if self._canvas_file is not None:
-            marker = self._canvas_file.with_name(_MARK)
-            try:
-                css = str(json.loads(marker.read_text(encoding="utf-8")).get("css", ""))
-            except (OSError, ValueError):
-                pass
-        return {"blocks": blocks, "css": css}
-
-    def canvas_put(self, block: str, html: str) -> dict:
-        if not _BLOCK.fullmatch(str(block)):
-            raise ValueError("a block's name is lowercase latin letters, digits, dashes")
-        clean_html = clean(str(html))
-        if not clean_html.strip():
-            raise ValueError("an empty block")
-        text = _text(clean_html)[:400]
-        artifact = _artifact(clean_html, block)
-        for n, message in self._html():
-            if (message.get("artifact") or {}).get("block") != block:
-                continue
-            self._sessions.patch(self._sessions.active, n, html=clean_html,
-                                 text=text, status="done", artifact=artifact)
-            return self.canvas_view()
-        self._sessions.add(self._sessions.active, "assistant", text, kind="html",
-                           html=clean_html, artifact=artifact, width="s")
-        return self.canvas_view()
-
-    def canvas_remove(self, block: str) -> bool:
-        for n, message in self._html():
-            if (message.get("artifact") or {}).get("block") != block:
-                continue
-            self._sessions.patch(self._sessions.active, n, status="withdrawn")
-            return True
-        return False
-
-    # -- the migration ----------------------------------------------------
-
-    def migrate_legacy(self) -> int:
-        """The old canvas becomes messages in the active session, once.
-
-        The marker beside ``canvas.json`` is the idempotency: the old file is
-        never rewritten or deleted, so a rollback leaves it alive."""
-        if self._canvas_file is None or not self._canvas_file.is_file():
-            return 0
-        marker = self._canvas_file.with_name(_MARK)
-        if marker.is_file():
-            return 0
-        try:
-            data = json.loads(self._canvas_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return 0
-        if not isinstance(data, dict):
-            return 0
-        rows = data.get("blocks", [])
-        css = str(data.get("css", ""))
-        session = self._sessions.active
-        if not session:
-            return 0
-        try:
-            mtime = self._canvas_file.stat().st_mtime
-        except OSError:
-            mtime = time.time()
-        made = []
-        for i, row in enumerate(rows):
-            try:
-                block, html = str(row[0]), str(row[1])
-                size = row[2] if len(row) > 2 else "s"
-            except (TypeError, IndexError, KeyError):
-                continue
-            if not _BLOCK.fullmatch(block) or not html.strip():
-                continue
-            clean_html = clean(html)
-            artifact = _artifact(clean_html, block)
-            message = self._sessions.add(
-                session, "assistant", _text(clean_html)[:400], kind="html",
-                html=clean_html, artifact=artifact,
-                width="w" if size in _WIDE else "s", at=mtime + i * 0.001)
-            made.append({"block": block, "id": message["id"]})
-        try:
-            marker.write_text(json.dumps({
-                "v": 1, "at": time.time(), "session_id": session,
-                "blocks": made, "css": css,
-            }, ensure_ascii=False), encoding="utf-8")
-        except OSError:
-            logger.exception("the canvas marker could not be written")
-        return len(made)

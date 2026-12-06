@@ -13,7 +13,7 @@
 - **справи** — `Task` (`running` · `done` · `failed` · `stopped`) зі згодою (`allowed`), `Permission` (запит «так/ні») і `Question` (уточнення від виконавця посеред роботи).
 - **проактивність і сон** — [`proactive/`](../../packages/heare-brain/heare/proactive/) (`Attention`, двофазний `Engine`, `MergeGate`, `Critic`, `Intents`) та [`sleep.py`](../../packages/heare-brain/heare/sleep.py) (фонова консолідація, щоденний огляд памʼяті й рефлексія).
 - **стан** — журнал подій і знімок: `phase`, `parts`, `tasks`, `permission`, `question`, `approval`, `around` ([`core/state.py`](../../packages/heare-core/heare/core/state.py)).
-- **канвас і стрічку** — те, що мозок показує людині: html-картки й артефакти в стрічці сесії ([`api/timeline.py`](../../packages/heare-hub/heare/api/timeline.py); `/api/canvas*` — сумісний шар). Це **вміст, не частина**: сторінка є лише екраном, а ручне редагування записується назад через двері (`POST /api/canvas/put`) і синхронізується між відкритими вікнами.
+- **канвас і стрічку** — те, що мозок показує людині: html-картки й артефакти в стрічці сесії ([`api/timeline.py`](../../packages/heare-hub/heare/api/timeline.py)). Це **вміст, не частина**: сторінка є лише екраном, а правки й відображення в стрічці проходять через маршрути сесії (`/api/sessions*`) та синхронізуються між відкритими вікнами.
 
 ## Форми й контракти ядра
 

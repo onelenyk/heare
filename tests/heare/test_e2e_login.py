@@ -60,7 +60,7 @@ async def test_e2e_login_from_the_card(monkeypatch, tmp_path: Path):
     )
 
     chat = Chat(settings, checkpoint_db=tmp_path / "ckpt.sqlite")
-    core = Core(chat, memory=None, gate=None, words=uk, fit=None, auto_recall=False)
+    core = Core(chat, memory=None, gate=None, words=uk)
 
     app = build(core, settings)
     server = TestServer(app, host="127.0.0.1")

@@ -114,7 +114,6 @@ REMOTE_WINDOW_ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/events$")),
     ("GET", re.compile(r"^/api/state$")),
     ("GET", re.compile(r"^/api/history$")),
-    ("GET", re.compile(r"^/api/canvas$")),
     ("GET", re.compile(r"^/api/system$")),
     ("GET", re.compile(r"^/api/tasks$")),
     ("GET", re.compile(r"^/api/controls$")),
@@ -409,9 +408,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
     sessions.seed(core.history)
     if not sessions.active:
         sessions.open(sessions.listed()[0]["id"])
-    timeline = Timeline(sessions, emit=core.state.emit,
-                        canvas_file=Path(settings.canvas_file))
-    timeline.migrate_legacy()
+    timeline = Timeline(sessions, emit=core.state.emit)
     pins = pins or PinStore(Path(settings.memory_dir) / "sessions" / "pins.json",
                             core.state.emit)
     pins.bind_sessions(sessions)
@@ -1455,26 +1452,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
     async def stop(request: web.Request) -> web.Response:
         return web.json_response({"tasks_stopped": await core.halt()})
 
-    async def canvas(request: web.Request) -> web.Response:
-        """The old canvas, now a view over html messages (one release)."""
-        return web.json_response(timeline.canvas_view())
-
-    async def canvas_remove(request: web.Request) -> web.Response:
-        """The person closing a widget by hand: withdrawn, not deleted."""
-        name = str((await body(request)).get("id", ""))
-        return web.json_response({"removed": timeline.canvas_remove(name)})
-
-    async def canvas_put(request: web.Request) -> web.Response:
-        """The person redrawing a widget by hand, in its old place."""
-        data = await body(request)
-        try:
-            view = timeline.canvas_put(str(data.get("id", "")), str(data.get("html", "")))
-        except ValueError:
-            raise web.HTTPBadRequest(
-                text="a block's name is lowercase latin letters, digits, dashes"
-            ) from None
-        return web.json_response(view)
-
     async def machine(request: web.Request) -> web.Response:
         from heare.api import system
 
@@ -1991,9 +1968,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.get("/api/events", events),
         web.get("/api/state", state),
         web.get("/api/history", history),
-        web.get("/api/canvas", canvas),
-        web.post("/api/canvas/put", canvas_put),
-        web.post("/api/canvas/remove", canvas_remove),
         web.get("/api/system", machine),
         web.get("/api/controls", controls),
         web.post("/api/controls", control),

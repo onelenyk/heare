@@ -373,24 +373,6 @@ def test_inner_note_routes_to_dynamic_tail():
     assert "[inner]" in dynamic and "Check build" in dynamic
 
 
-def test_brain_leaves_compaction_to_langgraph(tmp_path: Path):
-    from heare.brain import Brain
-    from heare.config import Settings
-
-    s = Settings(
-        tmp_path / "config.toml",
-        db_path=tmp_path / "heare.db",
-        memory_dir=tmp_path / "profile",
-        events_dir=tmp_path / "journal",
-        intents_path=tmp_path / "reminders.json",
-        identity_file=tmp_path / "identity.json",
-        parts_dir=tmp_path / "parts",
-    )
-    brain = Brain(s)
-    assert brain.core._fit is None
-    assert brain.core._auto_recall is False
-
-
 @pytest.mark.asyncio
 async def test_chat_structured_validates_pydantic_schema(monkeypatch):
     from heare.proactive.gate import LoopVerdictSchema

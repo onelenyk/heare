@@ -6,10 +6,14 @@ root: this is the path the running app takes, not a unit of one module.
 
 from __future__ import annotations
 
+import json
+import time
+
 from heare.memory.book import Book
-from heare.memory.consolidate import consolidate
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
+from heare.memory.review import notice
+from tests.heare.fakes import Script
 
 
 async def test_a_turn_becomes_a_confirmed_fact_and_can_be_forgotten(tmp_path):
@@ -32,28 +36,35 @@ async def test_a_turn_becomes_a_confirmed_fact_and_can_be_forgotten(tmp_path):
         ]
         assert len(ids) == 2
 
-        report = consolidate(
+        model = Script()
+        model.will_say(json.dumps([{
+            "predicate": "prefers",
+            "value": "каву",
+            "text": "You love coffee.",
+            "confidence": 0.9,
+        }]))
+        report = await notice(
             facts,
             journal,
+            model,
             state_path=tmp_path / "memory" / "consolidate.json",
+            now=time.time(),
         )
         assert report.added == 1
 
-        pending = [
+        confirmed = [
             fact
-            for fact in facts.current(include_pending=True)
+            for fact in facts.current()
             if fact.predicate == "prefers"
         ]
-        assert len(pending) == 1
-        fact_id = pending[0].id
-        assert fact_id is not None
-        assert facts.confirm(fact_id)
+        assert len(confirmed) == 1
 
         text = await book.always()
-        assert "каву" in text
+        assert "You love coffee." in text
 
         await book.forget(ids)
         assert journal.tail_messages() == []
+        assert facts.current(include_pending=True) == []
         assert "каву" not in await book.recall("каву")
     finally:
         book.close()

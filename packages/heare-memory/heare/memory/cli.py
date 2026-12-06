@@ -17,9 +17,7 @@ import asyncio
 import sys
 from pathlib import Path
 
-from heare.memory.consolidate import consolidate
 from heare.memory.journal import Journal
-from heare.memory.migrate import migrate
 from heare.memory.profile import FILES, Profile
 from heare.core.i18n import N_, _
 
@@ -46,17 +44,6 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--text", help="the block's text (default: stdin)")
     clear = commands.add_parser("clear", help="empty a block")
     clear.add_argument("key")
-    migration = commands.add_parser("migrate", help="import the old memories table")
-    migration.add_argument(
-        "--from", dest="legacy", required=True, type=Path,
-        help="the old heare.db holding memories",
-    )
-    migration.add_argument(
-        "--db", type=Path, default=_MEMORY / "heare.db",
-        help="the fact store to fill",
-    )
-    migration.add_argument("--include-archived", action="store_true")
-    migration.add_argument("--dry-run", action="store_true")
 
     facts = commands.add_parser("facts", help="list proposed facts")
     facts.add_argument(
@@ -74,17 +61,6 @@ def _parser() -> argparse.ArgumentParser:
             "--db", type=Path, default=_MEMORY / "heare.db",
             help="the fact store to change",
         )
-    consolidation = commands.add_parser(
-        "consolidate", help="propose facts from the journal"
-    )
-    consolidation.add_argument(
-        "--db", type=Path, default=_MEMORY / "heare.db",
-        help="the fact store to fill",
-    )
-    consolidation.add_argument(
-        "--events", type=Path, default=argparse.SUPPRESS,
-        help="where the journal lives (default: the global --events)",
-    )
     forget = commands.add_parser(
         "forget", help="forget events in the journal and in recall"
     )
@@ -108,17 +84,6 @@ def _text(args: argparse.Namespace) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    if args.command == "migrate":
-        from heare.memory.facts import SQLiteFacts
-
-        report = migrate(
-            args.legacy,
-            SQLiteFacts(args.db),
-            include_archived=args.include_archived,
-            dry_run=args.dry_run,
-        )
-        print(report)
-        return 0
     if args.command in ("facts", "confirm", "reject"):
         from heare.memory.contracts import PENDING
         from heare.memory.facts import SQLiteFacts
@@ -141,12 +106,6 @@ def main(argv: list[str] | None = None) -> int:
             found = store.reject(fact_id)
             print(_("Rejected.") if found else _("Not found."))
         return 0 if found else 2
-    if args.command == "consolidate":
-        from heare.memory.facts import SQLiteFacts
-
-        report = consolidate(SQLiteFacts(args.db), Journal(args.events))
-        print(report)
-        return 0
     if args.command == "forget":
         from heare.memory.book import Book
 

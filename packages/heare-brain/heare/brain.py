@@ -219,9 +219,6 @@ class Brain:
             prompt=_build_prompt,
             names=names, judge=lambda: persona.JUDGE,
             words=lambda: for_language(self.settings.language),
-            # LangGraph owns compaction, epoch handoff, and session_search; avoid duplicates in Core.
-            fit=None,
-            auto_recall=False,
         )
         self.pins = PinStore(
             Path(self.settings.memory_dir) / "sessions" / "pins.json",
@@ -273,8 +270,6 @@ class Brain:
         toolbox = Toolbox(
             memory=self.core.memory, state=self.core.state,
             delegate=self.core.delegate, stop=self.core.stop_all,
-            undo=lambda hand: self.core.delegate(
-                _("put back the last change"), hand=hand, verb="undo"),
             plan=lambda request, hand: self.core.delegate(
                 request, hand=hand, verb="plan"),
             recent=lambda hand: self.core.delegate(

@@ -41,7 +41,6 @@ DEFAULTS = {
     "screens_dir": MEMORY / "screens",
     # What the ear heard, kept beside what it was taken for.
     "heard_dir": MEMORY / "heard",
-    "canvas_file": MEMORY / "canvas.json",
     "intents_path": MEMORY / "reminders.json",
     "backups_dir": BACKUPS,
     "parts_file": MACHINE / "parts.json",

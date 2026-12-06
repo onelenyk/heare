@@ -697,32 +697,11 @@ async def test_asking_to_change_the_drawing_hands_the_model_what_is_drawn(tmp_pa
     await _close(room, client)
 
 
-async def test_the_machine_can_be_read_and_a_widget_closed_by_hand(tmp_path):
+async def test_the_machine_can_be_read(tmp_path):
     room, client, auth, _ = await _open(tmp_path)
-    timeline = client.app["timeline"]
-    timeline.canvas_put("cpu", "<h3>Процесор</h3>")
     machine = await (await client.get("/api/system", headers=auth)).json()
     assert machine["cpu"]["cores"] >= 1 and 0 <= machine["cpu"]["percent"] <= 100
     assert (await client.get("/api/system")).status == 401
-    drawn = await (await client.get("/api/canvas", headers=auth)).json()
-    assert drawn == {"blocks": [{"id": "cpu", "html": "<h3>Процесор</h3>", "size": "s"}], "css": ""}
-    closed = await client.post("/api/canvas/remove", json={"id": "cpu"}, headers=auth)
-    assert await closed.json() == {"removed": True}
-    assert timeline.canvas_view()["blocks"] == []
-    await _close(room, client)
-
-
-async def test_the_person_can_redraw_a_widget_by_hand(tmp_path):
-    room, client, auth, _ = await _open(tmp_path)
-    timeline = client.app["timeline"]
-    timeline.canvas_put("doodle", "<h3>Щось інше</h3><svg><circle cx='10' cy='10' r='4'/></svg>")
-    redrawn = "<h3>Щось інше</h3><svg><circle cx='30' cy='20' r='8'/></svg>"
-    drawn = await client.post("/api/canvas/put", json={"id": "doodle", "html": redrawn}, headers=auth)
-    assert drawn.status == 200
-    assert timeline.canvas_view()["blocks"][0]["html"] == redrawn
-    assert (await (await client.get("/api/canvas", headers=auth)).json())["blocks"][0]["html"] == redrawn
-    bad = await client.post("/api/canvas/put", json={"id": "nope!", "html": "<p>x</p>"}, headers=auth)
-    assert bad.status == 400
     await _close(room, client)
 
 
@@ -835,7 +814,7 @@ async def test_a_part_gets_its_own_key_and_no_more(tmp_path):
         "kind": "heard", "channel": "text", "text": "не моє"},
         headers=own)).status == 403
 
-    for path in ("/api/keys", "/api/stop", "/api/settings", "/api/canvas"):
+    for path in ("/api/keys", "/api/stop", "/api/settings"):
         assert (await client.post(path, json={}, headers=own)).status == 403, path
 
     other = await client.post("/api/bodies", json={
@@ -1077,8 +1056,6 @@ LOCAL_ONLY = frozenset({
     ("POST", "/api/executor/{id}/ask"),
     ("POST", "/api/executor/{id}/show"),
     ("POST", "/api/executor/{id}/result"),
-    ("POST", "/api/canvas/put"),
-    ("POST", "/api/canvas/remove"),
     ("POST", "/api/controls"),
     ("GET", "/api/skills"),
     ("GET", "/api/prompt"),
@@ -1144,7 +1121,6 @@ def test_a_remote_window_keeps_the_pult_and_not_the_powers():
         ("GET", "/api/events"),
         ("GET", "/api/state"),
         ("GET", "/api/history"),
-        ("GET", "/api/canvas"),
         ("GET", "/api/system"),
         ("GET", "/api/tasks"),
         ("GET", "/api/controls"),
@@ -1181,7 +1157,6 @@ def test_a_remote_window_keeps_the_pult_and_not_the_powers():
         ("POST", "/api/skills/call"),
         ("POST", "/api/tasks"),
         ("POST", "/api/controls"),
-        ("POST", "/api/canvas/put"),
         ("POST", "/api/features/x/act"),
         ("GET", "/api/update"),
         ("POST", "/api/update/install"),

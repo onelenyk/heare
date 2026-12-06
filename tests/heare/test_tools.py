@@ -23,7 +23,6 @@ def _toolbox(
     has_executors: bool = True,
     stop=lambda: 0,
     delegate=None,
-    undo=None,
     plan=None,
     recent=None,
     continue_work=None,
@@ -37,7 +36,6 @@ def _toolbox(
         state=state or State(),
         delegate=delegate or (lambda request, follows=False, hand="": Task(1, request, "")),
         stop=stop,
-        undo=undo,
         plan=plan,
         recent=recent,
         continue_work=continue_work,
@@ -58,47 +56,6 @@ def test_recall_is_offered_only_with_memory():
 def test_delegate_is_offered_only_with_executors():
     assert "delegate" in _toolbox(has_executors=True).verbs()
     assert "delegate" not in _toolbox(has_executors=False).verbs()
-
-
-def test_undo_is_offered_only_with_hands_to_ask():
-    told: list[str] = []
-    with_undo = _toolbox(undo=lambda hand: told.append(hand) or Task(1, "undo", ""))
-    assert "undo" in with_undo.verbs()
-    assert "undo" not in _toolbox(has_executors=False, undo=with_undo._undo).verbs()
-
-
-async def test_undo_asks_the_only_hands():
-    told: list[str] = []
-    box = _toolbox(
-        undo=lambda hand: told.append(hand) or Task(1, "undo", ""),
-        hands=lambda: [("opencode@mac", "opencode", "mac", "код")])
-
-    spoken = await box._run_undo({})
-
-    assert spoken == "Попросив руки повернути як було."
-    assert told == ["opencode@mac"]
-
-
-async def test_undo_with_several_hands_asks_which_one():
-    told: list[str] = []
-    box = _toolbox(
-        undo=lambda hand: told.append(hand) or Task(1, "undo", ""),
-        hands=lambda: [("a@mac", "a", "mac", "код"), ("b@pc", "b", "pc", "термінал")])
-
-    spoken = await box._run_undo({})
-
-    assert spoken == "Які руки? код (a@mac), термінал (b@pc)."
-    assert told == []
-
-
-async def test_undo_for_hands_that_are_not_here_says_so():
-    told: list[str] = []
-    box = _toolbox(
-        undo=lambda hand: told.append(hand) or Task(1, "undo", ""),
-        hands=lambda: [("a@mac", "a", "mac", "код")])
-
-    assert await box._run_undo({"hand": "b@pc"}) == "Немає таких рук: b@pc."
-    assert told == []
 
 
 def test_plan_is_offered_only_with_hands_to_ask():
@@ -189,7 +146,7 @@ def test_stop_work_is_offered_only_with_a_running_task():
 
 def test_acknowledging_names_the_verbs_that_only_acknowledge():
     assert _toolbox().acknowledging() == {
-        "delegate", "undo", "plan", "recent_work", "continue_work",
+        "delegate", "plan", "recent_work", "continue_work",
         "stop_work", "schedule_wakeup", "merge_plans",
     }
 
@@ -205,7 +162,6 @@ def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
 
     assert box.lookup("session_search") is True
     assert box.lookup("web_search") is True
-    assert box.lookup("canvas_view") is False
     assert box.lookup("schedule_wakeup") is True
     assert box.lookup("plans") is True
     assert box.lookup("merge_plans") is True
@@ -214,12 +170,6 @@ def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
 
 
 def test_remind_is_offered_only_with_intents(tmp_path):
-    assert "schedule_wakeup" not in _toolbox().verbs()
-    notes = Intents(tmp_path / "intents.json")
-    assert "schedule_wakeup" in _toolbox(reminders=notes).verbs()
-
-
-def test_reminder_management_is_offered_only_with_intents(tmp_path):
     assert "schedule_wakeup" not in _toolbox().verbs()
     notes = Intents(tmp_path / "intents.json")
     assert "schedule_wakeup" in _toolbox(reminders=notes).verbs()
@@ -298,36 +248,38 @@ async def test_stop_work_reports_what_it_stopped():
     assert await _toolbox(stop=lambda: 0)._run_stop({}) == "Нічого не було запущено."
 
 
-async def test_remind_stores_a_one_off_due_later(tmp_path):
+async def test_schedule_wakeup_stores_a_one_off_due_later(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     box = _toolbox(reminders=notes, now=lambda: 100.0)
 
-    spoken = await box._run_remind(
-        {"text": "подзвонити мамі", "in_seconds": 600}
+    spoken = await box._run_schedule_wakeup(
+        {"action": "create", "mode": "remind", "text": "подзвонити мамі", "in_seconds": 600}
     )
 
-    assert spoken == "The reminder is set."
+    assert spoken.startswith("Scheduled remind wakeup #")
     [held] = notes.alive(now=700.0)
     assert held.why == "reminder"
     assert held.not_before == 700.0
     assert held.until == 700.0 + REMIND_GRACE_S
 
 
-async def test_remind_uses_an_absolute_time_with_an_offset(tmp_path):
+async def test_schedule_wakeup_uses_an_absolute_time_with_an_offset(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     at = "2026-10-23T15:00:00+03:00"
     due = datetime.fromisoformat(at).timestamp()
     box = _toolbox(reminders=notes, now=lambda: due - 600)
 
-    spoken = await box._run_remind({"text": "подзвонити мамі", "at": at})
+    spoken = await box._run_schedule_wakeup(
+        {"action": "create", "mode": "remind", "text": "подзвонити мамі", "at": at}
+    )
 
-    assert spoken == "The reminder is set."
+    assert spoken.startswith("Scheduled remind wakeup #")
     [held] = notes.alive(now=due)
     assert held.not_before == due
     assert held.until == due + REMIND_GRACE_S
 
 
-async def test_remind_reads_a_naive_time_as_local(tmp_path):
+async def test_schedule_wakeup_reads_a_naive_time_as_local(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     now = time.time()
     at = (datetime.now() + timedelta(hours=1)).replace(
@@ -337,107 +289,65 @@ async def test_remind_reads_a_naive_time_as_local(tmp_path):
     expected = time.mktime(parsed.timetuple()) + parsed.microsecond / 1_000_000
     box = _toolbox(reminders=notes, now=lambda: now)
 
-    spoken = await box._run_remind({"text": "подзвонити мамі", "at": at})
+    spoken = await box._run_schedule_wakeup(
+        {"action": "create", "mode": "remind", "text": "подзвонити мамі", "at": at}
+    )
 
-    assert spoken == "The reminder is set."
+    assert spoken.startswith("Scheduled remind wakeup #")
     [held] = notes.reminders(now=now)
     assert held.not_before == expected
     assert held.not_before > now
 
 
-async def test_remind_prefers_at_over_in_seconds(tmp_path):
+async def test_schedule_wakeup_prefers_at_over_in_seconds(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     at = "2026-12-01T09:00:00+02:00"
     due = datetime.fromisoformat(at).timestamp()
     box = _toolbox(reminders=notes, now=lambda: due - 60)
 
-    spoken = await box._run_remind(
-        {"text": "подзвонити мамі", "at": at, "in_seconds": 600}
+    spoken = await box._run_schedule_wakeup(
+        {"action": "create", "mode": "remind", "text": "подзвонити мамі", "at": at, "in_seconds": 600}
     )
 
-    assert spoken == "The reminder is set."
+    assert spoken.startswith("Scheduled remind wakeup #")
     [held] = notes.alive(now=due)
     assert held.not_before == due
 
 
-async def test_a_past_at_stores_nothing(tmp_path):
-    notes = Intents(tmp_path / "intents.json")
-    box = _toolbox(reminders=notes, now=lambda: 1_600_000_000.0)
-
-    spoken = await box._run_remind(
-        {"text": "подзвонити мамі", "at": "2020-01-01T00:00:00+00:00"}
-    )
-
-    assert spoken == "Це вже минуло."
-    assert notes.reminders(now=0.0) == []
-
-
-async def test_an_invalid_at_stores_nothing(tmp_path):
+async def test_schedule_wakeup_list_and_cancel(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     box = _toolbox(reminders=notes, now=lambda: 100.0)
+    assert await box._run_schedule_wakeup({"action": "list"}) == "No scheduled wakeups."
 
-    spoken = await box._run_remind({"text": "подзвонити мамі", "at": "завтра"})
-
-    assert spoken == "Скажи, коли нагадати."
-    assert notes.reminders(now=0.0) == []
-
-
-async def test_list_reminders_is_empty_when_nothing_is_held(tmp_path):
-    box = _toolbox(reminders=Intents(tmp_path / "intents.json"))
-
-    assert await box._run_list_reminders({}) == "No reminders."
-
-
-async def test_list_reminders_shows_ids_text_and_when(tmp_path):
-    notes = Intents(tmp_path / "intents.json")
-    untimed = notes.hold("згадати все", "reminder", 3)
-    due = notes.hold("випити воду", "reminder", 3, not_before=50.0)
-    future = notes.hold("подзвонити мамі", "reminder", 3, not_before=700.0)
-    box = _toolbox(reminders=notes, now=lambda: 100.0)
-
-    assert await box._run_list_reminders({}) == (
-        "Reminders:\n"
-        f"{untimed.id}. згадати все — no time\n"
-        f"{due.id}. випити воду — due now\n"
-        f"{future.id}. подзвонити мамі — in 10 min"
-    )
-
-
-async def test_cancel_reminder_removes_it_and_reports_missing(tmp_path):
-    notes = Intents(tmp_path / "intents.json")
     held = notes.hold("подзвонити мамі", "reminder", 3, not_before=700.0)
-    box = _toolbox(reminders=notes, now=lambda: 100.0)
+    listed = await box._run_schedule_wakeup({"action": "list"})
+    assert f"{held.id}. [remind] подзвонити мамі — in 10 min" in listed
 
-    assert await box._run_cancel_reminder({"id": held.id}) == "Скасував."
+    assert await box._run_schedule_wakeup({"action": "cancel", "id": held.id}) == f"Cancelled wakeup #{held.id}."
     assert notes.reminders(now=100.0) == []
-    assert await box._run_cancel_reminder({"id": held.id}) == (
-        "Не знайшов такого нагадування."
-    )
-    assert await box._run_cancel_reminder({}) == "Скажи, яке нагадування скасувати."
-    assert await box._run_cancel_reminder({"id": "скоро"}) == (
-        "Скажи, яке нагадування скасувати."
-    )
+    assert await box._run_schedule_wakeup({"action": "cancel", "id": held.id}) == f"Wakeup #{held.id} not found."
+    assert await box._run_schedule_wakeup({"action": "cancel"}) == "Provide numeric 'id' to cancel."
 
 
 @pytest.mark.parametrize(
-    ("arguments", "spoken"),
+    ("arguments", "fragment"),
     [
-        ({"text": "", "in_seconds": 600}, "Що саме нагадати?"),
-        ({"text": "подзвонити", "in_seconds": "soon"}, "Скажи, коли нагадати."),
-        ({"text": "подзвонити"}, "Скажи, коли нагадати."),
-        ({"text": "подзвонити", "at": "2030-01-01T00:00:00+00:00"},
-         "Так далеко я не нагадую."),
-        ({"text": "подзвонити", "in_seconds": 0}, "Це вже минуло."),
-        ({"text": "подзвонити", "in_seconds": -5}, "Це вже минуло."),
-        ({"text": "подзвонити", "in_seconds": 30 * 24 * 3600 + 1},
-         "Так далеко я не нагадую."),
+        ({"action": "create", "text": "", "in_seconds": 600}, "Missing 'text'"),
+        ({"action": "create", "text": "подзвонити", "in_seconds": "soon"}, "Invalid or missing wakeup time"),
+        ({"action": "create", "text": "подзвонити"}, "Invalid or missing wakeup time"),
+        ({"action": "create", "text": "подзвонити", "at": "завтра"}, "Invalid or missing wakeup time"),
+        ({"action": "create", "text": "подзвонити", "at": "2020-01-01T00:00:00+00:00"}, "in the past"),
+        ({"action": "create", "text": "подзвонити", "at": "2030-01-01T00:00:00+00:00"}, "too far ahead"),
+        ({"action": "create", "text": "подзвонити", "in_seconds": 0}, "in the past"),
+        ({"action": "create", "text": "подзвонити", "in_seconds": -5}, "in the past"),
+        ({"action": "create", "text": "подзвонити", "in_seconds": 30 * 24 * 3600 + 1}, "too far ahead"),
     ],
 )
-async def test_a_bad_reminder_stores_nothing(tmp_path, arguments, spoken):
+async def test_a_bad_wakeup_stores_nothing(tmp_path, arguments, fragment):
     notes = Intents(tmp_path / "intents.json")
-    box = _toolbox(reminders=notes)
+    box = _toolbox(reminders=notes, now=lambda: 1_600_000_000.0)
 
-    assert await box._run_remind(arguments) == spoken
+    assert fragment in await box._run_schedule_wakeup(arguments)
     assert notes.alive(now=10**12) == []
 
 

@@ -12,8 +12,7 @@
 
 ### Brain v2 ([brain-v2.md](brain-v2.md))
 
-- **Дочищення `Core` від legacy-контексту:** `brain.py` уже передає `fit=None, auto_recall=False`, але в `Core` (`packages/heare-core/heare/core/conversation.py`) лишаються `fit`, `_auto_recall`, модельний `history`-буфер і `_look_around` — їх треба прибрати, щоб `LangGraph` (`AsyncSqliteSaver`) лишився єдиним власником контексту, а `Core` — чистим транспортом кімнати й зовнішніх `Executor`-ів.
-- **Зачистка залишків у `Toolbox` і `schemas.py`:** прибрати опційний `_undo` з `Toolbox` / `brain.py` (бо `omp` не підтримує `undo`/`redo`) та невикористовувані хелпери/схеми (`recall`, `remind` / `list_reminders` / `cancel_reminder`).
+- **Дочищення `Core` від legacy-контексту:** `fit`, `_auto_recall` та `recall_cue` уже прибрано з `Core` (`packages/heare-core/heare/core/conversation.py`) і `brain.py`; у `Core` ще лишаються модельний `history`-буфер і `_look_around` — їх перенесення зробить `LangGraph` (`AsyncSqliteSaver`) єдиним власником контексту, а `Core` — чистим транспортом кімнати й зовнішніх `Executor`-ів.
 - **`research` subagent і typed `Router`:** додати read-only `research` subagent у `heare/reactive/agent/` і перевести результати `Router` (`heare/reactive/tools/route.py`) на типізовані контракти.
 - **Жива eval-верифікація:** прогнати `arena_bench`, `benchmark_50` (`T41–T50`) і `curiosity_suite` (`C01–C05`) у `tests/eval/` проти поточного рушія.
 

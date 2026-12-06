@@ -85,20 +85,6 @@ def test_english_consent_is_yes_no_or_neither(said: str, answer: bool | None) ->
 
 
 @pytest.mark.parametrize(
-    "text",
-    ["What did I say about the weather?", "Do you remember the file?",
-     "Remind me tomorrow", "Yesterday it rained"],
-)
-def test_english_recall_cues(text: str) -> None:
-    assert en.recall_cue(text) is True
-
-
-@pytest.mark.parametrize("text", ["hello", "What time is it?", "open the panel"])
-def test_english_ordinary_speech_is_not_a_recall_cue(text: str) -> None:
-    assert en.recall_cue(text) is False
-
-
-@pytest.mark.parametrize(
     "reply",
     ["I'll check that now.", "Looking into it.", "On it.", "Let me see.",
      "One second.", "I'll find it."],
@@ -157,7 +143,6 @@ def test_ukrainian_still_understands_its_own_words() -> None:
     assert uk.is_stop_word("Досить!")
     assert uk.is_halt("Дока, стоп", frozenset({"дока"}))
     assert uk.consent("Та можна, можна.") is True
-    assert uk.recall_cue("Що я казав про це?")
     assert uk.promises_work("Гляну, секунду.")
     assert uk.claims_done("Оновив погоду — тепер там і вологість")
 

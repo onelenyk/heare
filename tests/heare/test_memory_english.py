@@ -13,15 +13,10 @@ import pytest
 
 from heare.core import i18n
 from heare.memory import review, search
-from heare.memory.consolidate import consolidate
-from heare.memory.contracts import PENDING
 from heare.memory.fts import _sanitize_fts_query
-from heare.memory.journal import Journal
 from heare.memory.persist import SpinePersistence
 from heare.memory.search import Fragment
 from heare.memory.when import Span, parse_when, said_when, strip_when
-
-from tests.heare.fake_facts import FakeFacts
 
 # Friday, 21 August 2026 — the same day as the Ukrainian table, so a
 # weekday is never accidentally today.
@@ -252,35 +247,6 @@ def test_ukrainian_dates_are_still_ukrainian() -> None:
     i18n.choose(lambda: "uk")
     assert days(when("вчора")) == ("2026-08-20", "2026-08-21")
     assert said_when(datetime(2026, 8, 20, 9, 0).timestamp(), now=NOW) == "вчора"
-
-
-def test_english_consolidation_keeps_english_facts(tmp_path) -> None:
-    journal = Journal(tmp_path / "events")
-    journal.append(
-        "heard",
-        {"text": "My name is Nazar.", "channel": "voice"},
-        source="voice",
-        trust="user_said",
-        at=900.0,
-    )
-    journal.append(
-        "heard",
-        {"text": "I live in Berlin.", "channel": "voice"},
-        source="voice",
-        trust="user_said",
-        at=900.0,
-    )
-    store = FakeFacts()
-
-    report = consolidate(store, journal, now=1000.0)
-
-    assert report.added == 2
-    facts = store.current(include_pending=True)
-    assert {(fact.predicate, fact.value, fact.text) for fact in facts} == {
-        ("name", "Nazar", "Your name is Nazar."),
-        ("lives_in", "Berlin", "You live in Berlin."),
-    }
-    assert all(fact.status == PENDING for fact in facts)
 
 
 def test_the_review_prompt_speaks_english() -> None:

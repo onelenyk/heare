@@ -241,28 +241,6 @@ async def test_a_silent_recall_follow_up_that_breaks_still_reports_failure():
     await room.close()
 
 
-async def test_a_recall_cue_puts_memory_in_the_system_prompt():
-    room = await open_room()
-    room.memory.found = "Ти казав про це вчора."
-    room.model.will_say("Так, казав.")
-    room.says("Що я казав про це?")
-    await room.settled()
-    system = room.model.asked[0][0]["content"]
-    assert "Ти казав про це вчора." in system
-    assert "[found in memory" in system
-    assert room.memory.recalled == [("Що я казав про це?", "")]
-    await room.close()
-
-
-async def test_an_ordinary_message_does_not_call_recall():
-    room = await open_room()
-    room.model.will_say("Привіт.")
-    room.says("Привіт")
-    await room.settled()
-    assert room.memory.recalled == []
-    await room.close()
-
-
 async def test_a_verb_is_offered_only_when_it_can_work():
     room = await open_room(memory=False)
     room.model.will_say("Привіт.")
@@ -1172,39 +1150,6 @@ async def test_the_journal_does_not_duplicate_a_turn_the_book_wrote(tmp_path):
             task.cancel()
         await asyncio.gather(*running, return_exceptions=True)
         book.close()
-
-
-async def test_the_fit_can_trim_the_history_the_model_reads():
-    def fit(system, turns):
-        return system, turns[-1:]
-
-    room = await open_room(fit=fit)
-    room.core.hydrate([
-        {"role": "user", "content": "старе"},
-        {"role": "assistant", "content": "стара"},
-        {"role": "user", "content": "ще"},
-        {"role": "assistant", "content": "теж"},
-    ])
-    room.model.will_say("нова відповідь")
-    room.says("нове")
-    await room.settled()
-    assert len(room.model.asked[0]) == 2
-    assert room.model.asked[0][0]["role"] == "system"
-    assert room.model.asked[0][-1] == {"role": "user", "content": "нове"}
-    await room.close()
-
-
-async def test_a_broken_fit_does_not_break_the_turn():
-    def fit(system, turns):
-        raise RuntimeError("no budget today")
-
-    room = await open_room(fit=fit)
-    room.model.will_say("все одно")
-    room.says("привіт")
-    await room.settled()
-    assert room.page.said == ["все одно "]
-    assert room.model.asked[0][-1] == {"role": "user", "content": "привіт"}
-    await room.close()
 
 
 class Gate:

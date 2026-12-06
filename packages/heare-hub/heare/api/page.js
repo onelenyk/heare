@@ -1053,11 +1053,7 @@ const LOOK = {
   skills: tr("reading local skills"),
   web_search: tr("searching the web"),
   web_fetch: tr("reading a web page"),
-  list_reminders: tr("checking the reminders"),
   read_body: tr("looking at a part"),
-  canvas_view: tr("looking at the screen"),
-  remind: tr("setting a reminder"),
-  cancel_reminder: tr("cancelling a reminder"),
   schedule_wakeup: tr("scheduling a wakeup"),
 };
 const quoted = text => {
@@ -2257,7 +2253,7 @@ function ctxKv(label, value) {
 const SOURCES = [
   [/^\[found in memory/, "heare-memory · recall"],
   [/^\[/, "heare-memory · always"],
-  [/^The canvas/, "api/canvas.py"],
+  [/^The canvas/, "api/timeline.py"],
   [/^The laws/, "core/laws.py"],
   [/^(Your body|No bodies)/, "prompt/body.py"],
 ];

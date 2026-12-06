@@ -144,15 +144,14 @@ packages/heare-brain/heare/
 
 ### Вже впроваджено
 - **Єдиний `MergeGate` (`heare/proactive/gate.py`):** адаптивний cooldown (`gap_s`, `ready_at`, `BOLDER`, `SHYER`, `ANSWERED_S`) тримається всередині `MergeGate`, а `Engine` делегує `waited()` / `note_person_reply()` / `record_spoken()`.
-- **Дедуплікація `Toolbox.verbs()` (`heare/reactive/tools/toolbox.py`):** із `verbs()` прибрано `recall`, `remind`, `list_reminders`, `cancel_reminder` — лишилися єдині `session_search` і `schedule_wakeup`; `brain.py` виставляє `fit=None, auto_recall=False` на `Core`.
+- **Дедуплікація `Toolbox.verbs()` (`heare/reactive/tools/toolbox.py`):** із `verbs()`, `schemas.py`, `hands.py` і `reminders.py` прибрано застарілі `recall`, `undo`, `remind`, `list_reminders`, `cancel_reminder` — лишилися єдині `session_search` і `schedule_wakeup`; з `Core` (`conversation.py`) і `brain.py` видалено `fit`, `_auto_recall` та `recall_cue`.
 - **Structured output для `Critic` (`heare/proactive/critic.py`):** додано `StructuredRunner` (`structured_call`) і підключено `_critic_structured` у `brain.py` через `Chat.structured(..., LoopVerdictSchema)`.
 - **`reflect_once` у циклі сну (`heare/sleep.py`):** прохід рефлексії поверх `Chat.structured(..., ReflectOutput)`, `MemoryTool` та `skills` вбудовано в `Sleep.review_once()` та `Brain.reflect_once()`.
 
 ### Наступні кроки (за пріоритетом)
-1. **Остаточна ізоляція `Core` vs `LangGraph`:** прибрати з `packages/heare-core/heare/core/conversation.py` legacy-керування контекстом моделі (`fit`, `_auto_recall`, `history`-буфер для моделі, `_look_around`), щоб `LangGraph` (`AsyncSqliteSaver`) лишився єдиним власником контексту, а `Core` — чистим транспортом кімнати й зовнішніх `Executor`-ів.
-2. **Зачистка залишків у `Toolbox` і `schemas.py`:** видалити опційний параметр `_undo` з `Toolbox` та `brain.py` (оскільки `omp` не підтримує `undo`/`redo`), а також мертві методи `_run_remind` / `_run_list_reminders` / `_run_cancel_reminder` і застарілі схеми (`_RECALL`, `_UNDO`, `_REMIND` тощо).
-3. **Read-only `research` subagent у `heare/reactive/agent/`** та **typed результати від `Router`** (`heare/reactive/tools/route.py`).
-4. **Жива eval-верифікація (§5):** прогнати набори `arena_bench`, `benchmark_50` (`T41–T50`) і `curiosity_suite` (`C01–C05`) поза `packages/` (у `tests/eval/`).
+1. **Остаточна ізоляція `Core` vs `LangGraph`:** прибрати з `packages/heare-core/heare/core/conversation.py` legacy `history`-буфер для моделі та `_look_around` (перенесення циклу інструментів повністю в `Chat`/LangGraph), щоб `Core` лишився чистим транспортом кімнати й зовнішніх `Executor`-ів.
+2. **Read-only `research` subagent у `heare/reactive/agent/`** та **typed результати від `Router`** (`heare/reactive/tools/route.py`).
+3. **Жива eval-верифікація (§5):** прогнати набори `arena_bench`, `benchmark_50` (`T41–T50`) і `curiosity_suite` (`C01–C05`) поза `packages/` (у `tests/eval/`).
 
 ### Чого НЕ переносити в `heare-brain`
 - LSP, DAP, GitHub `pr://` VFS, код-воркери та TUI з `oh-my-pi` належать агентним рукам (`heare-cli-hands` / `omp`), а не `heare-brain`.

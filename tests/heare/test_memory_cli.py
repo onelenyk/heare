@@ -159,24 +159,3 @@ def test_the_cli_rejects_a_fact_and_reports_missing_ids(tmp_path, capsys):
 
     assert _run(root, events, "reject", "nope", "--db", str(db)) == 2
     assert "Скажи, який факт." in capsys.readouterr().out
-
-
-def test_the_cli_consolidates_the_journal_into_pending_facts(tmp_path, capsys):
-    events = tmp_path / "events"
-    db = tmp_path / "heare.db"
-    Journal(events).append(
-        "heard",
-        {"text": "Мене звати Назар.", "channel": "voice"},
-        source="voice",
-        trust="user_said",
-    )
-
-    assert main(
-        ["consolidate", "--db", str(db), "--events", str(events)]
-    ) == 0
-    assert "added=1" in capsys.readouterr().out
-
-    facts = SQLiteFacts(db).current(include_pending=True)
-    assert len(facts) == 1
-    assert facts[0].status == PENDING
-    assert facts[0].text == "Тебе звати Назар."

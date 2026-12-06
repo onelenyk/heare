@@ -134,19 +134,6 @@ def is_stop_word(text: str) -> bool:
     return norm in _STOP_WORDS
 
 
-_RECALL_CUES: tuple[str, ...] = (
-    "what did i say", "what did i tell", "what do you remember", "do you remember",
-    "you remember", "do you recall", "remind me", "remind",
-    "recall", "last time", "earlier", "yesterday", "the day before", "when i",
-)
-
-
-def recall_cue(text: str) -> bool:
-    """Whether the person is asking to remember something said before."""
-    said = _normalise(text or "")
-    return any(cue in said for cue in _RECALL_CUES)
-
-
 def decide(text: str, *, speech_ms: float) -> str:
     """Decide what to do when the person speaks while the assistant speaks.
 
@@ -282,7 +269,6 @@ __all__ = [
     "is_halt",
     "is_stop_word",
     "open_loop",
-    "recall_cue",
 ]
 
 from heare.reactive.agent.language.promises_en import claims_done, promises_work  # noqa: E402

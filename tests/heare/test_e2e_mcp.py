@@ -67,7 +67,7 @@ async def test_e2e_mcp_read_file_and_run_with_approval(monkeypatch, tmp_path: Pa
         checkpoint_db=tmp_path / "ckpt.sqlite",
         approval_gate=_approval_gate,
     )
-    core = Core(chat, memory=None, gate=None, words=uk, fit=None, auto_recall=False)
+    core = Core(chat, memory=None, gate=None, words=uk)
     core.add_output(Screen(core))
 
     bodies_ref: list[Any] = [None]

@@ -39,7 +39,6 @@ MAY_SPEAK = {
     "heare-brain/heare/reactive/agent/language/promises.py": "how the person's language promises",
     "heare-memory/heare/memory/when.py": "dates as the person says them",
     "heare-memory/heare/memory/fts.py": "how the person's words decline, for search",
-    "heare-memory/heare/memory/consolidate.py": "phrases the person says about themselves",
     "heare-voice/heare/channels/voice/hallucinations.py": "what the recogniser makes up in that language",
     "heare-voice/heare/channels/voice/wake_phrases.py": "the person's wake phrases",
     "heare-voice/heare/channels/voice/turn.py": "words that do not end a turn",

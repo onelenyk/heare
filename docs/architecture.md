@@ -42,7 +42,7 @@
   - Спільні листки `LEAVES` (`keys`, `laws`, `providers`, `hand`, `words`, `wire`, `logs`, `tokens`) і середовище життя частин (`part.live`, `config`, `layout`, `lifeline`, `pairing`) виносять утиліти з ядра без розростання `Core`.
 
 - **`heare-hub`** — двері мозку (`heare/api/`):
-  - HTTP-ендпоїнти, потік подій SSE (`/api/events`), реєстр частин і довіри (`registry.py`), автентифікація та видача тимчасових ключів частинам (`auth.py`, `grants.py`), пульт і канвас (`page.html`, `canvas.py`), маршрутизація скілів (`skills.py`), керування машинами й парами (`machines.py`, `pair.py`), резервні копії (`backup.py`).
+  - HTTP-ендпоїнти, потік подій SSE (`/api/events`), реєстр частин і довіри (`registry.py`), автентифікація та видача тимчасових ключів частинам (`auth.py`, `grants.py`), пульт і стрічка (`page.html`, `timeline.py`), маршрутизація скілів (`skills.py`), керування машинами й парами (`machines.py`, `pair.py`), резервні копії (`backup.py`).
   - Не містить бізнес-логіки розмови чи промптів.
 
 - **`heare-brain`** — складання мозку (`brain.py`, `providers.py`, `mind.py`, `features.py`) і два когнітивні контури плюс сон:

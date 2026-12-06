@@ -1,11 +1,10 @@
-"""Reminders: one-off notes, set, listed, and cancelled by id."""
+"""Scheduled wakeups: one-off reminders and Phase-2 checks."""
 
 from __future__ import annotations
 
 import time
 from datetime import datetime
 
-from heare.core.i18n import N_, _
 from heare.reactive.tools.ports import Reminders
 
 # A reminder is a one-off, not a schedule: it waits at most a month, and
@@ -13,12 +12,6 @@ from heare.reactive.tools.ports import Reminders
 REMIND_MAX_S = 30 * 24 * 3600
 REMIND_GRACE_S = 7 * 24 * 3600
 
-
-_DUE_ERRORS_I18N = {
-    "invalid": N_("Say when to remind you."),
-    "past": N_("That time has passed."),
-    "too_far": N_("I do not remind that far ahead."),
-}
 
 _DUE_ERRORS_MODEL = {
     "invalid": "Invalid or missing wakeup time ('at' or 'in_seconds').",
@@ -58,52 +51,6 @@ def _parse_due(now: float, arguments: dict) -> tuple[float | None, str]:
     if seconds > REMIND_MAX_S:
         return None, "too_far"
     return now + seconds, ""
-
-
-async def remind(store: Reminders, now: float, arguments: dict) -> str:
-    text = str(arguments.get("text", "")).strip()
-    if not text:
-        return _("What should I remind you of?")
-    due, err = _parse_due(now, arguments)
-    if err or due is None:
-        return _(_DUE_ERRORS_I18N[err])
-    store.hold(
-        what=text[:200], why="reminder", weight=3, about="reminder",
-        not_before=due, until=due + REMIND_GRACE_S,
-    )
-    return "The reminder is set."
-
-
-async def listed(store: Reminders, now: float) -> str:
-    items = store.reminders(now)
-    if not items:
-        return "No reminders."
-    lines = []
-    for intent in items:
-        if intent.not_before is None:
-            when = "no time"
-        else:
-            delta = int(intent.not_before - now)
-            if delta <= 0:
-                when = "due now"
-            elif delta < 3600:
-                when = f"in {max(1, delta // 60)} min"
-            elif delta < 86400:
-                when = f"in {delta // 3600} h"
-            else:
-                when = f"in {delta // 86400} d"
-        lines.append(f"{intent.id}. {intent.what} — {when}")
-    return "Reminders:\n" + "\n".join(lines)
-
-
-async def cancel(store: Reminders, arguments: dict) -> str:
-    try:
-        intent_id = int(arguments.get("id"))
-    except (TypeError, ValueError):
-        return _("Say which reminder to cancel.")
-    if store.cancel(intent_id):
-        return _("Cancelled.")
-    return _("I did not find that reminder.")
 
 
 async def schedule_wakeup(store: Reminders, now: float, arguments: dict) -> str:

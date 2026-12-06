@@ -30,7 +30,6 @@ import sys
 import tempfile
 import time
 from collections.abc import AsyncIterator, Sequence
-from functools import partial
 from pathlib import Path
 
 from heare.config import Settings
@@ -148,7 +147,6 @@ def _assemble(
         names=persona.names(),
         judge=persona.JUDGE,
         words=uk,
-        fit=None,
     )
     core.add_output(screen)
     core.add_executor(Hands())

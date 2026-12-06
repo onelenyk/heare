@@ -1,4 +1,4 @@
-"""Commanding the hands: choosing, delegating, planning, continuing, undoing.
+"""Commanding the hands: choosing, delegating, planning, continuing.
 
 An order goes to a connected hand (``heare-cli-hands`` or ``heare-native-hands``)
 without blocking the conversation.
@@ -114,16 +114,3 @@ async def continuing(
         return why_not
     start(request, session, hand, arguments.get("fork") is True)
     return _("Asked the hands to go on with it.")
-
-
-async def undo(
-    start: Callable[[str], Task],
-    hands: list[Hand],
-    arguments: dict,
-) -> str:
-    """Order the hands to put back what the last piece of work changed."""
-    hand, why_not = choose(hands, str(arguments.get("hand") or ""))
-    if not hand:
-        return why_not
-    start(hand)
-    return _("Asked the hands to put it back.")

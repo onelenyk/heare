@@ -25,10 +25,9 @@ from heare.config import Settings
 from heare.core import Core, Message
 from heare.reactive.agent.language import uk
 from heare.memory.book import Book
-from heare.memory.consolidate import consolidate
-from heare.memory.contracts import PENDING
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
+from heare.memory.review import notice
 from heare.reactive.agent.chat import Chat
 
 PROMPT = "Ти heare. Відповідай коротко, українською, простою прозою."
@@ -121,22 +120,26 @@ async def _run(root: Path) -> tuple[bool, str]:
     finally:
         await _stop(task, book)
 
-    report = consolidate(facts, journal, now=time.time())
-    pending = [
+    report = await notice(
+        facts,
+        journal,
+        chat,
+        state_path=root / "memory" / "notice.json",
+        now=time.time(),
+    )
+    matching = [
         fact for fact in facts.current(include_pending=True)
-        if fact.predicate == "name"
-        and fact.status == PENDING
-        and NAME in fact.value
+        if fact.predicate == "name" and NAME in fact.value
     ]
-    if not pending:
-        print(f"no pending name fact (consolidation: {report})")
+    if not matching:
+        print(f"no name fact extracted (notice: {report})")
         for fact in facts.current(include_pending=True):
             print(f"  {fact.predicate}: {fact.value} [{fact.status}]")
         return False, ""
 
-    ident = pending[0].id
-    if ident is None or not facts.confirm(ident):
-        return False, "the pending name fact could not be confirmed"
+    ident = matching[0].id
+    if ident is not None and matching[0].status != "confirmed":
+        facts.confirm(ident)
 
     journal, _, book, core = _build(root, chat)
     core.hydrate(journal.tail_messages())

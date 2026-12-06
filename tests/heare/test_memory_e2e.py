@@ -107,14 +107,16 @@ async def test_a_profile_fact_is_in_the_prompt_after_a_restart(tmp_path):
         await rig.close()
 
 
-async def test_a_recall_cue_finds_what_was_said_before_the_restart(
+async def test_session_search_finds_what_was_said_before_the_restart(
     tmp_path, monkeypatch
 ):
+    from tests.heare.fakes import Says
+
     # A turn made seconds ago is not yet "a memory" to the real search:
     # the app waits 90 seconds so a question cannot answer itself. The
     # restart here is instant, so collapse that window and keep the rest
-    # of the recall path real — FTS over SQLite, the same query, the
-    # same spoken answer.
+    # of the recall path real — FTS over SQLite, the same tool lookup,
+    # and the same spoken answer.
     monkeypatch.setattr(search, "NOT_YET_A_MEMORY_S", 0.0)
 
     rig = await build_rig(tmp_path, Script())
@@ -123,12 +125,16 @@ async def test_a_recall_cue_finds_what_was_said_before_the_restart(
         await rig.say("Мій колір — синій.")
 
         rig = await rig.restart(Script())
-        rig.model.will_say("Ти казав, що синій.")
+        rig.model.will_say(
+            Says(calls=(("session_search", {"query": "колір"}),)),
+            "Ти казав, що синій.",
+        )
         await rig.say("Що я казав про колір?")
 
-        system = rig.model.asked[0][0]["content"]
-        assert "[found in memory" in system
-        assert "синій" in system
+        tool_messages = [
+            m["content"] for m in rig.model.asked[1] if m.get("role") == "tool"
+        ]
+        assert any("синій" in m for m in tool_messages)
         assert "Ти казав, що синій." in rig.page.said[-1]
     finally:
         await rig.close()

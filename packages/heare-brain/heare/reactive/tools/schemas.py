@@ -2,35 +2,6 @@
 
 from __future__ import annotations
 
-_RECALL = {
-    "type": "function",
-    "function": {
-        "name": "recall",
-        "description": (
-            "Search what was actually said in your past conversations with "
-            "this person — whenever they ask what they told you, what you "
-            "agreed, or when something came up."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "query": {
-                    "type": "string",
-                    "description": "The words to look for — the subject, "
-                                   "not the whole question.",
-                },
-                "when": {
-                    "type": "string",
-                    "description": "Their own words about when, if they said "
-                                   "any: «вчора», «минулого тижня». Leave out "
-                                   "if they did not.",
-                },
-            },
-            "required": ["query"],
-        },
-    },
-}
-
 _STOP = {
     "type": "function",
     "function": {
@@ -182,33 +153,6 @@ _PLAN = {
     },
 }
 
-_UNDO = {
-    "type": "function",
-    "function": {
-        "name": "undo",
-        "description": (
-            "Put back the files the last piece of work changed, as they were "
-            "before it. Use it whenever the person asks to undo, revert, or "
-            "put something back — «відкоти», «поверни як було». It undoes the "
-            "whole last piece of work, not one line of it. Never say it is "
-            "put back without calling this."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "hand": {
-                    "type": "string",
-                    "description": (
-                        "A hand's id, only when more than one is connected. "
-                        "Leave it out when there is one."
-                    ),
-                },
-            },
-            "required": [],
-        },
-    },
-}
-
 _PIN = {
     "type": "function",
     "function": {
@@ -236,41 +180,6 @@ _PIN = {
                     "video", "link", "ask", "step", "game"]},
             },
             "required": ["message"],
-        },
-    },
-}
-
-_REMIND = {
-    "type": "function",
-    "function": {
-        "name": "remind",
-        "description": (
-            "Set a one-off reminder. Use the current date and time already in "
-            "your prompt, and say when either as an absolute local time in "
-            "`at` or as seconds from now in `in_seconds`."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "text": {
-                    "type": "string",
-                    "description": "What to remind about, as the person said it.",
-                },
-                "at": {
-                    "type": "string",
-                    "description": (
-                        "When to remind: local ISO 8601 date-time, e.g. "
-                        "«2026-10-23T15:00:00+03:00»; without an offset, "
-                        "«2026-10-23T15:00:00» is local time. Use either this "
-                        "or in_seconds; if both are given, at wins."
-                    ),
-                },
-                "in_seconds": {
-                    "type": "integer",
-                    "description": "Seconds from now, 1..2592000.",
-                },
-            },
-            "required": ["text"],
         },
     },
 }
@@ -314,37 +223,6 @@ _WEB_FETCH = {
                 },
             },
             "required": ["url"],
-        },
-    },
-}
-
-_LIST_REMINDERS = {
-    "type": "function",
-    "function": {
-        "name": "list_reminders",
-        "description": (
-            "List the reminders the person has set, with their ids and how "
-            "soon they are due. Use it when they ask what is planned or what "
-            "you are holding."
-        ),
-        "parameters": {"type": "object", "properties": {}, "required": []},
-    },
-}
-
-_CANCEL_REMINDER = {
-    "type": "function",
-    "function": {
-        "name": "cancel_reminder",
-        "description": "Cancel a reminder by its id from list_reminders.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "integer",
-                    "description": "The id shown by list_reminders.",
-                },
-            },
-            "required": ["id"],
         },
     },
 }

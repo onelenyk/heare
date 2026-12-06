@@ -52,7 +52,6 @@
 | Типізовані факти з провенансом | `memory/facts.py` (`facts`, `fact_sources`, `facts_fts`), `memory/book.py` | є |
 | CLI памʼяті й фактів | `memory/cli.py` (`heare-memory`) | є |
 | Автономне запамʼятовування | `memory/review.py` (`notice`), `heare-brain/heare/sleep.py` | є: що 5 хв модель читає нові `heard` і пише факти одразу `confirmed` |
-| Консолідація за фразами (legacy) | `memory/consolidate.py` | лише CLI `heare-memory consolidate`; мозок її не кличе |
 | Щоденний AI-огляд і рефлексія | `memory/review.py`, `heare-brain/heare/sleep.py` | є: о 04:00 локально (`review_hour`), доганяє до 7 днів; опісля `reflect_once` |
 | Імпорт нотаток із зовнішніх інструментів | `memory/importing.py`, `memory/sources/` | є: ручний запуск власником, факти потрапляють як `pending` |
 | UI памʼяті: факти, нагадування, профіль, журнал, пошук, забуття | `heare-hub/heare/api/page.html`, `heare-brain/heare/mind.py` | є: `/api/mind*`, шухляда «Памʼять» |
@@ -68,7 +67,7 @@
 
 | Розділ | Що там | У бекапі |
 |---|---|---|
-| `memory/` | `heare.db` (таблиці розмов `transcripts`, `conversations`, `turns`, `displays`, `actions`, `usage_events`, `user_profile`; таблиці фактів `facts`, `fact_sources`, `facts_fts` та індекс `messages_fts`), `journal/`, `profile/` (`user.md`, `threads.md`, `goals.md`, `consolidate.json`, `review.json`), `skills/`, `heard/`, `reminders.json`, `canvas.json`, `screens/`, `sessions/pins.json`, `graph_checkpoints.sqlite` | так (`heard/` — перемикачем `--no-sound`) |
+| `memory/` | `heare.db` (таблиці розмов `transcripts`, `conversations`, `turns`, `displays`, `actions`, `usage_events`, `user_profile`; таблиці фактів `facts`, `fact_sources`, `facts_fts` та індекс `messages_fts`), `journal/`, `profile/` (`user.md`, `threads.md`, `goals.md`, `consolidate.json`, `review.json`), `skills/`, `heard/`, `reminders.json`, `screens/`, `sessions/pins.json`, `graph_checkpoints.sqlite` | так (`heard/` — перемикачем `--no-sound`) |
 | `settings/` | `config.toml`, `identity.json`, `sources.json` | так |
 | `machine/` | `api_token`, `machine_token`, `machine_name`, `part_tokens.json`, `pair_codes.json`, `parts.json`, `parts/`, `agent-session.json`, `omp/` (дім агента `omp`), `keys.json` (Linux) | ні: локальна привʼязка цього хоста |
 | `backups/` | zip-копії (`heare-YYYYMMDD-HHMMSS.zip`), `restore-pending/`, `before-restore-<час>/` | — |
@@ -101,9 +100,9 @@
 
 - `status`: `pending` · `confirmed` · `rejected`; у системний промпт, `recall` та `session_search` потрапляють лише `confirmed`.
 - `trust`: `user_said` · `user_confirmed` · `model_inferred` · `tool_output` · `legacy` · `consolidated` · `external`.
-- **Ідемпотентність:** таблиця `fact_sources` у `memory/facts.py` гарантує унікальність за `source_ids` — повторний прохід консолідації, огляду чи міграції не створює дублікат.
+- **Ідемпотентність:** таблиця `fact_sources` у `memory/facts.py` гарантує унікальність за `source_ids` — повторний прохід консолідації чи огляду не створює дублікат.
 - **Каскадне забуття (`Book.forget` / `heare-memory forget ID`):** прибирає запис журналу, похідні факти (`SQLiteFacts.forget_derived`), чистить індекс `messages_fts` і записує подію `forget`.
-- Контракт у `memory/contracts.py` є спільним кордоном для `facts.py`, `consolidate.py`, `review.py`, `importing.py` і `migrate.py`.
+- Контракт у `memory/contracts.py` є спільним кордоном для `facts.py`, `review.py` та `importing.py`.
 
 ## Ключові рішення та команди
 
@@ -111,7 +110,7 @@
 - **Щоденний AI-огляд і рефлексія:** щоденний прохід (`review_enabled`, `review_hour`, типово `04:00` локально) добирає пропущене зі вчорашніх розмов (із доганянням до 7 пропущених днів і ретраями при збоях) і також зберігає факти `confirmed`; відхилений факт із тим самим `(predicate, value)` не повертається. Після успішного огляду запускається структурована рефлексія (`reflect_once` у `sleep.py`), яка безпечно оновлює `Profile` та локальні процедурні `skills`.
 - **Карантин зовнішнього імпорту (`pending`):** імпорт нотаток із зовнішніх інструментів (`memory/importing.py`, `memory/sources/`) запускає сам власник; вилучені з чужого тексту факти зберігаються як `pending` і не потрапляють у промпт чи пошук, доки власник їх не підтвердить. Читання лише read-only, вилучення йде основною моделлю (`core.model`).
 - **Стабільні команди та перевірки:**
-  - `heare-memory show|set|add|clear|facts|confirm|reject|consolidate|migrate|forget` — CLI керування профілем, фактами, міграцією та забуттям;
+  - `heare-memory show|set|add|clear|facts|confirm|reject|forget` — CLI керування профілем, фактами та забуттям;
   - `heare-brain backup [--no-sound]` / `heare-brain restore <file>` / `heare-brain review` — резервне копіювання, підготовка відновлення та ручний добовий огляд;
   - `make typecheck` — перевірка типів `mypy` для `packages/heare-memory/heare/memory`;
   - `make eval-review` — ручний платний eval якості промпту щоденного огляду (`scripts/review_eval.py`, `tests/heare/evals/review_cases.jsonl`);

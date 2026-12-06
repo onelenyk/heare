@@ -37,7 +37,6 @@ from heare.reactive.tools.schemas import (
     _SESSIONS,
     _SKILLS,
     _STOP,
-    _UNDO,
     _WEB_FETCH,
     _WEB_SEARCH,
 )
@@ -65,7 +64,6 @@ class Toolbox:
         state: State,
         delegate: Callable[[str, bool, str], Task],
         stop: Callable[[], int],
-        undo: Callable[[str], Task] | None = None,
         plan: Callable[[str, str], Task] | None = None,
         recent: Callable[[str], Task] | None = None,
         continue_work: Callable[[str, str, str, bool], Task] | None = None,
@@ -88,7 +86,6 @@ class Toolbox:
         self._state = state
         self._start = delegate
         self._stop = stop
-        self._undo = undo
         self._plan = plan
         self._recent = recent
         self._continue = continue_work
@@ -132,8 +129,6 @@ class Toolbox:
         verbs["send_message"] = (_SEND_MESSAGE, self._run_send_message)
         if self._has_executors():
             verbs["delegate"] = (schemas.delegate(self._hands()), self._run_delegate)
-            if self._undo is not None:
-                verbs["undo"] = (_UNDO, self._run_undo)
             if self._plan is not None:
                 verbs["plan"] = (_PLAN, self._run_plan)
             if self._recent is not None:
@@ -214,7 +209,7 @@ class Toolbox:
         return TOOLSETS.get(toolset)
 
     def acknowledging(self) -> set[str]:
-        return {"delegate", "undo", "plan", "recent_work", "continue_work",
+        return {"delegate", "plan", "recent_work", "continue_work",
                 "stop_work", "schedule_wakeup", "merge_plans"}
 
     def read_only(self, name: str) -> bool:
@@ -289,10 +284,6 @@ class Toolbox:
             inline_wait_s=self._inline_wait_s,
         )
 
-    async def _run_undo(self, arguments: dict) -> str:
-        assert self._undo is not None
-        return await hand_tools.undo(self._undo, self._hands(), arguments)
-
     async def _run_plan(self, arguments: dict) -> str:
         assert self._plan is not None
         return await hand_tools.plan(self._plan, self._hands(), arguments)
@@ -326,17 +317,6 @@ class Toolbox:
 
     async def _run_stop(self, arguments: dict) -> str:
         return _("Stopped.") if self._stop() else _("Nothing was running.")
-
-    async def _run_remind(self, arguments: dict) -> str:
-        return await reminder_tools.remind(
-            self._reminders, self._now(), arguments
-        )
-
-    async def _run_list_reminders(self, arguments: dict) -> str:
-        return await reminder_tools.listed(self._reminders, self._now())
-
-    async def _run_cancel_reminder(self, arguments: dict) -> str:
-        return await reminder_tools.cancel(self._reminders, arguments)
 
     async def _run_schedule_wakeup(self, arguments: dict) -> str:
         return await reminder_tools.schedule_wakeup(

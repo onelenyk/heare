@@ -10,7 +10,6 @@ from datetime import date
 from heare.memory import search
 from heare.memory.book import Book
 from heare.memory.cli import main
-from heare.memory.consolidate import consolidate
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
 from heare.memory.review import notice, review_day
@@ -156,21 +155,29 @@ async def test_forget_stops_the_paid_passes_relearning(tmp_path):
         journal=journal,
         facts=facts,
     )
-    state_path = tmp_path / "memory" / "consolidate.json"
+    state_path = tmp_path / "memory" / "notice.json"
     try:
         await book.keep("user", "Я люблю каву.", "text")
         heard = next(
             event for event in journal.events() if event.get("kind") == "heard"
         )
-        assert consolidate(facts, journal, state_path=state_path).added == 1
+        seed_report = await notice(
+            facts,
+            journal,
+            _review([{
+                "predicate": "prefers",
+                "value": "каву",
+                "text": "You like coffee.",
+                "confidence": 0.9,
+            }]),
+            state_path=state_path,
+            now=time.time(),
+        )
+        assert seed_report.added == 1
 
         await book.forget([heard["id"]])
 
         assert facts.current(include_pending=True) == []
-        assert consolidate(facts, journal, state_path=state_path).added == 0
-        assert consolidate(
-            facts, journal, state_path=state_path
-        ).considered == 0
 
         model = _review([{
             "predicate": "prefers",
@@ -182,7 +189,7 @@ async def test_forget_stops_the_paid_passes_relearning(tmp_path):
             facts,
             journal,
             model,
-            state_path=tmp_path / "memory" / "notice.json",
+            state_path=tmp_path / "memory" / "notice-fresh.json",
             now=time.time(),
         )
         assert report.added == 0
@@ -218,15 +225,25 @@ async def test_forgetting_one_line_keeps_a_fact_learned_elsewhere(tmp_path):
         heard = [
             event for event in journal.events() if event.get("kind") == "heard"
         ]
-        consolidate(facts, journal)
-        fact = facts.current(include_pending=True)[0]
+        await notice(
+            facts,
+            journal,
+            _review([{
+                "predicate": "prefers",
+                "value": "каву",
+                "text": "You like coffee.",
+                "confidence": 0.9,
+            }]),
+            state_path=tmp_path / "memory" / "notice.json",
+            now=time.time(),
+        )
+        fact = facts.current()[0]
         assert fact.id is not None
-        facts.confirm(fact.id)
-        assert "каву" in await book.always()
+        assert "You like coffee." in await book.always()
 
         await book.forget([heard[0]["id"]])
 
         assert [current.value for current in facts.current()] == ["каву"]
-        assert "каву" in await book.always()
+        assert "You like coffee." in await book.always()
     finally:
         book.close()
