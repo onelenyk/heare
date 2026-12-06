@@ -111,11 +111,12 @@ packages/heare-brain/heare/
   - `_present_and_idle() == True`, не тихі години (якщо немає `quiet_override`), `gate.idle_state == "open"`, `now >= ready_at`, і є денний бюджет.
 - **Фаза 2 (`LoopVerdictSchema`):**
   - `verdict: Literal["SILENT", "SIGNAL"]` стоїть **першим полем** (First-Token Commitment).
+  - `Critic` (`heare/proactive/critic.py`) підключений у `brain.py` через `structured_call=_critic_structured` → `Chat.structured(..., LoopVerdictSchema)` (після 0-токенних детермінованих `rules`).
   - На `SILENT` не витрачаються денний ліміт і cooldown — тригер лише позначається оціненим до наступної зміни стану.
-- **Детермінований гейт (`epoch` + `cause_event_id`):**
+- **Детермінований гейт (`epoch` + `cause_event_id` + адаптивний cooldown у `heare/proactive/gate.py`):**
   - Будь-яка нова репліка людини інкрементує `epoch` → запізніла відповідь Фази 2 (`based_on_epoch != gate.epoch`) тихо відкидається (`stale_epoch`).
   - `cause_event_id` блокує самореакцію на власні репліки (`echo_chamber`).
-  - `Engine`'овий адаптивний cooldown (`BASE_GAP_S`, `BOLDER`, `SHYER`, `ANSWERED_S`) зберігається.
+  - Адаптивний cooldown (`gap_s`, `ready_at`, `BASE_GAP_S`, `BOLDER`, `SHYER`, `ANSWERED_S` через `waited()`, `note_person_reply()`, `record_spoken()`) живе всередині `MergeGate`; `Engine` делегує йому ці перевірки без дублювання стану.
 - **`schedule_wakeup` тул:** `action ∈ {"create", "list", "cancel", "update"}`, `mode ∈ {"remind", "check"}` у `Intents`.
 
 ---
@@ -138,16 +139,20 @@ packages/heare-brain/heare/
 | Механізм | Модуль | Контракт і як розширювати |
 |---|---|---|
 | **TTSR (Stream Rules)** | `packages/heare-brain/heare/reactive/agent/ttsr.py` | `StreamRule(id, pattern, correction, channels)` + `Chat.add_stream_rule(...)`. Перевіряє потік до першого відданого в TTS/UI токена і робить 1 коригуючий ре-стрім із `[stream_correction]`. Додавати нові правила сюди; не чіпати `heare-core`. |
-| **Critic / Advisor** | `packages/heare-brain/heare/proactive/critic.py` | `Critic(llm_call=..., rules=[...])` → `LoopVerdictSchema`. Детерміновані 0-токенні risk-правила додаються через `brain.critic.add_rule(fn)` і виконуються перед LLM. |
+| **Critic / Advisor** | `packages/heare-brain/heare/proactive/critic.py` | `Critic(structured_call=..., llm_call=..., rules=[...])` → `LoopVerdictSchema`. У `brain.py` підключено `Chat.structured(..., LoopVerdictSchema)`. Детерміновані 0-токенні risk-правила додаються через `brain.critic.add_rule(fn)` і виконуються перед LLM. |
 | **Deferred Urge (`[inner]`)** | `proactive/engine.py` + `reactive/agent/graph_state.py` | `Engine.consume_inner_note()` витягує `MergeGate.pop_urge()`, а `split_system_context` тримає `[inner]` у динамічному хвості `[state]` (prompt cache префіксу не ламається). |
 
+### Вже впроваджено
+- **Єдиний `MergeGate` (`heare/proactive/gate.py`):** адаптивний cooldown (`gap_s`, `ready_at`, `BOLDER`, `SHYER`, `ANSWERED_S`) тримається всередині `MergeGate`, а `Engine` делегує `waited()` / `note_person_reply()` / `record_spoken()`.
+- **Дедуплікація `Toolbox.verbs()` (`heare/reactive/tools/toolbox.py`):** із `verbs()` прибрано `recall`, `remind`, `list_reminders`, `cancel_reminder` — лишилися єдині `session_search` і `schedule_wakeup`; `brain.py` виставляє `fit=None, auto_recall=False` на `Core`.
+- **Structured output для `Critic` (`heare/proactive/critic.py`):** додано `StructuredRunner` (`structured_call`) і підключено `_critic_structured` у `brain.py` через `Chat.structured(..., LoopVerdictSchema)`.
+- **`reflect_once` у циклі сну (`heare/sleep.py`):** прохід рефлексії поверх `Chat.structured(..., ReflectOutput)`, `MemoryTool` та `skills` вбудовано в `Sleep.review_once()` та `Brain.reflect_once()`.
+
 ### Наступні кроки (за пріоритетом)
-1. **Чиста ізоляція `Core` vs `LangGraph` (радикально):** `Core` лишається чистим транспортом кімнати та зовнішніх `Executor`ів (без `history`-менеджменту для моделі, без `budget.fit`, без `auto_recall` і без `lookup`-циклу); `LangGraph` (`AsyncSqliteSaver`) — єдиний власник контексту, історії сегмента та `lookup`-тулів.
-2. **Єдиний `MergeGate` у `Engine`:** адаптивний cooldown (`gap_s` / `ready_at` / `BOLDER` / `SHYER`) живе всередині `MergeGate`, без дублювання в `Engine`.
-3. **Єдиний набір тулів у `Toolbox.verbs()`:** прибрати дублі `recall` і `remind`/`list_reminders`/`cancel_reminder` — залишити лише `session_search` і `schedule_wakeup`.
-4. **Native `with_structured_output(LoopVerdictSchema)` у `Critic`:** замінити JSON-екстракцію на нативний structured output провайдера.
-5. **`reflect`-прохід у `_review` / `_consolidate` (`brain.py`):** перевести фонову консолідацію на `MemoryTool` + `skills` (цикл `retain / recall / reflect`).
-6. **Read-only `research` subagent у `heare/reactive/agent/`** та **typed результати від `Router`**.
+1. **Остаточна ізоляція `Core` vs `LangGraph`:** прибрати з `packages/heare-core/heare/core/conversation.py` legacy-керування контекстом моделі (`fit`, `_auto_recall`, `history`-буфер для моделі, `_look_around`), щоб `LangGraph` (`AsyncSqliteSaver`) лишився єдиним власником контексту, а `Core` — чистим транспортом кімнати й зовнішніх `Executor`-ів.
+2. **Зачистка залишків у `Toolbox` і `schemas.py`:** видалити опційний параметр `_undo` з `Toolbox` та `brain.py` (оскільки `omp` не підтримує `undo`/`redo`), а також мертві методи `_run_remind` / `_run_list_reminders` / `_run_cancel_reminder` і застарілі схеми (`_RECALL`, `_UNDO`, `_REMIND` тощо).
+3. **Read-only `research` subagent у `heare/reactive/agent/`** та **typed результати від `Router`** (`heare/reactive/tools/route.py`).
+4. **Жива eval-верифікація (§5):** прогнати набори `arena_bench`, `benchmark_50` (`T41–T50`) і `curiosity_suite` (`C01–C05`) поза `packages/` (у `tests/eval/`).
 
 ### Чого НЕ переносити в `heare-brain`
 - LSP, DAP, GitHub `pr://` VFS, код-воркери та TUI з `oh-my-pi` належать агентним рукам (`heare-cli-hands` / `omp`), а не `heare-brain`.

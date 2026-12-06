@@ -4,7 +4,7 @@
 
 ## Опора зараз
 
-- **Мозок (`heare-brain`):** контейнер у Coolify на сервері та локальний запуск `role=all`; LangGraph-агент, `MergeGate` і нова `Attention` без скалярної фізики працюють.
+- **Мозок (`heare-brain`):** контейнер у Coolify на сервері та локальний запуск `role=all`; LangGraph-агент, єдиний `MergeGate` (з адаптивним cooldown у `gate.py`), `Critic` через `Chat.structured(..., LoopVerdictSchema)`, дедуплікований `Toolbox.verbs()` (`session_search`, `schedule_wakeup`), `reflect_once` у циклі сну (`sleep.py`) та нова `Attention` без скалярної фізики працюють.
 - **Руки:** `heare-cli-hands` ведуть `omp` через stdio RPC (`show`, дозвіл, сесії, `git diff`); `heare-native-hands` дають прямі машинні скіли та `heare-bodies`.
 - **Канали:** голос (`heare-voice`), очі (`heare-eyes`), джерела (`heare-sources`), сторінка пульта (`heare-hub`) та Telegram-шлюз (`heare-gateway`).
 
@@ -12,11 +12,10 @@
 
 ### Brain v2 ([brain-v2.md](brain-v2.md))
 
-- **Радикальна ізоляція `Core` vs `LangGraph`:** залишити `Core` чистим транспортом кімнати й зовнішніх `Executor`-ів; перенести керування історією сегмента, компакцією, `auto_recall` та `lookup`-циклом повністю в `LangGraph` (`AsyncSqliteSaver`).
-- **Єдиний `MergeGate` у `Engine`:** тримати адаптивний cooldown (`gap_s`, `ready_at`, `BOLDER` / `SHYER`) усередині `MergeGate` без дублювання в `Engine`.
-- **Дедуплікація `Toolbox.verbs()`:** прибрати застарілі дублі `recall` і `remind`/`list_reminders`/`cancel_reminder`, лишивши єдині `session_search` і `schedule_wakeup`.
-- **Нативний structured output для `Critic`:** перевести вердикти на `with_structured_output(LoopVerdictSchema)` замість JSON-екстракції.
-- **`reflect`-прохід у фоновій консолідації (`sleep.py`):** перевести `_review` / `_consolidate` на цикл `retain / recall / reflect` через `MemoryTool` та `skills`.
+- **Дочищення `Core` від legacy-контексту:** `brain.py` уже передає `fit=None, auto_recall=False`, але в `Core` (`packages/heare-core/heare/core/conversation.py`) лишаються `fit`, `_auto_recall`, модельний `history`-буфер і `_look_around` — їх треба прибрати, щоб `LangGraph` (`AsyncSqliteSaver`) лишився єдиним власником контексту, а `Core` — чистим транспортом кімнати й зовнішніх `Executor`-ів.
+- **Зачистка залишків у `Toolbox` і `schemas.py`:** прибрати опційний `_undo` з `Toolbox` / `brain.py` (бо `omp` не підтримує `undo`/`redo`) та невикористовувані хелпери/схеми (`recall`, `remind` / `list_reminders` / `cancel_reminder`).
+- **`research` subagent і typed `Router`:** додати read-only `research` subagent у `heare/reactive/agent/` і перевести результати `Router` (`heare/reactive/tools/route.py`) на типізовані контракти.
+- **Жива eval-верифікація:** прогнати `arena_bench`, `benchmark_50` (`T41–T50`) і `curiosity_suite` (`C01–C05`) у `tests/eval/` проти поточного рушія.
 
 ### Руки `omp` ([omp.md](omp.md))
 

@@ -1,170 +1,119 @@
 # Памʼять і активність: зони й пакети
 
-*22 жовтня 2026, гілка `feat/memory-foundation`; стан і числа звірено з
-кодом 28 жовтня. Це карта відповідальності, а не перелік усього, що можна
-зробити. Кожна нова фіча спершу отримує зону, потім код.*
+*Карта відповідальності для памʼяті, зон даних і проактивності. Кожна нова фіча спершу отримує зону, потім код; канонічні межі 14 пакетів — у [../architecture.md](../architecture.md), когнітивний шар v2 — у [brain-v2.md](brain-v2.md).*
 
 ## Принцип
 
-Core — це **мова розмови**, а не місце для памʼяті, здібностей чи політики.
-Усе, що можна винести з core, виноситься; у core лишається тільки те, без
-чого розмова перестає бути розмовою.
+`Core` (`heare-core/heare/core/`) — це **мова розмови**, а не місце для памʼяті, здібностей чи політики. Усе, що можна винести з ядра, виноситься; у `Core` лишається тільки те, без чого розмова перестає бути розмовою.
 
 Пʼять запитань перед кожною фічею:
 
-1. **Чи це змінює саму розмову?** — core.
-2. **Що модель бачить на ході?** — `reactive/agent/prompt/`.
-3. **Що запамʼятовується?** — `memory/`.
-4. **Коли говорити або діяти?** — `proactive/`.
-5. **Що модель може викликати?** — `reactive/tools/`.
+1. **Чи це змінює саму розмову?** — `heare.core`.
+2. **Що модель бачить на ході?** — `heare-brain/heare/reactive/agent/prompt/`.
+3. **Що запамʼятовується?** — `heare-memory/heare/memory/`.
+4. **Коли говорити або діяти?** — `heare-brain/heare/proactive/`.
+5. **Що модель може викликати?** — `heare-brain/heare/reactive/tools/`.
 
 Якщо відповідь перетинає три зони — спершу протокол, потім реалізація.
 
 ## Зони
 
-| Пакет | Володіє | Не повинен |
+| Пакет / модуль | Володіє | Не повинен |
 |---|---|---|
-| `heare-core/heare/core/` | `Message`, `Port`, `Output`, `Executor`, `Memory`, `Tools`; ходи, черги, перебивання, тиша, доставка, `State` | імпортувати будь-що, крім stdlib і себе |
-| `heare-core/heare/` (листки) | `config`, `laws`, `keys`, `part`, `lifeline`, `pairing`, `logs`, `layout`, `hand`, `wire`, `tokens`, `words` | знати про частини |
-| `heare-hub/heare/api/` | двері, реєстр частин, сторінка, канвас | вирішувати розмову |
-| `heare-brain/heare/reactive/agent/prompt/` | персона, `voice_rules.txt`, блок «My body» | памʼять, інструменти, мережу |
-| `heare-memory/heare/memory/` | `Book`, журнал, профіль, пошук, `heare-memory` CLI | вирішувати, коли говорити |
-| `heare-brain/heare/proactive/` | `Intent`, `Intents`, нагадування, моменти, доставка | модель, памʼять, HTTP |
-| `heare-brain/heare/reactive/tools/` | каталог здібностей, схеми, обробники, порти | імпортувати `proactive`, `memory`, `api`, `model` |
-| `heare-brain/heare/reactive/agent/` | `Chat`, `llm`, бюджет і компакція ходу (`graph_state.py`) | памʼять, двигун |
-| `heare-brain/heare/reactive/agent/language/` | українські слова й правила | стан, мережу |
-| `heare-brain/heare/brain.py` | збирання всього; провайдери (`providers.py`) | тримати логіку фічі |
-| `heare-voice`, `heare-cli-hands`, `heare-native-hands`, `heare-eyes`, `heare-sources`, `heare-chat`, `heare-gateway`, `heare-keeper`, `heare-reach`, `heare-sim` | тіла й агенти | імпортувати одне одного |
+| `heare-core/heare/core/` | `Message`, `Port`, `Output`, `Executor`, `Memory`, `Tools`, `Surface`, `Desk`; ходи, черги, перебивання, тиша, доставка, `State` | імпортувати будь-що, крім stdlib і себе |
+| `heare-core/heare/` (листки й середовище частин) | `config`, `laws`, `keys`, `part`, `lifeline`, `pairing`, `logs`, `layout`, `hand`, `wire`, `tokens`, `words` | знати про конкретні частини |
+| `heare-hub/heare/api/` | двері, реєстр частин, сторінка, стрічка/канвас, `/api/mind`, `/api/backup` | вирішувати розмову |
+| `heare-memory/heare/memory/` | `Book`, `Profile`, `Journal`, `SQLiteFacts`, FTS5-пошук, `importing`, `review`, `heare-memory` CLI | вирішувати, коли говорити |
+| `heare-brain/heare/reactive/agent/` | LangGraph-рушій (`Chat`, `graph_nodes.py`, `graph_state.py`), `llm.py`, `judge.py`, `ttsr.py` | імпортувати `proactive`, `tools`, `memory`, `prompt`, `api` |
+| `heare-brain/heare/reactive/agent/prompt/` | персона, `voice_rules.txt`, блок «My body» | тримати стан, памʼять чи мережу |
+| `heare-brain/heare/reactive/agent/language/` | правила мови й обіцянок (`uk.py`, `en.py`) | тримати стан, мережу |
+| `heare-brain/heare/reactive/tools/` | `Toolbox`, `Router`, схеми й обробники (`memory`, `session_search`, `skills`, `schedule_wakeup`, `web`, `delegate`), порти (`ports.py`) | імпортувати `proactive`, `memory`, `api`, `model` напряму |
+| `heare-brain/heare/proactive/` | `Attention`, двофазний `Engine`, `MergeGate`, `Critic`, `Intent`, `Intents`, тихі години й бюджет | імпортувати модель чи HTTP-двері напряму |
+| `heare-brain/heare/sleep.py` | фонова консолідація (`consolidate_once`), щоденний огляд (`review_once`) і рефлексія (`reflect_once`) | ламати синхронний хід розмови |
+| `heare-brain/heare/brain.py` | збирання всіх шарів; провайдери (`providers.py`); проксі для UI (`mind.py`) | тримати бізнес-логіку окремої фічі |
+| `heare-voice`, `heare-cli-hands`, `heare-native-hands`, `heare-eyes`, `heare-sources`, `heare-chat`, `heare-gateway`, `heare-keeper`, `heare-reach`, `heare-sim` | тіла, шлюзи, наглядач й агенти | імпортувати одне одного |
 
-Правило імпорту не змінилося: **частина бачить core і себе; дві частини
-ніколи не імпортують одна одну.** `reactive/tools/` тому й отримав порт `Reminders`,
-а не імпорт `proactive/store.py`.
+Правило імпорту незмінне: **частина бачить `heare.core` (і листки `LEAVES`), але дві частини ніколи не імпортують одна одну.** Модуль `reactive/tools/` тому й працює через порти в `ports.py` (`Reminders`, `Plans`, `Bodies`), а не прямими імпортами `proactive/` чи `api/`.
 
 ## Де що лежить
 
 | Фіча | Зона | Стан |
 |---|---|---|
-| Профіль власника | `memory/profile.py`, `~/.heare/memory/profile/*.md` | є |
-| Закони в промпті | `reactive/agent/prompt/persona.py` | є |
+| Профіль власника (`user`, `threads`, `goals`) | `memory/profile.py`, `~/.heare/memory/profile/*.md` | є |
+| Закони й персона в промпті | `reactive/agent/prompt/persona.py` | є |
 | Журнал подій, `hydrate`, `forget` | `memory/journal.py`, `memory/book.py`, `core/conversation.py` (`Core.hydrate`) | є |
-| Один write-path розмови | `memory/book.py` (`Book.keep`) | є |
-| Recall за cue | `reactive/agent/language/uk.py`, `core/conversation.py` | є |
-| Бюджет ходу | `reactive/agent/graph_state.py` (ліміт і компакція) | є |
-| Native tool-result цикл | `core/conversation.py`, `reactive/agent/llm.py` | є: до 5 викликів і 8 с, потім одна відповідь без інструментів |
-| Каталог `recall`/`delegate`/`stop_work` | `reactive/tools/` | є |
-| Нагадування: створити, показати, скасувати | `reactive/tools/reminders.py`, `proactive/` | є |
-| Порт нагадувань | `reactive/tools/ports.py` | є |
-| CLI профілю | `memory/cli.py` | є |
-| Memory e2e | `tests/heare/test_memory_e2e.py` | є |
-| Типізовані факти, провенанс, факти в промпті | `memory/facts.py`, `memory/book.py` | є |
-| Review CLI фактів: `facts`, `confirm`, `reject` | `memory/cli.py` | є |
-| Автономне запамʼятовування | `memory/review.py` (`notice`), `heare-brain/heare/sleep.py` | є: що 5 хв модель читає нові `heard` і пише факти одразу `confirmed`; підсумків немає |
-| Консолідація за фразами | `memory/consolidate.py` | лише CLI `heare-memory consolidate`; мозок її більше не кличе |
-| Щоденний AI-огляд памʼяті | `memory/review.py`, `heare-brain/heare/sleep.py` | є: 04:00 локально, друга сітка; факти одразу `confirmed` |
-| UI памʼяті: факти, нагадування, профіль | `heare-hub/heare/api/page.html`, `heare-brain/heare/mind.py` | є: `/api/mind`, drawer «Памʼять» |
-| UI памʼяті: журнал і пошук | `heare-hub/heare/api/page.html`, `heare-brain/heare/mind.py`, `memory/journal.py` (`latest`), `memory/book.py` (`look_up`) | є: `/api/mind/journal`, `/api/mind/search`, вкладки в drawer «Памʼять» |
-| UI: забути запис журналу | `heare-hub/heare/api/page.html`, `heare-brain/heare/mind.py` → `Book.forget` | є: `POST /api/mind/journal/forget`, кнопка «Забути» з підтвердженням |
-| Якість щоденного огляду (eval) | `scripts/review_eval.py`, `tests/heare/evals/review_cases.jsonl` | є: ручний, платний |
-| Справжня компакція | `reactive/agent/graph_state.py` (`compact_messages`) | є: zero-LLM, виклик із `reactive/agent/graph_nodes.py` |
-| Моменти присутності, бюджет переривань | `proactive/` | є: `gate.py` (`MergeGate`), `critic.py`, `attention.py` |
-| Абсолютний час нагадувань | `reactive/tools/reminders.py` | є (`at` в ISO або `in_seconds`) |
-| Екранна драбина, граф контексту | `eyes/` + `memory/` | немає |
-| MCP-конектори | `reactive/tools/` | немає: `mcp__<part>__<skill>` — це скіли частин, не MCP |
-| Risk engine, per-action approvals | `proactive/critic.py`, `core/state.py`, `core/conversation.py` | є: правила ризику й картка дозволу |
-| Контракт рук (`/api/executor/*`) | `heare-core/heare/hand.py`, `heare-reach/` | є: claim/step/permit/result/show |
+| Єдиний write-path розмови | `memory/book.py` (`Book.keep`) + SQLite (`heare.db`) | є |
+| Пошук по сесіях і контексту | `reactive/tools/session_search.py`, `memory/book.py` (`look_up`), FTS5 (`messages_fts`, `facts_fts`) | є |
+| Локальні процедурні скіли | `reactive/tools/skills.py`, `~/.heare/memory/skills/` | є (ізольовані від `heare-bodies`) |
+| Бюджет ходу, компакція, сегменти графа | `reactive/agent/graph_state.py` (`compact_messages`), `graph_nodes.py` (`AsyncSqliteSaver`) | є |
+| Нативна памʼять як інструмент моделі | `reactive/tools/memory.py` (`user`/`threads`/`goals`/`facts`, threat scan) | є |
+| Пробудження й нагадування | `reactive/tools/reminders.py` (`schedule_wakeup`), `proactive/` (`Intents`) | є (`at` в ISO або `in_seconds`) |
+| Порти здібностей | `reactive/tools/ports.py` (`Reminders`, `Plans`, `Bodies`) | є |
+| Типізовані факти з провенансом | `memory/facts.py` (`facts`, `fact_sources`, `facts_fts`), `memory/book.py` | є |
+| CLI памʼяті й фактів | `memory/cli.py` (`heare-memory`) | є |
+| Автономне запамʼятовування | `memory/review.py` (`notice`), `heare-brain/heare/sleep.py` | є: що 5 хв модель читає нові `heard` і пише факти одразу `confirmed` |
+| Консолідація за фразами (legacy) | `memory/consolidate.py` | лише CLI `heare-memory consolidate`; мозок її не кличе |
+| Щоденний AI-огляд і рефлексія | `memory/review.py`, `heare-brain/heare/sleep.py` | є: о 04:00 локально (`review_hour`), доганяє до 7 днів; опісля `reflect_once` |
+| Імпорт нотаток із зовнішніх інструментів | `memory/importing.py`, `memory/sources/` | є: ручний запуск власником, факти потрапляють як `pending` |
+| UI памʼяті: факти, нагадування, профіль, журнал, пошук, забуття | `heare-hub/heare/api/page.html`, `heare-brain/heare/mind.py` | є: `/api/mind*`, шухляда «Памʼять» |
+| Проактивність і бюджет переривань | `heare-brain/heare/proactive/` | є: `Attention`, `Engine`, `MergeGate`, `Critic` |
+| Оцінка ризику дій рук | `reactive/agent/judge.py`, `core/state.py`, `core/conversation.py` | є: правила ризику й картка дозволу |
+| Контракт рук (`/api/executor/*`) | `heare-core/heare/hand.py`, `heare-reach/` | є: `claim`/`step`/`permit`/`ask`/`result`/`show` |
 
-Експорту всієї памʼяті в один файл немає: ні маршруту, ні команди CLI, ні
-кнопки. `Journal.export` у коді є, але його ніхто не кличе. Є лише копія й
-відновлення одним zip (нижче).
+Експорту всієї памʼяті в один текстовий файл немає: `Journal.export` є в коді, але публічного маршруту чи команди немає — натомість є цілісна zip-копія та відновлення (`heare-brain backup|restore` і шухляда «Памʼять»).
 
-## Де лежать дані на диску (з 25.10.2026)
+## Дані на диску та межа приватності
 
-Одна папка `~/.heare`, у розділах. Розклад тримає `heare-core/heare/layout.py`:
-кожна точка входу кличе `settle()`, старе переїжджає раз і лишає symlink на
-старому місці, щоб `make rollback` знаходив його.
+Усі локальні дані живуть у `~/.heare/` і впорядковані через `heare-core/heare/layout.py` (`settle()` на старті кожного процесу; права `0700` на приватні розділи):
 
-| Розділ | Що там | У копії |
+| Розділ | Що там | У бекапі |
 |---|---|---|
-| `memory/` | `heare.db` (розмови, факти, пошук), `journal/`, `profile/`, `heard/`, `reminders.json`, `canvas.json`, `screens/` | так (`heard/` — перемикачем) |
+| `memory/` | `heare.db` (таблиці розмов `transcripts`, `conversations`, `turns`, `displays`, `actions`, `usage_events`, `user_profile`; таблиці фактів `facts`, `fact_sources`, `facts_fts` та індекс `messages_fts`), `journal/`, `profile/` (`user.md`, `threads.md`, `goals.md`, `consolidate.json`, `review.json`), `skills/`, `heard/`, `reminders.json`, `canvas.json`, `screens/`, `sessions/pins.json`, `graph_checkpoints.sqlite` | так (`heard/` — перемикачем `--no-sound`) |
 | `settings/` | `config.toml`, `identity.json`, `sources.json` | так |
-| `machine/` | токени, `parts.json`, `parts/`, сесія рук, `agent-session.json`, залишки opencode, сокети, `keys.json` (Linux) | ні: звʼязки цього мака |
-| `backups/` | копії | — |
+| `machine/` | `api_token`, `machine_token`, `machine_name`, `part_tokens.json`, `pair_codes.json`, `parts.json`, `parts/`, `agent-session.json`, `omp/` (дім агента `omp`), `keys.json` (Linux) | ні: локальна привʼязка цього хоста |
+| `backups/` | zip-копії (`heare-YYYYMMDD-HHMMSS.zip`), `restore-pending/`, `before-restore-<час>/` | — |
 | `cache/`, `logs/`, `releases/` | кеш, журнали процесів, релізи `make live` | ні |
-| `old/` | залишки старої апки і відкладені копії при переїзді | ні |
+| `old/` | артефакти попередніх міграцій і відкладені файли при `settle()` | ні |
 
-Ключі моделей на маку — у Keychain, у копію не йдуть.
+Ключі моделей і токенів на macOS зберігаються в системному Keychain і в бекап не потрапляють (на новій машині вводяться заново).
 
-**Копія** — `heare-hub/heare/api/backup.py`, вкладка «Копії» в шухляді «Памʼять»,
-`heare-brain backup|restore`. Один zip: `memory/` і `settings/` плюс `manifest.json`
-(формат, версія, лічильники, sha256 кожного файлу). Базу знімає `sqlite3.backup`,
-тож копія цілісна й під час запису. Відновлення — у два кроки: `stage` розпаковує
-перевірену копію в `restore-pending/`, мозок виходить; на старті `apply` ставить її
-на місце до відкриття бази, а замінене кладе в `backups/before-restore-<час>/`.
-`machine/` не чіпається.
+**Резервне копіювання і відновлення** (`heare-hub/heare/api/backup.py`, вкладка «Копії» в шухляді «Памʼять», CLI `heare-brain backup` / `heare-brain restore <file>`):
 
-Забуття не переписує старі копії: копія — знімок на той час, тож
-відновлення повертає й забуті рядки. Після «забути» старі копії треба
-вважати такими, що містять забуте: зробіть нову копію або видаліть старі.
+- Один zip містить `memory/`, `settings/` та `manifest.json` (формат, версія, лічильники, SHA-256 кожного файлу).
+- База даних копіюється через `sqlite3.backup`, тому знімок цілісний навіть під час активних записів мозку (паралельні зʼєднання дотримуються політики `busy_timeout` і `retry_busy` у `memory/db.py`).
+- Відновлення двокрокове: `stage` перевіряє архів і розпаковує його в `backups/restore-pending/`, після чого мозок завершує роботу; при наступному старті `apply` переносить поточні дані в `backups/before-restore-<час>/` і ставить копію на місце до відкриття БД. `machine/` при цьому не зачіпається.
+- **Забуття не переписує старі копії:** бекап — це знімок на момент створення, тому відновлення старого архіву повертає й забуті пізніше рядки. Після «Забути» варто створити нову копію або прибрати застарілі.
 
 ## Куди додавати нову фічу
 
-- **Змінює хід розмови** (перебивання, тиша, доставка, новий вид повідомлення) — core. Але core вже 1718/1720; спершу доведи, що це справді мова розмови, а не політика. Інакше — інʼєкція з brain.
-- **Змінює те, що модель бачить** — `reactive/agent/prompt/` (персона, блок «My body», рецитація); ліміт і компакція — `reactive/agent/graph_state.py`.
-- **Зберігає або витягує знання** — `memory/` (профіль, журнал, факти, консолідація).
-- **Вирішує, коли і як доставляти** — `proactive/` (інтенти, моменти, бюджет проактивності).
-- **Додає здібність моделі** — `reactive/tools/`: схема в `schemas.py`, обробник у своєму модулі, порт у `ports.py`, тест. Ніяких імпортів `proactive`/`memory`/`api`/`model`.
-- **Додає тіло або канал** — відповідний пакет `heare-voice`/`heare-cli-hands`/`heare-native-hands`/`heare-eyes`/`heare-sources`/`heare-chat`/`heare-keeper`; звʼязок із мозком через двері, не імпортом.
+- **Змінює хід розмови** (перебивання, тиша, доставка, новий вид повідомлення) — `heare-core`. Розмір `heare.core` жорстко обмежено тестом у CI ([`test_dependencies.py`](../../tests/heare/test_dependencies.py)); спершу треба довести, що це мова розмови, а не політика — інакше інʼєкція з `heare-brain`.
+- **Змінює те, що модель бачить** — `reactive/agent/prompt/` або `reactive/agent/graph_state.py` (`compact_messages`, поділ на статичний префікс і динамічний хвіст `[state]`).
+- **Зберігає або витягує знання** — `heare-memory/heare/memory/` або `reactive/tools/memory.py` / `session_search.py`.
+- **Вирішує, коли і як доставляти** — `heare-brain/heare/proactive/`.
+- **Додає здібність моделі** — `reactive/tools/`: схема, обробник, за потреби порт у `ports.py`, тест. Жодних прямих імпортів `proactive`/`memory`/`api`.
+- **Додає тіло або канал** — окремий пакет (`heare-voice`, `heare-cli-hands`, `heare-native-hands`, `heare-eyes`, `heare-sources`, `heare-chat`, `heare-gateway`, `heare-keeper`); звʼязок із мозком виключно через двері `heare-hub`.
 
-Якщо фіча перетинає зони — спершу протокол у `core/forms.py` або в `reactive/tools/ports.py`, потім реалізація. Правило 2: один виклик — прямо; три учасники — межа.
+Якщо фіча перетинає зони — спершу контракт у `core/forms.py` або в `reactive/tools/ports.py`, потім реалізація.
 
-## Контракт фактів (Wave 2)
+## Контракт фактів і SQLite
 
-`Fact` — одне твердження з провенансом: `subject`, `predicate`, `value`,
-`text`, `source`, `trust`, `status`, `confidence`, `valid_from/valid_to`,
-`source_ids`, `supersedes`, `created_at`.
+`Fact` (`memory/contracts.py`) — одне твердження з провенансом: `subject`, `predicate`, `value`, `text`, `source`, `trust`, `status`, `confidence`, `valid_from`, `valid_to`, `source_ids`, `supersedes`, `created_at`.
 
-- `status`: `pending` · `confirmed` · `rejected`; у промпт потрапляють лише `confirmed`.
-- `trust`: `user_said` · `user_confirmed` · `model_inferred` · `tool_output` · `legacy`.
-- `FactStore.add` **ідемпотентний за `source_ids`**: та сама подія, легасі-рядок або прохід консолідації не створює другий факт.
-- Три роботи Wave 2 мають спільний контракт у `memory/contracts.py`:
-  **факти** (`facts.py`), **консолідація** (`consolidate.py`), **міграція** (`migrate.py`).
-  Вони не редагують контракт; якщо контракту не вистачає — це окреме рішення, не тиха зміна.
+- `status`: `pending` · `confirmed` · `rejected`; у системний промпт, `recall` та `session_search` потрапляють лише `confirmed`.
+- `trust`: `user_said` · `user_confirmed` · `model_inferred` · `tool_output` · `legacy` · `consolidated` · `external`.
+- **Ідемпотентність:** таблиця `fact_sources` у `memory/facts.py` гарантує унікальність за `source_ids` — повторний прохід консолідації, огляду чи міграції не створює дублікат.
+- **Каскадне забуття (`Book.forget` / `heare-memory forget ID`):** прибирає запис журналу, похідні факти (`SQLiteFacts.forget_derived`), чистить індекс `messages_fts` і записує подію `forget`.
+- Контракт у `memory/contracts.py` є спільним кордоном для `facts.py`, `consolidate.py`, `review.py`, `importing.py` і `migrate.py`.
 
-## Поточний стан
+## Ключові рішення та команди
 
-- Гілка `v2/sasori`; останній реліз — `v0.9.29` (див.
-  [clock.md](../archive/history/clock.md)).
-- 1949 тестів у `tests/heare`, 659 тестів прошивки; 2 живі виключені.
-- Core — 1718/1720.
-- Памʼять: профіль, журнал, відновлення, recall, бюджет, CLI, e2e; підтверджені факти в промпті; `heare-memory facts/confirm/reject/consolidate`.
-- **Чужі нотатки чекають на власника (виняток, 01.11):** імпорт з Claude Code, Engram і claude-mem запускає сам власник, а факти лишаються `pending` до його рішення. Автономність стосується власних розмов; чужий текст може бути застарілим або нести ін'єкцію, тому сам у промпт не потрапляє. Читання лише read-only, вилучення йде тією ж `core.model`, що й `notice` та `review_day`: окремої фонової моделі немає.
-- **Памʼять автономна (рішення власника, 23.10):** кожні 5 хвилин мозок бере нові `heard` рядки з журналу (курсор `memory/consolidate.json`) і окремим викликом моделі витягує тривкі факти — вони одразу `confirmed` і йдуть у промпт. Розмова про це не знає: ні нового інструмента, ні довшого промпту. Без нових рядків модель не кличеться; помилка моделі не рухає курсор. Це скасовує D2 («модель лише пропонує»): кнопка підтвердження виявилась бюрократією — на live був 1 факт. Власник бачить і забуває факти в шухляді «Памʼять».
-- Щоденний AI-огляд памʼяті (`review_enabled`, `review_hour`; типово увімкнений, 04:00 локально) читає вчорашні `heard` події й дописує пропущене тим самим кроком, що й 5-хвилинний прохід, — одразу `confirmed`; відкинутий факт з тим самим `(predicate, value)` не повертається. Один ручний прохід — `heare-brain review`.
-- Якість огляду перевіряє `make eval-review` (`scripts/review_eval.py`): синтетичні випадки з `tests/heare/evals/review_cases.jsonl`, справжня модель і справжні ключі. Це ручний і платний прогін, не частина `make check`; він — якісні ворота для промпту огляду.
-- Живий цикл фактів перевіряє `make fact-e2e` (`scripts/fact_e2e.py`): два справжні виклики моделі — «Мене звати Олена», консолідація, підтвердження, рестарт і питання «Як мене звати?». Працює на тимчасовому стані й не пише в `~/.heare`; це ручний і платний прогін, не частина `make check`.
-- Активність: нагадування: створити, показати, скасувати, абсолютний час; тихі години 22:00–08:00 і одна новина на день; офлайн- і живий текстовий e2e.
-- UI: `/api/mind` і drawer «Памʼять» на сторінці — факти з підтвердженням/відхиленням, нагадування зі скасуванням, редагований профіль; знімок рахує повні counts, списки — до 50.
-- Журнал і пошук у тій самій шухляді: журнал — найновіші події без забутого (`Journal.latest` читає з кінця); пошук — сказане й фрагменти з одного `Book.look_up`.
-- Наступне: екранний контекст.
+- **Автономна консолідація власних розмов:** кожні 5 хвилин (`sleep.py`) мозок бере нові `heard` рядки з журналу (інкрементально через курсор `memory/profile/consolidate.json`) і витягує тривкі факти окремим викликом моделі (`memory/review.py`). Такі факти зберігаються одразу як `confirmed` і потрапляють у промпт без проміжної черги затвердження; власник бачить і може забути будь-який факт у шухляді «Памʼять». Без нових повідомлень модель не викликається; при помилці курсор не зсувається.
+- **Щоденний AI-огляд і рефлексія:** щоденний прохід (`review_enabled`, `review_hour`, типово `04:00` локально) добирає пропущене зі вчорашніх розмов (із доганянням до 7 пропущених днів і ретраями при збоях) і також зберігає факти `confirmed`; відхилений факт із тим самим `(predicate, value)` не повертається. Після успішного огляду запускається структурована рефлексія (`reflect_once` у `sleep.py`), яка безпечно оновлює `Profile` та локальні процедурні `skills`.
+- **Карантин зовнішнього імпорту (`pending`):** імпорт нотаток із зовнішніх інструментів (`memory/importing.py`, `memory/sources/`) запускає сам власник; вилучені з чужого тексту факти зберігаються як `pending` і не потрапляють у промпт чи пошук, доки власник їх не підтвердить. Читання лише read-only, вилучення йде основною моделлю (`core.model`).
+- **Стабільні команди та перевірки:**
+  - `heare-memory show|set|add|clear|facts|confirm|reject|consolidate|migrate|forget` — CLI керування профілем, фактами, міграцією та забуттям;
+  - `heare-brain backup [--no-sound]` / `heare-brain restore <file>` / `heare-brain review` — резервне копіювання, підготовка відновлення та ручний добовий огляд;
+  - `make typecheck` — перевірка типів `mypy` для `packages/heare-memory/heare/memory`;
+  - `make eval-review` — ручний платний eval якості промпту щоденного огляду (`scripts/review_eval.py`, `tests/heare/evals/review_cases.jsonl`);
+  - `make fact-e2e` — ручний платний e2e-прогін циклу фактів на ізольованому тимчасовому стані (`scripts/fact_e2e.py`, не пише в `~/.heare`).
 
-## Якість (Q3, 23.10.2026)
-
-- 990 тестів; coverage 80.36%, поріг 80; mypy — 15 файлів `heare-memory`, чисто.
-- Hard eval: 20 кейсів × 3 прогони, 19/20 ok, micro recall 0.98, precision 1.00, injection 100%; `identity_change` після промпт-фіксу 3/3, `multi_speaker_home` 2/3 (стохастична межа).
-- Незалежне ревʼю знайшло 3 high; усі закриті: права БД, stale `_turn`, атомарний `FactStore.add`.
-- Закрито medium: `forget` чистить journal і recall (точний текст, `heare-memory forget ID`), `recent` не показує порожні ходи; review доганяє до 7 днів, ретраїть помилки й бере останні 6000 символів дня; consolidation дедуплікує `(predicate, value)` і читає журнал інкрементально через durable cursor; `identity_change` закрито промптом «тільки поточний стан».
-- Відомі обмеження: `multi_speaker_home` іноді не робить факт (2/3) — стохастична межа інференсу; частина тестів усе ще перевіряє механіку, не production-шлях.
-
-## Live (23.10.2026)
-
-- Живе `8b25f8c`: `/api/mind`, drawer «Памʼять» з журналом і пошуком, фічі огляду й згортки; бекап даних: `~/.heare.bak-20261023-1558`.
-- Rollback на `51a9685` перевірений, потім повернуто live.
-- Реальні `events/`, `memory/consolidate.json`, `memory/review.json` створені; факти-таблиці 0600.
-- Міграція: 156 прочитано, 2 активні імпортовано (`pending`), 154 архівні пропущені.
-- Live `chat`/`reminder` — 2/2; `make fact-e2e` — PASS.
-
-## Звʼязок з іншими планами
-
-`docs/product/clock.md` — про надійність на одному Mac. Цей файл — про
-памʼять і активність. Вони не замінюють один одного: спершу те, що робить
-щоденне користування можливим, потім те, що робить його розумним.

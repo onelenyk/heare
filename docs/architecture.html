@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="heare — знімок архітектури й інфраструктури на 28 жовтня 2026.">
-<title>heare — як воно влаштоване зараз</title>
+<meta name="description" content="heare — архітектура системи, 14 пакетів, протоколи й доставка.">
+<title>heare — як влаштована система</title>
 <style>
   :root {
     --bg: #0d0f13;
@@ -1241,11 +1241,11 @@
   <header class="masthead">
     <div class="brandline">
       <span class="mark">heare</span>
-      <span>архітектурний знімок · прототип на одному <span class="proper">Mac</span></span>
+      <span>архітектура системи · один мозок, багато тіл</span>
     </div>
-    <h1>heare — як воно влаштоване зараз</h1>
-    <p class="dateline">28 жовтня 2026</p>
-    <p class="note">знімок архітектури; джерело правди — код</p>
+    <h1>heare — як влаштована система</h1>
+    <p class="dateline">14 пакетів · протокол v2 · layout v2</p>
+    <p class="note">візуальний огляд архітектури; канонічний довідник — <code>docs/architecture.md</code>, джерело правди — код</p>
   </header>
 
   <nav class="toc" aria-label="Зміст">
@@ -1255,7 +1255,7 @@
     <a href="#executor"><span class="n">04</span>Справи й руки</a>
     <a href="#trust"><span class="n">05</span>Ключі й довіра</a>
     <a href="#delivery"><span class="n">06</span>Доставка</a>
-    <a href="#missing"><span class="n">07</span>Чого ще немає</a>
+    <a href="#missing"><span class="n">07</span>У розвитку</a>
   </nav>
 
   <section class="section" id="frame" aria-labelledby="frame-title">
@@ -1263,77 +1263,87 @@
       <span class="sec-num" aria-hidden="true">01</span>
       <div>
         <h2 id="frame-title">Один кадр</h2>
-        <p class="sec-sub">Усе, що зараз працює на одному Mac: один мозок, частини як окремі процеси, наглядач і спільний стан. Частини ніколи не говорять одна з одною — тільки через мозок.</p>
+        <p class="sec-sub">Один вирішувач (<code>heare-brain</code> + двері <code>heare-hub</code>), тонкі процеси-частини навколо, наглядач <code>heare-keeper</code> на кожній машині й розділений стан у <code>~/.heare/</code>. Частини ніколи не говорять одна з одною напряму — лише через двері мозку.</p>
       </div>
     </div>
 
     <figure class="frame">
       <div class="machine">
-        <span class="machine-label"><span class="proper">Mac</span> · одна машина</span>
+        <span class="machine-label">вузол · мозок і/або тіло (role: all | brain | body)</span>
 
         <div class="machine-grid">
           <div class="flow">
 
             <div class="node browser">
               <div class="node-head">
-                <span class="node-title">Сторінка в браузері</span>
+                <span class="node-title">Сторінка в браузері (пульт)</span>
                 <span class="node-tag">майстер-ключ</span>
               </div>
-              <p>Вікно людини: схвалює частини, відповідає на питання, зупиняє роботу.</p>
+              <p>Вікно людини (<code>page.html</code> + <code>page.js</code>): схвалює машини й частини, відповідає на питання, дає дозволи, зупиняє роботу, керує сесіями й памʼяттю.</p>
             </div>
 
             <div class="wire">
               <span class="mark" aria-hidden="true">↕</span>
               <div class="lines">
-                <span><b>HTTP</b> · стук як частина · ключ власника · <b>/api/answer/{id}</b></span>
+                <span><b>HTTP + SSE</b> · пара кодом · cookie <code>heare_session</code> · <b>/api/answer/{id}</b> · <b>/api/permission/{id}</b></span>
               </div>
             </div>
 
             <div class="brain">
               <div class="brain-head">
-                <span class="brain-title">heare-brain · один процес</span>
-                <span class="door">двері 127.0.0.1:9790</span>
+                <span class="brain-title">heare-brain + heare-hub · мозок і двері</span>
+                <span class="door">двері :9790</span>
               </div>
               <div class="modules">
-                <div class="module"><b>розмова</b><span>core/conversation.py</span></div>
-                <div class="module"><b>модель</b><span>model/</span></div>
-                <div class="module"><b>пам'ять</b><span>memory/</span></div>
-                <div class="module"><b>двигун</b><span>engine/ · інтенти, моменти, доставка</span></div>
-                <div class="module inner"><b>увага</b><span>engine/attention.py · що тисне; не говорить і не ходить у світ</span></div>
+                <div class="module"><b>кімната</b><span>core/conversation.py · core/forms.py</span></div>
+                <div class="module"><b>реактивний контур</b><span>reactive/agent/ (LangGraph) · reactive/tools/ (Toolbox)</span></div>
+                <div class="module"><b>памʼять і сон</b><span>heare-memory · sleep.py (consolidate, review, reflect)</span></div>
+                <div class="module"><b>двері (heare-hub)</b><span>api/server.py · registry.py · auth.py</span></div>
+                <div class="module inner"><b>проактивний контур</b><span>proactive/ · Attention (attention.py), Engine, MergeGate, Critic, Intents — не говорить і не ходить у мережу наодинці</span></div>
               </div>
-              <div class="brain-foot">api/server.py · api/page.html · api/canvas.py · api/auth.py</div>
+              <div class="brain-foot">api/server.py · api/registry.py · api/page.html · api/canvas.py · api/skills.py · api/machines.py · api/backup.py</div>
             </div>
 
             <div class="wire">
               <span class="mark" aria-hidden="true">↑↓</span>
               <div class="lines">
-                <span><b>↑ HTTP POST</b> /api/input — фраза, стан</span>
+                <span><b>↑ HTTP POST</b> /api/input, /api/parts, /api/executor/* — фраза, стан, пул-робота рук</span>
                 <span><b>↑ HTTP POST</b> /api/input/said_over — перебивання</span>
-                <span><b>↓ HTTP SSE</b> GET /api/events — події каналу</span>
+                <span><b>↓ HTTP SSE</b> GET /api/events — події каналу або адресовані за <code>pid</code></span>
               </div>
             </div>
 
-            <div class="zone-label">частини · окремі процеси</div>
+            <div class="zone-label">частини · окремі процеси на клієнті або сервері</div>
             <div class="parts">
               <div class="part">
                 <div class="part-top"><b>очі</b><span class="ch">вхід</span></div>
-                <p>Переднє вікно, простій, звук.</p>
+                <p>Переднє вікно, простій, звук навколо (<code>surroundings/</code>).</p>
                 <span class="proc">heare-eyes</span>
               </div>
               <div class="part">
                 <div class="part-top"><b>голос</b><span class="ch">вхід · вихід</span></div>
-                <p>Мікрофон, VAD, розпізнавання, синтез, програвання.</p>
+                <p>Мікрофон, VAD, розпізнавання, синтез, озвучення зі стріму.</p>
                 <span class="proc">heare-voice</span>
               </div>
               <div class="part">
-                <div class="part-top"><b>руки</b><span class="ch">виконавець</span></div>
-                <p>Агент omp через RPC: файли, команди, пошук.</p>
+                <div class="part-top"><b>CLI-руки</b><span class="ch">виконавець</span></div>
+                <p>Агент <code>omp</code> через stdio RPC: код, файли, команди, <code>git diff</code>.</p>
                 <span class="proc">heare-cli-hands</span>
               </div>
               <div class="part">
+                <div class="part-top"><b>нативні руки</b><span class="ch">виконавець</span></div>
+                <p>Прямі машинні скіли (<code>read_file</code>, <code>list_dir</code>, <code>grep</code>, <code>run</code>) і міст тіл.</p>
+                <span class="proc">heare-native-hands</span>
+              </div>
+              <div class="part">
                 <div class="part-top"><b>чат</b><span class="ch">вхід · вихід</span></div>
-                <p>Розмова текстом у терміналі.</p>
+                <p>Інтерактивна текстова розмова в терміналі.</p>
                 <span class="proc">heare-chat</span>
+              </div>
+              <div class="part">
+                <div class="part-top"><b>шлюз і джерела</b><span class="ch">вхід · вихід</span></div>
+                <p>Telegram-бот поверх <code>BrainBridge</code> і необовʼязкові read-only фіди.</p>
+                <span class="proc">heare-gateway · heare-sources</span>
               </div>
             </div>
           </div>
@@ -1341,16 +1351,16 @@
           <aside class="rail" aria-label="Наглядач і стан">
             <div class="node">
               <div class="node-head">
-                <span class="node-title">heare.app / systemd</span>
+                <span class="node-title">Сервер / heare.app / systemd</span>
                 <span class="node-tag">сервіс</span>
               </div>
-              <p>Mac: застосунок тримає <code>heare-brain</code> і <code>heare-keeper</code>; Linux: <code>heare-brain.service</code> · <code>heare-keeper.service</code></p>
+              <p>Сервер: Docker + <code>supervisord</code> (Coolify). Mac: застосунок <code>heare.app</code>. Linux-тіло: <code>systemd</code> user units.</p>
               <p>Логи: <code>~/.heare/logs/brain.log</code>, <code>parts.log</code>.</p>
             </div>
 
             <div class="rail-wire">
               <span class="mark" aria-hidden="true">↓</span>
-              <span><b>сервіс →</b> мозок і наглядач · старт при вході</span>
+              <span><b>сервіс →</b> мозок і наглядач · автостарт</span>
             </div>
 
             <div class="node">
@@ -1358,32 +1368,34 @@
                 <span class="node-title">heare-keeper</span>
                 <span class="node-tag">наглядач</span>
               </div>
-              <p>Кожні 5 с читає <code>~/.heare/parts/*/heare.json</code>. Запускає частини, перезапускає полеглу через 3 с, зупиняє, коли маніфест зник.</p>
+              <p>Читає маніфести з <code>~/.heare/machine/parts/*/heare.json</code>. Піднімає частини, перезапускає полеглу (backoff 3–60 с), звітує мозку й оновлює клієнт.</p>
             </div>
 
             <div class="rail-wire">
               <span class="mark" aria-hidden="true">←</span>
-              <span><b>manifest → частини:</b> запуск · перезапуск через 3 с · зупинка</span>
+              <span><b>manifest → частини:</b> запуск · backoff 3–60 с · зупинка</span>
             </div>
 
             <div class="node">
               <div class="node-head">
                 <span class="node-title">~/.heare/</span>
-                <span class="node-tag">стан</span>
+                <span class="node-tag">layout v2</span>
               </div>
               <ul class="state-list">
-                <li><code>api_token</code><span>майстер-ключ</span></li>
-                <li><code>part_tokens.json</code><span>SHA-256 відбитки</span></li>
-                <li><code>parts.json</code><span>дозволи</span></li>
-                <li><code>parts/&lt;name&gt;/heare.json</code><span>маніфест</span></li>
-                <li><code>agent-session.json</code><span>сесія агента</span></li>
+                <li><code>memory/</code><span>heare.db, journal/, profile/ (бекап)</span></li>
+                <li><code>settings/</code><span>config.toml, identity.json (бекап)</span></li>
+                <li><code>machine/api_token</code><span>майстер-ключ</span></li>
+                <li><code>machine/machine_token</code><span>ключ машини</span></li>
+                <li><code>machine/part_tokens.json</code><span>SHA-256 відбитки</span></li>
+                <li><code>machine/parts.json</code><span>схвалені pid</span></li>
+                <li><code>machine/parts/&lt;name&gt;/heare.json</code><span>маніфест</span></li>
                 <li><code>logs/</code><span>brain.log, parts.log</span></li>
               </ul>
             </div>
 
             <div class="rail-wire">
               <span class="mark" aria-hidden="true">↔</span>
-              <span><b>файли:</b> читають і пишуть мозок, частини, наглядач</span>
+              <span><b>розмежування:</b> <code>memory/</code> і <code>settings/</code> їдуть у бекап; <code>machine/</code> — ні</span>
             </div>
           </aside>
         </div>
@@ -1396,29 +1408,29 @@
           <div class="services">
             <div class="service">
               <div class="via"><span>brain →</span><span>HTTPS</span></div>
-              <b>DeepSeek</b>
-              <p>модель, яка відповідає</p>
+              <b>LLM-провайдери</b>
+              <p>DeepSeek (типово) та підтримувані провайдери (<code>providers.py</code>)</p>
             </div>
             <div class="service">
               <div class="via"><span>voice →</span><span>HTTPS</span></div>
               <b>Groq</b>
-              <p>розпізнавання мови</p>
+              <p>розпізнавання мовлення</p>
             </div>
             <div class="service">
               <div class="via"><span>voice →</span><span>HTTPS</span></div>
               <b>Edge TTS</b>
-              <p>синтез мови; запасний — системний голос</p>
+              <p>синтез мовлення зі стріму; запасний — системний голос</p>
             </div>
             <div class="service">
-              <div class="via"><span>hands →</span><span>RPC · stdio</span></div>
+              <div class="via"><span>cli-hands →</span><span>RPC · stdio</span></div>
               <b>omp</b>
-              <p>агент: файли, команди, пошук</p>
+              <p>CLI-агент: код, файли, команди, пошук</p>
             </div>
           </div>
         </div>
       </div>
 
-      <figcaption class="caption">Схема 1 · мозок типово слухає 127.0.0.1:9790; сторінка тримає HttpOnly cookie; частини ходять у двері й читають свій канал.</figcaption>
+      <figcaption class="caption">Схема 1 · двері <code>heare-hub</code> слухають <code>127.0.0.1:9790</code> локально або <code>0.0.0.0:9790</code> у контейнері; сторінка тримає HttpOnly cookie; частини стукають у двері через <code>part.live</code>.</figcaption>
     </figure>
   </section>
 
@@ -1427,7 +1439,7 @@
       <span class="sec-num" aria-hidden="true">02</span>
       <div>
         <h2 id="dist-title">Чотирнадцять дистрибутивів</h2>
-        <p class="sec-sub">Чотирнадцять пакетів живуть під одним простором імен <code>heare</code> і збираються з <code>packages/</code>; нижче — вісім із них. Ядро — одне; навколо нього — мозок, частини, наглядач і шар для агентів.</p>
+        <p class="sec-sub">Усі чотирнадцять пакетів живуть під одним простором імен <code>heare</code> і збираються з <code>packages/</code>. Ядро — одне; навколо нього — двері, мозок, памʼять, частини, наглядач, звʼязок із агентами та симулятор.</p>
       </div>
     </div>
 
@@ -1435,82 +1447,134 @@
       <article class="dist core">
         <div class="dist-top"><span class="dist-name">heare-core</span><span class="dist-index">01 / 14</span></div>
         <h3>Мова системи</h3>
-        <p>Форми, якими все розмовляє: <code>Message</code>, <code>Port</code>, <code>Output</code>, <code>Executor</code>. Дріт частини — <code>follow()</code> як SSE і <code>report()</code> як стан. Налаштування, Keychain, закони.</p>
+        <p>Пʼять форм (<code>Input</code>, <code>Output</code>, <code>Model</code>, <code>Memory</code>, <code>Executor</code>), <code>Core</code>, життєвий цикл частини <code>part.live</code> і рук <code>hand.py</code>, схема <code>layout.py</code>, <code>config.py</code>, <code>laws.py</code>, <code>keys.py</code>.</p>
         <div class="files">
-          <code>core/forms.py</code><code>part.py</code><code>config.py</code><code>keys.py</code><code>laws.py</code>
+          <code>core/forms.py</code><code>core/conversation.py</code><code>core/state.py</code><code>core/i18n.py</code><code>part.py</code><code>hand.py</code><code>layout.py</code><code>laws.py</code>
         </div>
-        <div class="import"><b>може імпортувати:</b> лише стандартну бібліотеку і <code>heare.core</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> — лише стандартну бібліотеку й себе; листки <code>LEAVES</code> — спільні утиліти</div>
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-reach</span><span class="dist-index">02 / 14</span></div>
-        <h3>Зв'язок з агентами</h3>
-        <p>RPC через stdio: <code>ready</code>, <code>prompt</code>, <code>prompt_result</code>. Один агент — omp, модель на сесію, дозволи. Життя агента — 5 хв простою / 30 хв усього. <code>show</code> — host tool, без сокета. <code>RemoteExecutor</code> — бік мозку в черзі справ.</p>
+        <div class="dist-top"><span class="dist-name">heare-hub</span><span class="dist-index">02 / 14</span></div>
+        <h3>Двері мозку</h3>
+        <p>HTTP-ендпоїнти і SSE <code>/api/events</code>, реєстр частин і довіри, автентифікація й видача ключів (<code>grants.py</code>), парування машин, пульт і канвас, маршрутизація скілів, бекапи.</p>
         <div class="files">
-          <code>omp.py</code><code>agents.py</code><code>life.py</code><code>remote.py</code><code>runner.py</code><code>changes.py</code><code>terminal.py</code>
+          <code>api/server.py</code><code>api/registry.py</code><code>api/auth.py</code><code>api/grants.py</code><code>api/pair.py</code><code>api/machines.py</code><code>api/skills.py</code><code>api/backup.py</code><code>api/page.html</code>
         </div>
-        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.reach</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.api</code> (не знає промптів і логіки моделі)</div>
       </article>
 
       <article class="dist">
         <div class="dist-top"><span class="dist-name">heare-brain</span><span class="dist-index">03 / 14</span></div>
         <h3>Мозок</h3>
-        <p>Двері, розмова, двигун — і внутрішнє життя: конституція, особа, пам'ять, увага. Сторінка на 127.0.0.1:9790, події, API; <code>canvas.py</code> — те, що малює модель; <code>auth.py</code> — SHA-256 відбитки токенів.</p>
+        <p>Складання системи, LangGraph-агент і <code>Toolbox</code> (<code>reactive/</code>), проактивна робоча памʼять <code>Attention</code>, <code>Engine</code>, <code>MergeGate</code> і <code>Critic</code> (<code>proactive/</code>), фонова консолідація та огляд (<code>sleep.py</code>).</p>
         <div class="files">
-          <code>brain.py</code><code>api/server.py</code><code>api/page.html</code><code>api/canvas.py</code><code>api/auth.py</code><code>engine/</code><code>model/</code><code>memory/</code><code>language/</code><code>persona/</code><code>prompts/voice_rules.txt</code>
+          <code>brain.py</code><code>mind.py</code><code>sleep.py</code><code>features.py</code><code>providers.py</code><code>reactive/agent/</code><code>reactive/tools/</code><code>proactive/</code>
         </div>
-        <div class="import"><b>може імпортувати:</b> <code>heare.core</code>, <code>heare.reach</code>, <code>heare.brain</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code>, <code>heare.api</code>, <code>heare.reach</code>, <code>heare.memory</code>, <code>heare.brain</code></div>
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-keeper</span><span class="dist-index">04 / 14</span></div>
-        <h3>Наглядач</h3>
-        <p>Кожні 5 с читає маніфести з <code>~/.heare/parts/*/heare.json</code>. Запускає частини, перезапускає полеглу через 3 с, зупиняє, коли маніфест прибрали.</p>
-        <div class="files"><code>keeper.py</code></div>
-        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.keeper</code></div>
+        <div class="dist-top"><span class="dist-name">heare-memory</span><span class="dist-index">04 / 14</span></div>
+        <h3>Єдине сховище</h3>
+        <p>SQLite <code>~/.heare/memory/heare.db</code> з FTS5-пошуком і міграціями: розмови й факти (<code>Book</code>, <code>SQLiteFacts</code>), профіль, журнал (<code>Journal</code>), щоденний огляд, імпорт зовнішніх джерел, <code>heare-memory</code> CLI.</p>
+        <div class="files">
+          <code>memory/book.py</code><code>memory/facts.py</code><code>memory/journal.py</code><code>memory/profile.py</code><code>memory/review.py</code><code>memory/search.py</code><code>memory/db.py</code><code>memory/cli.py</code>
+        </div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.memory</code></div>
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-eyes</span><span class="dist-index">05 / 14</span></div>
-        <h3>Що навколо</h3>
-        <p>Переднє вікно, простій, звук. Очі не вирішують — вони повідомляють мозок про те, що бачать і чують навколо.</p>
-        <div class="files"><code>eyes.py</code><code>surroundings/</code></div>
-        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.eyes</code></div>
+        <div class="dist-top"><span class="dist-name">heare-reach</span><span class="dist-index">05 / 14</span></div>
+        <h3>Зв'язок з агентами</h3>
+        <p>Stdio RPC з <code>omp</code> (<code>ready</code>, <code>prompt</code>, <code>prompt_result</code>), керування сесіями й таймаутами (5 хв простою / 30 хв усього), відстеження <code>git diff</code>, <code>RemoteExecutor</code> на боці мозку.</p>
+        <div class="files">
+          <code>reach/omp.py</code><code>reach/agents.py</code><code>reach/life.py</code><code>reach/remote.py</code><code>reach/runner.py</code><code>reach/changes.py</code><code>reach/terminal.py</code>
+        </div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.reach</code></div>
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-voice</span><span class="dist-index">06 / 14</span></div>
-        <h3>Слухає і говорить</h3>
-        <p>Мікрофон, VAD, Groq для розпізнавання, Edge TTS для синтезу (запасний шлях — системний голос), програвання.</p>
-        <div class="files"><code>voice.py</code><code>channels/voice/</code></div>
-        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.voice</code></div>
-      </article>
-
-      <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-cli-hands</span><span class="dist-index">07 / 14</span></div>
-        <h3>Агент у системі</h3>
-        <p>omp через RPC: файли, команди, пошук. <code>show</code> — host tool, без сокета. Руки — єдина частина, якій мозок дає роботу.</p>
-        <div class="files"><code>cli_hands.py</code><code>heare-reach</code></div>
+        <div class="dist-top"><span class="dist-name">heare-cli-hands</span><span class="dist-index">06 / 14</span></div>
+        <h3>Агентні руки</h3>
+        <p>Процес-виконавець для <code>omp</code> через RPC поверх pull-протоколу <code>hand.py</code>: файли, команди, пошук, перехоплення дозволів, картка <code>show</code> як host tool без локального сокета.</p>
+        <div class="files"><code>cli_hands.py</code></div>
         <div class="import"><b>може імпортувати:</b> <code>heare.core</code>, <code>heare.reach</code>, <code>heare.cli_hands</code></div>
       </article>
 
       <article class="dist">
-        <div class="dist-top"><span class="dist-name">heare-chat</span><span class="dist-index">08 / 14</span></div>
+        <div class="dist-top"><span class="dist-name">heare-native-hands</span><span class="dist-index">07 / 14</span></div>
+        <h3>Нативні руки й міст тіл</h3>
+        <p>Прямі машинні інструменти без вторинного LLM (<code>read_file</code>, <code>list_dir</code>, <code>grep</code>, <code>run</code>) плюс клієнт <code>heare-bodies</code>, що виставляє скіли інших частин як <code>mcp__&lt;part&gt;__&lt;skill&gt;</code>.</p>
+        <div class="files"><code>native_hands.py</code><code>bodies.py</code><code>pixels.py</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.native_hands</code> / <code>heare.bodies</code> / <code>heare.pixels</code></div>
+      </article>
+
+      <article class="dist">
+        <div class="dist-top"><span class="dist-name">heare-keeper</span><span class="dist-index">08 / 14</span></div>
+        <h3>Наглядач машини</h3>
+        <p>Читає маніфести з <code>~/.heare/machine/parts/*/heare.json</code>, тримає частини живими (backoff 3–60 с), звітує стан машини в мозок, керує налаштуванням середовищ (<code>setup.py</code>) й оновленням.</p>
+        <div class="files"><code>keeper.py</code><code>machine.py</code><code>report.py</code><code>setup.py</code><code>updating.py</code><code>installer.html</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.keeper</code></div>
+      </article>
+
+      <article class="dist">
+        <div class="dist-top"><span class="dist-name">heare-eyes</span><span class="dist-index">09 / 14</span></div>
+        <h3>Що навколо</h3>
+        <p>Переднє вікно, час простою, рівень звуку та знімки. Очі не вирішують — вони надсилають спостереження про контекст машини в двері мозку.</p>
+        <div class="files"><code>eyes.py</code><code>surroundings/watch.py</code><code>surroundings/sense.py</code><code>surroundings/sound.py</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.eyes</code> / <code>heare.surroundings</code></div>
+      </article>
+
+      <article class="dist">
+        <div class="dist-top"><span class="dist-name">heare-voice</span><span class="dist-index">10 / 14</span></div>
+        <h3>Слухає і говорить</h3>
+        <p>Мікрофон, VAD і AEC, розпізнавання мовлення через Groq, синтез Edge TTS (запасний шлях — системний голос), озвучення токенів зі стріму з першого речення.</p>
+        <div class="files"><code>voice.py</code><code>channels/voice/</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.voice</code> / <code>heare.channels.voice</code></div>
+      </article>
+
+      <article class="dist">
+        <div class="dist-top"><span class="dist-name">heare-chat</span><span class="dist-index">11 / 14</span></div>
         <h3>Розмова в терміналі</h3>
-        <p>Текстовий канал до того самого мозку. Те саме вікно, тільки без сторінки й без голосу.</p>
+        <p>Текстовий клієнт до того самого мозку: чує потік розмови й дає змогу говорити без браузера й без голосу.</p>
         <div class="files"><code>chat.py</code></div>
         <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.chat</code></div>
+      </article>
+
+      <article class="dist">
+        <div class="dist-top"><span class="dist-name">heare-gateway</span><span class="dist-index">12 / 14</span></div>
+        <h3>Шлюз месенджерів</h3>
+        <p>Адаптери зовнішніх чатів поверх <code>BrainBridge</code> (Telegram Bot API): перетворює вхідні повідомлення на події мозку й доставляє відповіді назад.</p>
+        <div class="files"><code>gateway_cli.py</code><code>gateway/base.py</code><code>gateway/telegram.py</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.gateway</code></div>
+      </article>
+
+      <article class="dist">
+        <div class="dist-top"><span class="dist-name">heare-sources</span><span class="dist-index">13 / 14</span></div>
+        <h3>Зовнішні джерела</h3>
+        <p>Необовʼязкові read-only фіди зовнішніх даних (наприклад, погода), що публікують стани й навички читання через двері мозку.</p>
+        <div class="files"><code>sources.py</code><code>feeds/weather.py</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.sources</code> / <code>heare.feeds</code></div>
+      </article>
+
+      <article class="dist">
+        <div class="dist-top"><span class="dist-name">heare-sim</span><span class="dist-index">14 / 14</span></div>
+        <h3>Симулятор і стенд</h3>
+        <p>Віртуальні плати й тестові частини для автономної перевірки маршрутизації рук, скілів та мультимашинної взаємодії (<code>make bench</code>).</p>
+        <div class="files"><code>sim.py</code></div>
+        <div class="import"><b>може імпортувати:</b> <code>heare.core</code> + <code>heare.sim</code></div>
       </article>
     </div>
 
     <div class="law">
       <span class="law-mark">Закон імпортів</span>
-      <p>Ядро імпортує лише себе і стандартну бібліотеку. Частина імпортує лише ядро і себе; дві частини ніколи не імпортують одна одну. Це не домовленість — це перевіряє <code>tests/heare/test_dependencies.py</code>.</p>
+      <p>Ядро <code>heare.core</code> імпортує лише себе і стандартну бібліотеку. Частина імпортує лише ядро і себе; дві частини ніколи не імпортують одна одну. Кордон <code>heare.reactive.agent</code> ізольований від <code>proactive</code>, <code>tools</code>, <code>memory</code> і <code>api</code>. Це перевіряє <code>tests/heare/test_dependencies.py</code>.</p>
     </div>
 
     <div class="law">
       <span class="law-mark">Закон уваги</span>
-      <p>Увага не говорить, не знає сховища намірів і не ходить у мережу: вона лише каже, що тисне. Новий потяг входить <b>рядком у таблицю уваги</b>, а не новим модулем. Душа — це конституція, особа, пам'ять і увага разом, а не окремий файл. Це перевіряють <code>test_engine_attention_shape.py</code> і <code>test_engine_attention_invariants.py</code>.</p>
+      <p>Увага (<code>proactive/attention.py</code>) не говорить, не знає сховища намірів і не ходить у мережу: вона тримає якісну робочу памʼять відкритих тем <code>Thing</code> без числових ваг і передає проактивному контуру одне речення стану. <code>soul</code> — це конституція (<code>laws.py</code>), особа (<code>prompt/persona.py</code>), памʼять (<code>heare-memory</code>) і увага разом, а не окремий файл. Межі перевіряють <code>tests/heare/test_engine_attention_shape.py</code> і <code>tests/heare/test_language_rule.py</code>.</p>
     </div>
   </section>
 
@@ -1519,7 +1583,7 @@
       <span class="sec-num" aria-hidden="true">03</span>
       <div>
         <h2 id="phrase-title">Шлях фрази</h2>
-        <p class="sec-sub">Одна фраза проходить кілька меж: звук, розпізнавання, двері мозку, модель, подію на каналі, синтез. Кожен перехід має свій протокол.</p>
+        <p class="sec-sub">Одна фраза проходить кілька меж: звук, розпізнавання, двері мозку, ядро й LangGraph-граф, подію на каналі, синтез. Кожен перехід має свій протокол.</p>
       </div>
     </div>
 
@@ -1529,7 +1593,7 @@
         <div class="jcard">
           <div>
             <h3>Мікрофон</h3>
-            <p>Звук із мікрофона; VAD вирішує, що це мова, а не шум.</p>
+            <p>Звук із мікрофона; VAD і AEC визначають початок і кінець мовлення.</p>
           </div>
           <span class="jmeta">heare-voice</span>
         </div>
@@ -1544,7 +1608,7 @@
         <div class="jcard">
           <div>
             <h3>Розпізнавання</h3>
-            <p>Groq перетворює мову на текст.</p>
+            <p>Groq перетворює мовлення на текст.</p>
           </div>
           <span class="jmeta">HTTPS</span>
         </div>
@@ -1559,24 +1623,24 @@
         <div class="jcard">
           <div>
             <h3>Двері мозку</h3>
-            <p>Частина кладе фразу у свій канал. Більше нічого вона не торкається.</p>
+            <p>Частина кладе фразу у свій канал з <code>v=2</code>. Більше нічого вона не торкається.</p>
           </div>
           <span class="jmeta">HTTP POST /api/input</span>
         </div>
       </div>
       <div class="jwire">
         <span></span>
-        <div class="jline"><span class="arr" aria-hidden="true">↓</span><b>HTTP</b> · у двері 127.0.0.1:9790</div>
+        <div class="jline"><span class="arr" aria-hidden="true">↓</span><b>HTTP</b> · у двері :9790</div>
       </div>
 
       <div class="jstep">
         <span class="jnum" aria-hidden="true">04</span>
         <div class="jcard">
           <div>
-            <h3>Ядро</h3>
-            <p>Вирішує, коли відповідати, і тримає розмову.</p>
+            <h3>Ядро й реактивний граф</h3>
+            <p><code>Core</code> тримає кімнату й чергу; LangGraph-агент (<code>prepare → model → tools → finalize</code>) формує хід із памʼяттю та інструментами.</p>
           </div>
-          <span class="jmeta">core/conversation.py</span>
+          <span class="jmeta">core/conversation.py · reactive/agent/</span>
         </div>
       </div>
       <div class="jwire">
@@ -1589,14 +1653,14 @@
         <div class="jcard">
           <div>
             <h3>Модель</h3>
-            <p>DeepSeek повертає відповідь; мозок вирішує, що з нею робити.</p>
+            <p>DeepSeek (або обраний провайдер) повертає токени відповіді й виклики <code>Toolbox</code>.</p>
           </div>
-          <span class="jmeta">DeepSeek</span>
+          <span class="jmeta">providers.py</span>
         </div>
       </div>
       <div class="jwire">
         <span></span>
-        <div class="jline"><span class="arr" aria-hidden="true">↓</span><b>відповідь</b> · ядро формує подію</div>
+        <div class="jline"><span class="arr" aria-hidden="true">↓</span><b>відповідь</b> · ядро формує подію на каналі</div>
       </div>
 
       <div class="jstep">
@@ -1604,7 +1668,7 @@
         <div class="jcard">
           <div>
             <h3>Подія на каналі</h3>
-            <p>У кожної події є канал; частина бере лише свою і не бачить чужого.</p>
+            <p>Частини слухають SSE-потік <code>/api/events</code> і бачать лише свій канал або адресовані події.</p>
           </div>
           <span class="jmeta">SSE GET /api/events</span>
         </div>
@@ -1619,7 +1683,7 @@
         <div class="jcard">
           <div>
             <h3>Синтез</h3>
-            <p>Edge TTS перетворює текст на мову; запасний шлях — системний голос.</p>
+            <p>Edge TTS перетворює речення на мовлення зі стріму; запасний шлях — системний голос.</p>
           </div>
           <span class="jmeta">Edge TTS</span>
         </div>
@@ -1652,7 +1716,7 @@
       <span class="sec-num" aria-hidden="true">04</span>
       <div>
         <h2 id="exec-title">Справи й руки</h2>
-        <p class="sec-sub">Справу веде мозок. Руки отримують роботу через двері мозку, працюють із агентом і повертають результат у справу. Руки не кличуть інші частини.</p>
+        <p class="sec-sub">Справу веде мозок і адресує її за <code>pid</code> (<code>&lt;channel&gt;@&lt;machine&gt;</code>). Працює <b>pull-модель</b>: руки не відкривають портів — вони самі тягнуть роботу через двері мозку, рапортують кроки й повертають результат.</p>
       </div>
     </div>
 
@@ -1660,50 +1724,50 @@
       <div class="exec-grid">
         <div class="ex">
           <span class="k">01 · claim</span>
-          <h3>Мозок бере справу</h3>
-          <p>Двигун бере справу з черги; <code>RemoteExecutor</code> тримає її на боці мозку.</p>
+          <h3>Руки забирають справу</h3>
+          <p><code>Router</code> призначає задачу рукам за <code>pid</code>; вільні руки самі тягнуть її через <code>POST /api/executor/claim</code>.</p>
         </div>
         <div class="ex-arrow" aria-hidden="true">
           <span class="arrow">→</span>
-          <span>справа готова</span>
+          <span>справа взята</span>
         </div>
         <div class="ex">
-          <span class="k">02 · step</span>
-          <h3>Крок рукам</h3>
-          <p>Мозок надсилає рукам <code>POST /api/executor/{id}/step</code> (HTTP).</p>
+          <span class="k">02 · step / show</span>
+          <h3>Кроки в двері</h3>
+          <p><code>Desk</code> шле мозку <code>POST /api/executor/{id}/step</code> (і <code>/show</code> для картки) та читає у відповіді <code>stopped</code>.</p>
         </div>
         <div class="ex-arrow" aria-hidden="true">
           <span class="arrow">→</span>
-          <span>крок потребує рішення</span>
+          <span>потрібне рішення</span>
         </div>
         <div class="ex">
           <span class="k">03 · ask / permit</span>
-          <h3>Питання людині</h3>
-          <p>Питання показує сторінка; людина відповідає <code>POST /api/answer/{id}</code>. Дозвіл іде як <code>POST /api/executor/{id}/permit</code>.</p>
+          <h3>Дозвіл і питання</h3>
+          <p>Руки питають <code>POST /api/executor/{id}/ask</code> або <code>/permit</code> (через <code>Judge</code> чи людину); відповідь іде через <code>/api/answer/{id}</code> і <code>/api/permission/{id}</code>.</p>
         </div>
         <div class="ex-arrow" aria-hidden="true">
           <span class="arrow">→</span>
-          <span>відповідь або дозвіл</span>
+          <span>завершення</span>
         </div>
         <div class="ex">
           <span class="k">04 · result</span>
           <h3>Результат</h3>
-          <p><code>POST /api/executor/{id}/result</code> (HTTP); справа закривається.</p>
+          <p>Руки закривають задачу через <code>POST /api/executor/{id}/result</code> (<code>done</code>, <code>stopped</code>, <code>failed</code>, <code>handoff</code>).</p>
         </div>
       </div>
 
       <div class="exec-facts">
         <div class="fact">
-          <b>Хто кличе</b>
-          <p>Мозок → руки: <code>/step</code>, <code>/permit</code>, <code>/result</code>, <code>/ask</code>. Усі чотири — через двері мозку.</p>
+          <b>Хто кличе (pull)</b>
+          <p>Руки → двері мозку: <code>/claim</code>, <code>/step</code>, <code>/show</code>, <code>/ask</code>, <code>/permit</code>, <code>/result</code>. Усі запити — виключно вихідні від рук за їхнім токеном і <code>pid</code>.</p>
         </div>
         <div class="fact">
-          <b>Питання</b>
-          <p>Сторінка → мозок: <code>/api/answer/{id}</code>. Людина бачить питання у своєму вікні, не в руках.</p>
+          <b>Маршрутизація</b>
+          <p><code>Router.assign</code>: явний <code>hand</code> → продовження на тій самій руці → машина, де людина говорила → <code>native-hands</code> / найменший <code>pid</code>.</p>
         </div>
         <div class="fact">
-          <b>Агент</b>
-          <p>Руки → omp: RPC через stdio. Життя агента — 5 хв простою / 30 хв усього. <code>show</code> — host tool, без сокета.</p>
+          <b>Два види рук</b>
+          <p><code>heare-cli-hands</code>: агент <code>omp</code> через stdio RPC (5 хв простою / 30 хв усього). <code>heare-native-hands</code>: прямі скіли машини та міст <code>heare-bodies</code> (<code>mcp__*</code>).</p>
         </div>
       </div>
     </div>
@@ -1714,57 +1778,57 @@
       <span class="sec-num" aria-hidden="true">05</span>
       <div>
         <h2 id="trust-title">Ключі й довіра</h2>
-        <p class="sec-sub">Майстер-ключ — один, у <code>~/.heare/api_token</code>. Частина читає його, щоб постукати, і отримує власний ключ; мозок зберігає лише відбитки ключів частин.</p>
+        <p class="sec-sub">Майстер-ключ живе в <code>~/.heare/machine/api_token</code>, ключ віддаленої машини — в <code>machine/machine_token</code>. Частина стукає з <code>v=2</code> і отримує власний токен; мозок зберігає лише SHA-256 відбитки.</p>
       </div>
     </div>
 
     <div class="trust-grid">
       <article class="trust">
         <span class="k">01 · майстер</span>
-        <h3>Один ключ</h3>
-        <p><code>~/.heare/api_token</code> створюється один раз. Це ключ власника, не частини.</p>
+        <h3>Ключ власника</h3>
+        <p><code>~/.heare/machine/api_token</code> створюється мозком один раз. Це локальний ключ власника, не токен окремої частини.</p>
         <span class="tagline master">майстер-ключ</span>
       </article>
 
       <article class="trust">
-        <span class="k">02 · сторінка</span>
-        <h3>Ключ у cookie</h3>
-        <p>Сторінка отримує <code>heare_session</code> — HttpOnly cookie після парування кодом; далі браузер шле її сам. Сторінка схвалює частини, відповідає на питання, зупиняє роботу.</p>
-        <span class="tagline">cookie, не токен в URL</span>
+        <span class="k">02 · сторінка і пара</span>
+        <h3>Cookie й код машини</h3>
+        <p>Сторінка тримає HttpOnly cookie <code>heare_session</code>. Віддалена машина спарюється 8-символьним кодом (<code>/api/pair</code>, <code>pair_codes.json</code>) і отримує <code>machine_token</code>.</p>
+        <span class="tagline">cookie · парування кодом</span>
       </article>
 
       <article class="trust">
         <span class="k">03 · стук</span>
         <h3>Частина приходить</h3>
-        <p>Частина читає той самий файл і стукає один раз. Мозок видає їй власний ключ.</p>
-        <span class="tagline">один стук</span>
+        <p>Частина стукає через <code>POST /api/parts</code> з <code>v=2</code> і ключем машини та отримує власний ключ на свій <code>pid</code>.</p>
+        <span class="tagline">один власник на pid</span>
       </article>
 
       <article class="trust">
         <span class="k">04 · відбиток</span>
         <h3>Ключа немає на диску</h3>
-        <p><code>part_tokens.json</code> зберігає лише SHA-256 відбитки ключів частин. Сам ключ частини мозок не тримає.</p>
+        <p><code>machine/part_tokens.json</code> зберігає лише SHA-256 відбитки токенів частин; відклик або «забути» миттєво ламає доступ.</p>
         <span class="tagline">SHA-256</span>
       </article>
 
       <article class="trust">
         <span class="k">05 · межа</span>
         <h3>Що може ключ частини</h3>
-        <p>Лише свій канал, свій executor і потік подій. Більше нічого.</p>
-        <span class="tagline">свій канал · свій executor</span>
+        <p>Лише свій канал, свій <code>executor</code>, потік подій і запит тимчасових ключів через <code>/api/keys/ask</code> (після дозволу людини).</p>
+        <span class="tagline">свій канал · свій pid</span>
       </article>
 
       <article class="trust">
         <span class="k">06 · маніфести</span>
         <h3>Схвалення</h3>
-        <p><code>parts.json</code> і <code>parts/&lt;name&gt;/heare.json</code>: відомі частини схвалені наперед, без питань. Невідома отримує картку на сторінці; «забути» відкликає ключ.</p>
+        <p><code>machine/parts.json</code> і <code>machine/parts/&lt;name&gt;/heare.json</code>: схвалені частини заходять без зайвих питань; незнайома просить підтвердження в пульті.</p>
         <span class="tagline">відомі — без питань</span>
       </article>
     </div>
 
     <div class="warning">
-      <span class="w-mark">Чесно</span>
-      <p><b>Це авторизація прототипу.</b> На localhost мозок слухає <code>127.0.0.1</code>. Для публічного мозку вже є ключ на кожну частину, одноразовий код парування (5 хв) і HttpOnly cookie замість токена в URL; TLS, тунелю й аудиту доступу немає.</p>
+      <span class="w-mark">Межа доступу</span>
+      <p><b>Локальний або за тунелем.</b> Локально мозок слухає <code>127.0.0.1:9790</code>. На сервері двері відкриті на <code>0.0.0.0:9790</code> у контейнері за Cloudflare Tunnel та Access (<code>brain.onelenyk.dev</code>), де сторінка захищена доступом власника, а машинні клієнти ходять через <code>/api/*</code> за токенами й <code>pid</code>.</p>
     </div>
   </section>
 
@@ -1773,7 +1837,7 @@
       <span class="sec-num" aria-hidden="true">06</span>
       <div>
         <h2 id="delivery-title">Доставка</h2>
-        <p class="sec-sub">Історичний знімок (28 жовтня 2026, до першого релізу): ланцюг від репозиторію до запущеного сервісу, який тоді ще не був замкнений.</p>
+        <p class="sec-sub">Два незалежні конвеєри від репозиторію до роботи в людини: <b>серверний трек</b> (образ Docker через Coolify) і <b>клієнтський трек</b> (GitHub Release на тег <code>vX.Y.Z</code>). Деталі — у <code>docs/deploy.md</code>.</p>
       </div>
     </div>
 
@@ -1782,12 +1846,12 @@
         <span class="del-num" aria-hidden="true">01</span>
         <div class="del-card">
           <div class="del-head"><h3>Репозиторій</h3><span class="badge">GitHub</span></div>
-          <p><code>onelenyk/heare</code>, публічний. Вісім дистрибутивів під <code>packages/</code>.</p>
+          <p><code>onelenyk/heare</code>: 14 дистрибутивів у <code>packages/</code> під спільною версією (<code>make release V=x.y.z</code> оновлює версії, перевіряє <code>make check</code>, комітить і ставить тег).</p>
         </div>
       </div>
       <div class="del-link">
         <span></span>
-        <div class="lo"><span class="arr" aria-hidden="true">↓</span><b>push</b> · тег <code>v*</code></div>
+        <div class="lo"><span class="arr" aria-hidden="true">↓</span><b>push</b> · гілка <code>develop</code>/<code>main</code> або тег <code>v*</code></div>
       </div>
 
       <div class="del-stage">
@@ -1795,82 +1859,48 @@
         <div class="del-card">
           <div class="del-head"><h3>CI</h3><span class="badge">.github/workflows/ci.yml</span></div>
           <div class="jobs">
-            <div class="job"><b>lint</b> — ruff</div>
-            <div class="job"><b>test</b> — macOS, 669 тестів</div>
-            <div class="job"><b>build</b> — 8 коліс як артефакт</div>
-            <div class="job"><b>release</b> — на теги v*, <code>gh release create</code></div>
+            <div class="job"><b>lint &amp; test</b> — ruff, pytest (macOS), coverage ≥ 80%, mypy</div>
+            <div class="job"><b>build &amp; app</b> — 14 коліс, heare.app (dmg ×2), Android APK</div>
+            <div class="job"><b>image</b> — docker/server.Dockerfile → GHCR (<code>sha-…</code>, <code>:dev</code>, <code>:stable</code>)</div>
+            <div class="job"><b>deploy / release</b> — Coolify (гілки) або GitHub Release (тег <code>v*</code>)</div>
           </div>
         </div>
       </div>
       <div class="del-link">
         <span></span>
-        <div class="lo"><span class="arr" aria-hidden="true">↓</span><b>release job</b> · публікує колеса</div>
+        <div class="lo"><span class="arr" aria-hidden="true">↓</span><b>розгалуження</b> · серверний і клієнтський треки</div>
       </div>
 
       <div class="del-stage">
         <span class="del-num" aria-hidden="true">03</span>
         <div class="del-card">
-          <div class="del-head"><h3>GitHub Release</h3><span class="badge-warn">не опубліковано</span></div>
-          <p>Вісім коліс на тегу <code>v0.1.0</code>. Гілка (171 коміт) не запушена, тег <code>v0.1.0</code> не існує — релізу й однорядкового встановлення ще немає.</p>
+          <div class="del-head"><h3>Сервер у контейнері</h3><span class="badge">Coolify · GHCR</span></div>
+          <p><code>docker/server.Dockerfile</code> запускає під <code>supervisord</code> мозок (<code>:9790</code>), <code>heare-keeper</code> і <code>heare-native-hands</code> над томом <code>/home/heare/.heare</code>. CI пінить <code>sha-&lt;commit&gt;</code> у Coolify (<code>dev</code> на <code>develop</code>, <code>prod</code> на <code>main</code>), перевіряє <code>/health</code> через Cloudflare Tunnel/Access і при збої робить відкат.</p>
         </div>
       </div>
       <div class="del-link">
         <span></span>
-        <div class="lo"><span class="arr" aria-hidden="true">↓</span><b>URL релізу</b> · на сторінці встановлення</div>
+        <div class="lo"><span class="arr" aria-hidden="true">↓</span><b>GitHub Release</b> · клієнтські артефакти на тегах</div>
       </div>
 
       <div class="del-stage">
         <span class="del-num" aria-hidden="true">04</span>
         <div class="del-card">
-          <div class="del-head"><h3>Сторінка вибору</h3><span class="badge">site/index.html</span></div>
-          <p>Український вибір: роль (цей Mac або сервер) і частини (очі, голос, руки). З вибору народжується одна команда.</p>
-        </div>
-      </div>
-      <div class="del-link">
-        <span></span>
-        <div class="lo"><span class="arr" aria-hidden="true">↓</span><b>людина копіює</b> · <code>curl | sh</code></div>
-      </div>
-
-      <div class="del-stage">
-        <span class="del-num" aria-hidden="true">05</span>
-        <div class="del-card">
-          <div class="del-head"><h3>install.sh</h3><span class="badge">POSIX sh</span></div>
-          <p>Linux або Mac (на Mac відмовляється: там застосунок <code>heare.app</code> і <code>make live</code>); ставить uv, якщо його немає; звіряє колеса з <code>SHA256SUMS.txt</code>; кожен дистрибутив — в окреме середовище <code>uv tool</code>, спершу в тимчасове дерево; пише маніфести; ключі — з <code>HEARE_DEEPSEEK_KEY</code>/<code>HEARE_GROQ_KEY</code> або <code>--keys-file</code>; ставить systemd user units з PATH; <code>--no-service</code> — без запуску.</p>
-        </div>
-      </div>
-      <div class="del-link">
-        <span></span>
-        <div class="lo"><span class="arr" aria-hidden="true">↓</span><b>ставить</b> · середовища, маніфести, сервіс</div>
-      </div>
-
-      <div class="del-stage">
-        <span class="del-num" aria-hidden="true">06</span>
-        <div class="del-card">
-          <div class="del-head"><h3>Середовище</h3><span class="badge">uv tool · systemd · heare.app</span></div>
-          <p>Вісім окремих <code>uv tool</code> середовищ; маніфести в <code>~/.heare/parts/</code>; systemd user units на Linux, а на Mac мозок і наглядач — діти застосунку <code>heare.app</code>; PATH у середовищі сервісу.</p>
-        </div>
-      </div>
-      <div class="del-link">
-        <span></span>
-        <div class="lo"><span class="arr" aria-hidden="true">↓</span><b>запуск</b> · мозок і наглядач</div>
-      </div>
-
-      <div class="del-stage">
-        <span class="del-num" aria-hidden="true">07</span>
-        <div class="del-card">
-          <div class="del-head"><h3>Запущено</h3><span class="badge">127.0.0.1:9790</span></div>
-          <p>Двері мозку слухають localhost; наглядач тримає частини; логи — у <code>~/.heare/logs</code>. Сторінка відкривається на цьому Mac.</p>
+          <div class="del-head"><h3>Клієнтські тіла</h3><span class="badge">heare.app · APK · install.sh</span></div>
+          <p>На Mac — застосунок <code>heare.app</code> (два dmg, вбудоване перемикання середовищ <b>Прод / Дев</b> і автооновлення); на телефоні — Android APK; на Linux-тілі — <code>install.sh</code> із перевіркою <code>SHA256SUMS.txt</code>, окремими середовищами <code>uv tool</code>, маніфестами в <code>~/.heare/machine/parts/</code> і <code>systemd</code> user units.</p>
         </div>
       </div>
     </div>
 
     <div class="cmd">
       <div class="cmd-head">
-        <span>одна команда · поки не діє</span>
-        <span class="badge-warn">релізу v0.1.0 немає</span>
+        <span>керування з репозиторію</span>
+        <span class="badge">Makefile · docs/deploy.md</span>
       </div>
-      <pre><code>curl -sSL https://raw.githubusercontent.com/onelenyk/heare/v0.1.0/install.sh | sh -s -- --role mac --parts eyes,voice,hands --from https://github.com/onelenyk/heare/releases/download/v0.1.0 --version 0.1.0</code></pre>
-      <p>Команда вже згенерована сторінкою, але веде на тег і реліз, яких ще не існує. Спочатку — push гілки й тег <code>v0.1.0</code>.</p>
+      <pre><code>make check          # lint + тести + firmware + i18n-check
+make quality        # check + coverage (≥80%) + mypy
+make release V=x.y.z && git push origin main vX.Y.Z</code></pre>
+      <p>Зміни лише в <code>docs/**</code> не запускають збірку й деплой; деплой сервера тригериться пушем коду в <code>develop</code> або <code>main</code>.</p>
     </div>
   </section>
 
@@ -1878,57 +1908,56 @@
     <div class="sec-head">
       <span class="sec-num" aria-hidden="true">07</span>
       <div>
-        <h2 id="missing-title">Чого ще немає</h2>
-        <p class="sec-sub">Чесно: цей знімок описує прототип на одному Mac. Ось що не зроблено — і до якого кроку плану належить.</p>
+        <h2 id="missing-title">Що в розвитку</h2>
+        <p class="sec-sub">Активні незавершені напрямки за <code>docs/product/next.md</code> та <code>docs/product/hands-machines.md</code>.</p>
       </div>
     </div>
 
     <div class="gaps">
       <article class="gap-item">
-        <span class="milestone">Ф6</span>
+        <span class="milestone">V2</span>
         <div>
-          <h3>Мозок ззовні</h3>
-          <p>Публічний домен, https, тунель назовні. Типово двері слухають <code>127.0.0.1</code>; у Docker — <code>0.0.0.0</code>, але порт публікується на loopback.</p>
+          <h3>Завершення переходу Brain v2</h3>
+          <p>Остаточне винесення керування історією сегмента з <code>Core</code> у <code>LangGraph</code>, єдиний <code>MergeGate</code> в <code>Engine</code>, native structured output для <code>Critic</code>, <code>reflect</code>-прохід у <code>sleep.py</code>.</p>
         </div>
       </article>
 
       <article class="gap-item">
-        <span class="milestone">Ф6</span>
+        <span class="milestone">OMP</span>
         <div>
-          <h3>Мікрофон у браузері з телефона</h3>
-          <p>Мікрофон у браузері потребує https (secure context). З телефона ще не перевірено.</p>
+          <h3>Сесії рук і контекст</h3>
+          <p>Надійне відновлення <code>omp</code> між рестартами й спільне сховище сесій для «продовжити» крізь різні машини; прокидання знімків <code>heare-eyes</code> в агентні руки.</p>
         </div>
       </article>
 
       <article class="gap-item">
-        <span class="milestone">Ф3</span>
+        <span class="milestone">MULTI</span>
         <div>
-          <h3>Мозок на сервері</h3>
-          <p>Механізм є: окремий мозок, Docker, роль сервера, пара токеном. Справжнього деплою поза Mac ще не робили. Готово, коли закрив Mac — а присутність лишилась.</p>
+          <h3>Два голоси й не-руки</h3>
+          <p>Поки що <code>pid</code>-адресними стали лише руки (<code>executor</code>); голос, очі й джерела далі лишаються по одному активному представнику на канал.</p>
         </div>
       </article>
 
       <article class="gap-item">
-        <span class="milestone">Ф5</span>
+        <span class="milestone">OPS</span>
         <div>
-          <h3>Мобільний застосунок</h3>
-          <p>Постійне тіло на телефоні. Спершу його роль грає сторінка в браузері.</p>
+          <h3>Зовнішні бекапи й спостережуваність</h3>
+          <p>Винесення резервних копій <code>memory/</code> і <code>settings/</code> за межі одного сервера, єдиний потік системних логів на пульті й дистанційне оновлення клієнтів.</p>
         </div>
       </article>
     </div>
 
     <div class="status">
-      <span><b>Стан на 28 жовтня:</b> Ф1 — зроблено</span>
-      <span>Ф2 — ≈85%</span>
-      <span>Ф3 — механізм є</span>
-      <span>Ф4 — зроблено</span>
-      <span>Ф5, Ф6 — немає</span>
+      <span><b>База:</b> 14 пакетів у <code>packages/</code></span>
+      <span>Протокол: <code>v2</code> (<code>pid</code> для рук)</span>
+      <span>Стан: <code>memory/</code> · <code>settings/</code> · <code>machine/</code></span>
+      <span>Охорона: <code>test_dependencies</code> · <code>test_engine_attention_shape</code> · <code>test_language_rule</code></span>
     </div>
   </section>
 
   <footer class="footer">
     <a href="https://github.com/onelenyk/heare">onelenyk/heare</a>
-    <span>28 жовтня 2026 · знімок архітектури; джерело правди — код</span>
+    <span>огляд архітектури; канонічний довідник — docs/architecture.md; джерело правди — код</span>
   </footer>
 
 </main>

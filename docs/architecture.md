@@ -91,3 +91,4 @@
 - [`tests/heare/test_dependencies.py`](../tests/heare/test_dependencies.py) — перевіряє відсутність імпортів старого `src/`, чистоту `heare.core` (лише stdlib), ізоляцію частин одна від одної, кордон `heare.reactive.agent`, склад `LEAVES` і верхню межу розміру ядра.
 - [`tests/heare/test_engine_attention_shape.py`](../tests/heare/test_engine_attention_shape.py) — забороняє імпорт `attention.py` за межами `proactive/`, фіксує публічний інтерфейс `Attention` та межу його розміру.
 - [`tests/heare/test_language_rule.py`](../tests/heare/test_language_rule.py) — стежить, щоб усе для моделі було англійською, усе для людини йшло через каталог перекладів `_()`/`N_()`/`tr()` та не містило неперекладених рядків.
+- [`tests/heare/test_docs_integrity.py`](../tests/heare/test_docs_integrity.py) — перевіряє чинність усіх локальних посилань і якорів у активних `.md`, індексацію `docs/product/` та наявність усіх 14 пакетів у цьому довіднику.
