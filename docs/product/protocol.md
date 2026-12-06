@@ -281,7 +281,7 @@ URL, «Перевірити») — мозок про ранер нічого н�
 ## 6. Скіли — що руки можуть зробити з частиною
 
 *26 жовтня 2026. Код: [`heare/api/skills.py`](../../packages/heare-hub/heare/api/skills.py),
-план: [hands-infra.md](hands-infra.md).*
+план: [hands-infra.md](../archive/history/hands-infra.md).*
 
 Частина приносить скіли в стукові — своїми словами:
 

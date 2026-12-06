@@ -43,9 +43,8 @@
   - **native hands** act on your own bodies at once: show something on a
     small OLED panel, switch a light, read a pin. A model with the parts'
     skills, a second or two, no agent;
-  - **CLI hands** give the work to a coding agent on your Mac
-    ([opencode](https://opencode.ai) or
-    [Claude Code](https://docs.anthropic.com/en/docs/claude-code)): code,
+  - **CLI hands** give the work to the coding agent on your Mac
+    ([omp](https://github.com/can1357/oh-my-pi), over stdio RPC): code,
     files, commands, web searches — and it tells you what came of them.
 
   Which hands get a piece of work is a rule, not a guess: work that goes on
@@ -104,11 +103,10 @@ heare opens its setup in its own window and asks for:
 
   A key is written once into the Keychain and never shown again.
 
-**CLI hands** need a coding agent already installed and signed in:
-[opencode](https://opencode.ai) or
-[Claude Code](https://docs.anthropic.com/en/docs/claude-code). Without one,
-heare still talks and the native hands still work; it just cannot do code,
-files or commands for you.
+**CLI hands** use `omp` installed on your Mac; sign in from the hands card
+on the pult (it keeps its own config and sessions under `~/.heare/machine/omp/`).
+Without `omp`, heare still talks and the native hands still work; it just
+cannot do code, files or commands for you.
 
 ## Using it
 

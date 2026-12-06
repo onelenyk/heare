@@ -3,8 +3,8 @@
 *18 жовтня 2026; звірено з кодом 28 жовтня. Чат-перший UI — 12–13 листопада
 2026. Деталь до [README.md](README.md) §3.*
 
-> Перебудова: [page-redesign/implementation.md](page-redesign/implementation.md)
-> (фактичний стан) і [page-redesign/README.md](page-redesign/README.md) (план).
+> Перебудова (архів): [page-redesign/implementation.md](../archive/history/page-redesign/implementation.md)
+> (фактичний стан) і [page-redesign/README.md](../archive/history/page-redesign/README.md) (план).
 
 ## Роль
 
@@ -45,7 +45,7 @@
   системна колонка з машинами й каруселлю тіла; шити Розмов/Пам'яті/Деталей/
   Налаштувань; демо `?demo=1`; мобільне 390. Дозволи, питання, запущені руки
   й наміри — картками в `#hold` у стрічці (лічильник на обличчі). Деталі й відхилення —
-  [page-redesign/implementation.md](page-redesign/implementation.md).
+  [page-redesign/implementation.md](../archive/history/page-redesign/implementation.md).
 - `packages/heare-hub/heare/api/server.py` віддає сторінку й API; `page.html`
   показує стан, стрічку й керування. Сторінка читає **потік**
   (`GET /api/events`, SSE) і опитує стан; вона **реєструється** як частина

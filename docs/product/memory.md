@@ -133,7 +133,7 @@ Core — це **мова розмови**, а не місце для памʼя�
 ## Поточний стан
 
 - Гілка `v2/sasori`; останній реліз — `v0.9.29` (див.
-  [clock.md](clock.md)).
+  [clock.md](../archive/history/clock.md)).
 - 1949 тестів у `tests/heare`, 659 тестів прошивки; 2 живі виключені.
 - Core — 1718/1720.
 - Памʼять: профіль, журнал, відновлення, recall, бюджет, CLI, e2e; підтверджені факти в промпті; `heare-memory facts/confirm/reject/consolidate`.

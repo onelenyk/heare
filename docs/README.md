@@ -1,54 +1,49 @@
 # Документація heare
 
-Джерело правди — код, `tests/heare` і `docs/product/`. Документ, який
-дублює код, старіє першим.
+Джерело правди — код, `tests/heare`, [architecture.md](architecture.md) і `docs/product/`. Документ, який дублює код, старіє першим.
 
-## Живе: `product/`
+## Стале: ядро та архітектура
 
-`product/` — план того, як heare стає мережею тіл, і чесний опис «як зараз».
-Почни з [product/README.md](product/README.md) (загальний план) і
-[product/next.md](product/next.md) (що робимо далі). Далі — по одному файлу
-на тему:
+Канонічний опис системи, кордонів, операційних процесів і сталих контрактів підсистем.
 
-- **мозок і душа** — [brain.md](product/brain.md), [brain-v2.md](product/brain-v2.md),
-  [soul.md](product/soul.md), [protocol.md](product/protocol.md);
-- **мак і руки** — [mac.md](product/mac.md), [hands.md](product/hands.md),
-  [omp.md](product/omp.md) (єдиний агент — omp, RPC), [native-hands.md](product/native-hands.md),
-  [hands-infra.md](product/hands-infra.md), [hands-machines.md](product/hands-machines.md),
-  [machines.md](product/machines.md);
-- **сторінка й поверхні** — [page.md](product/page.md), [panel-screen.md](product/panel-screen.md),
-  [features.md](product/features.md), [abilities.md](product/abilities.md),
-  [language.md](product/language.md);
-- **памʼять і сприйняття** — [memory.md](product/memory.md), [sources.md](product/sources.md),
-  [voice-context.md](product/voice-context.md);
-- **доставка й надійність** — [delivery.md](product/delivery.md), [clock.md](product/clock.md),
-  [observability.md](product/observability.md), [setup.md](product/setup.md),
-  [mobile.md](product/mobile.md), [naming.md](product/naming.md).
+### Ядро, принципи та експлуатація
 
-## Навіщо і як
+- [architecture.md](architecture.md) — канонічний опис сталого ядра, визначень, шарів і меж між пакунками;
+- [vision.md](vision.md) — навіщо це все;
+- [laws.md](laws.md) — закони, чого код мусить триматись;
+- [deploy.md](deploy.md) — гілки, образи, Coolify, health, відкат, клієнти;
+- [server.md](server.md) — heare на Linux і в Docker, роль тіла на іншій машині;
+- [develop.md](develop.md) — як зібрати й запускати з коду;
+- [architecture.html](architecture.html) — архітектурна мапа розподілів;
+- [install-flow.html](install-flow.html) — потік встановлення.
 
-- `laws.md` — закони, чого код мусить триматись;
-- `vision.md` — навіщо це все;
-- `engine.md` — контури двигуна (що модель бачить, як вирішується відповідь);
-- `architecture.html` — архітектурна мапа 14 розподілів.
+### Сталі контракти підсистем (`product/`)
 
-## Доставка й розробка
+- **огляд** — [product/README.md](product/README.md) (загальний план системи й карта кроків), [product/naming.md](product/naming.md) (словник heare);
+- **мозок і протокол** — [product/protocol.md](product/protocol.md), [product/brain.md](product/brain.md), [product/memory.md](product/memory.md), [product/language.md](product/language.md);
+- **тіла, машини і руки** — [product/mac.md](product/mac.md), [product/machines.md](product/machines.md), [product/hands.md](product/hands.md);
+- **поверхні та сприйняття** — [product/page.md](product/page.md), [product/panel-screen.md](product/panel-screen.md), [product/features.md](product/features.md), [product/sources.md](product/sources.md), [product/voice-context.md](product/voice-context.md).
 
-- `deploy.md` — гілки, образи, Coolify, health, відкат, клієнти;
-- `server.md`, `develop.md` — heare на Linux і в Docker; роль тіла на іншій
-  машині; як зібрати з коду;
-- `install-flow.html` — потік встановлення.
+## У процесі: активні плани та треки
 
-## Минуле: `archive/` та історичні документи
+Поточні плани змін і активні інженерні треки в `product/`:
 
-Читати заради **чому**, не заради **як зараз**:
+- [product/next.md](product/next.md) — що робимо далі (підсумок і пріоритети);
+- [product/brain-v2.md](product/brain-v2.md) — нове когнітивне ядро для `heare-brain`;
+- [product/omp.md](product/omp.md) — єдиний транспорт рук через `omp` (RPC по stdio);
+- [product/observability.md](product/observability.md) — журнал системи й простежуваність подій;
+- [product/delivery.md](product/delivery.md) — доставка, оновлення та релізний потік;
+- [product/hands-machines.md](product/hands-machines.md) — руки на багатьох машинах;
+- [product/mobile.md](product/mobile.md) — телефон і годинник (KMP).
 
-- `archive/` — `2026-09-16/` (асистент місячної давнини), `2026-10-18/`
-  (додаток, що жив у `src/`; його останній коміт — тег `legacy-app`);
-- `plan.md` — план від 12 жовтня 2026;
-- `product/audit.md` — аудит 29 жовтня 2026;
-- `product/repair.md` — лагодження на часі HTTP-рушія агента (листопад);
-- `product/after-the-move.md` — переїзд сервера (3 листопада).
+## Архів та історія (не підтримуються)
 
-Кожен із них має шапку «історичний документ» — якщо її немає, це поточний
-опис, і його треба тримати в злагоді з кодом.
+Читати заради **чому**, не заради **як зараз** — документи нижче заморожені і не оновлюються під код:
+
+- `archive/` — історичні знімки та завершені етапи:
+  - `archive/history/` — зрізи жовтня–листопада (зокрема `engine.md`, `plan.md`, `soul.md`, `audit.md`, `clock.md`, `setup.md`, `repair.md`, `after-the-move.md`, `abilities.md`, `hands-infra.md`, `native-hands.md`, `page-redesign/`);
+  - `archive/2026-09-16/` — ранній асистент місячної давнини;
+  - `archive/2026-10-18/` — попередній додаток із `src/` (останній коміт — тег `legacy-app`).
+
+Кожен історичний файл у `archive/history/` має шапку «Історичний документ» (або є завершеним планом перебудови, як `page-redesign/`). Усе поза `archive/` — поточна документація, яку слід тримати в злагоді з кодом.
+

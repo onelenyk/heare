@@ -15,7 +15,7 @@
   від інших (чекає тиші).
 - **справи** — `Task` (running · done · failed · stopped) зі згодою
   (`allowed`), і `Permission` — запитання, що чекає «так/ні».
-- **двигун** — наміри, моменти, спосіб донести ([../engine.md](../engine.md);
+- **двигун** — наміри, моменти, спосіб донести ([../archive/history/engine.md](../archive/history/engine.md);
   [`proactive/`](../../packages/heare-brain/heare/proactive/)).
 - **стан** — журнал подій + знімок: `phase`, `parts`, `tasks`, `permission`,
   `question`, `approval`, `around` ([`core/state.py`](../../packages/heare-core/heare/core/state.py)).
