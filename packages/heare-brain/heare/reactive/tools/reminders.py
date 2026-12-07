@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 
 from heare.reactive.tools.ports import Reminders
+from heare.reactive.tools.spec import ToolContext, ToolSpec
 
 # A reminder is a one-off, not a schedule: it waits at most a month, and
 # after it is due it is still worth saying for a week.
@@ -43,8 +44,8 @@ def _parse_due(now: float, arguments: dict) -> tuple[float | None, str]:
     if arguments.get("in_seconds") is None:
         return None, "invalid"
     try:
-        seconds = int(arguments.get("in_seconds"))
-    except (TypeError, ValueError):
+        seconds = int(arguments["in_seconds"])
+    except (KeyError, TypeError, ValueError):
         return None, "invalid"
     if seconds <= 0:
         return None, "past"
@@ -90,33 +91,39 @@ async def schedule_wakeup(store: Reminders, now: float, arguments: dict) -> str:
         return f"Scheduled {mode} wakeup #{getattr(created, 'id', '?')}."
 
     if action == "cancel":
+        raw_id = arguments.get("id")
+        if raw_id is None:
+            return "Provide numeric 'id' to cancel."
         try:
-            intent_id = int(arguments.get("id"))
+            intent_id = int(raw_id)
         except (TypeError, ValueError):
             return "Provide numeric 'id' to cancel."
         ok = store.cancel(intent_id, why=None)
         return f"Cancelled wakeup #{intent_id}." if ok else f"Wakeup #{intent_id} not found."
 
     if action == "update":
+        raw_id = arguments.get("id")
+        if raw_id is None:
+            return "Provide numeric 'id' to update."
         try:
-            intent_id = int(arguments.get("id"))
+            intent_id = int(raw_id)
         except (TypeError, ValueError):
             return "Provide numeric 'id' to update."
-        due: float | None = None
+        upd_due: float | None = None
         if arguments.get("at") or arguments.get("in_seconds") is not None:
-            due, err = _parse_due(now, arguments)
+            upd_due, err = _parse_due(now, arguments)
             if err:
                 return _DUE_ERRORS_MODEL[err]
         mode = str(arguments.get("mode") or "").strip().lower()
-        why = "check" if mode == "check" else ("reminder" if mode == "remind" else None)
+        upd_why: str | None = "check" if mode == "check" else ("reminder" if mode == "remind" else None)
         if not hasattr(store, "update"):
             return "Store does not support updating wakeups."
         ok = store.update(
             intent_id,
             what=str(arguments["text"]).strip() if arguments.get("text") else None,
-            not_before=due,
-            until=(due + REMIND_GRACE_S) if due is not None else None,
-            why=why,
+            not_before=upd_due,
+            until=(upd_due + REMIND_GRACE_S) if upd_due is not None else None,
+            why=upd_why,
             quiet_override=(
                 bool(arguments["quiet_override"])
                 if "quiet_override" in arguments
@@ -126,3 +133,48 @@ async def schedule_wakeup(store: Reminders, now: float, arguments: dict) -> str:
         return f"Updated wakeup #{intent_id}." if ok else f"Wakeup #{intent_id} not found."
 
     return f"Invalid action '{action}'. Use create, list, update, or cancel."
+
+
+async def _run_tool(arguments: dict, ctx: ToolContext) -> str:
+    assert ctx.reminders is not None
+    return await schedule_wakeup(ctx.reminders, ctx.now(), arguments)
+
+
+TOOLS: tuple[ToolSpec, ...] = (
+    ToolSpec(
+        name="schedule_wakeup",
+        description=(
+            "Schedule, list, update, or cancel a future wakeup. Use mode='remind' "
+            "for a verbatim reminder to the user, or mode='check' for a silent "
+            "heartbeat check that only speaks if warranted."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["create", "list", "cancel", "update"],
+                    "description": "Operation to perform.",
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": ["remind", "check"],
+                    "description": "remind = verbatim reminder; check = Phase-2 check.",
+                },
+                "id": {"type": "integer", "description": "Wakeup id for cancel/update."},
+                "text": {"type": "string", "description": "Reminder or check prompt text."},
+                "in_seconds": {"type": "integer", "description": "Delay in seconds from now."},
+                "at": {"type": "string", "description": "ISO-8601 local or aware timestamp."},
+                "quiet_override": {
+                    "type": "boolean",
+                    "description": "Allow a check wakeup during quiet hours.",
+                },
+            },
+            "required": ["action"],
+        },
+        run=_run_tool,
+        toolsets=frozenset({"voice"}),
+        acknowledging=True,
+        enabled=lambda ctx: ctx.reminders is not None,
+    ),
+)

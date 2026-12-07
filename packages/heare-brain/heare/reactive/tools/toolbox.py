@@ -1,51 +1,48 @@
 """The catalog of abilities the model may call, assembled outside the core.
 
 The core knows the shape of a tool (``heare.core.forms.Tools``) and runs
-whichever one is offered; what the tools are, and when each may be
-offered, lives here.
+whichever one is offered; built-in tools self-register via ``TOOLS`` in each
+module under ``heare.reactive.tools``.
 """
 
 from __future__ import annotations
 
+import importlib
 import json
+import pkgutil
 import re
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from heare.core.forms import Memory
-from heare.core.i18n import _
 from heare.core.state import State
 from heare.reactive.tools import memory as memory_tool
-from heare.reactive.tools import reminders as reminder_tools
-from heare.reactive.tools import session_search as session_search_tool
-from heare.reactive.tools import skills as skills_tool
-from heare.reactive.tools import web as web_tool
 from heare.reactive.tools.ports import Bodies, Plans, Reminders
-from heare.reactive.tools.schemas import (
-    _MEMORY,
-    _MERGE_PLANS,
-    _PIN,
-    _PLANS,
-    _SCHEDULE_WAKEUP,
-    _SEND_MESSAGE,
-    _SESSION_SEARCH,
-    _SKILLS,
-    _WEB_FETCH,
-    _WEB_SEARCH,
-)
+from heare.reactive.tools.spec import ToolContext, ToolSpec
 
+_SKIP_MODULES = frozenset({"__init__", "ports", "spec", "toolbox"})
+
+
+def _discover_specs() -> dict[str, ToolSpec]:
+    specs: dict[str, ToolSpec] = {}
+    pkg_dir = Path(__file__).parent
+    for mod_info in sorted(pkgutil.iter_modules([str(pkg_dir)]), key=lambda m: m.name):
+        if mod_info.name in _SKIP_MODULES:
+            continue
+        mod = importlib.import_module(f"heare.reactive.tools.{mod_info.name}")
+        for spec in getattr(mod, "TOOLS", ()):
+            if spec.name in specs:
+                raise ValueError(f"Duplicate tool spec '{spec.name}' in {mod_info.name}")
+            specs[spec.name] = spec
+    return specs
+
+
+_SPECS: dict[str, ToolSpec] = _discover_specs()
 TOOLSETS: dict[str, frozenset[str]] = {
-    "voice": frozenset({
-        "session_search", "memory", "skills", "schedule_wakeup",
-        "web_search", "web_fetch", "plans", "merge_plans", "pin",
-    }),
-    "research": frozenset({
-        "session_search", "skills", "web_search", "web_fetch",
-    }),
-    "minimal": frozenset({
-        "session_search", "web_search", "plans",
-    }),
+    ts: frozenset(spec.name for spec in _SPECS.values() if ts in spec.toolsets)
+    for ts in sorted({t for spec in _SPECS.values() for t in spec.toolsets})
 }
 
 
@@ -65,25 +62,27 @@ class Toolbox:
         skills_dir: Path | None = None,
         record_said: Callable[[str, str], Awaitable[None]] | None = None,
     ) -> None:
-        self._memory = memory
-        self._state = state
-        self._reminders = reminders
-        self._now = now
         self._bodies = bodies
-        self._plans = plans
-        self._pins = pins
         self._memory_tool = (
             memory_tool.MemoryTool(profile, facts)
             if (profile is not None or facts is not None)
             else None
         )
-        self._skills_dir = Path(skills_dir) if skills_dir is not None else None
-        self._record_said = record_said
-        self._sent_in_turn = 0
+        self._ctx = ToolContext(
+            memory=memory,
+            state=state,
+            reminders=reminders,
+            now=now,
+            plans=plans,
+            pins=pins,
+            memory_tool=self._memory_tool,
+            skills_dir=Path(skills_dir) if skills_dir is not None else None,
+            record_said=record_said,
+        )
         self._body_effects: dict[str, str] = {}
 
     def reset_turn(self) -> None:
-        self._sent_in_turn = 0
+        self._ctx.sent_in_turn = 0
         if self._memory_tool is not None:
             self._memory_tool.reset_turn()
 
@@ -91,20 +90,17 @@ class Toolbox:
         self, toolset: str | None = None
     ) -> dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]]:
         verbs: dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]] = {}
-        if self._memory is not None:
-            verbs["session_search"] = (_SESSION_SEARCH, self._run_session_search)
-        if self._memory_tool is not None:
-            verbs["memory"] = (_MEMORY, self._memory_tool.run)
-        if self._skills_dir is not None:
-            verbs["skills"] = (_SKILLS, self._run_skills)
-        verbs["web_search"] = (_WEB_SEARCH, self._run_web_search)
-        verbs["web_fetch"] = (_WEB_FETCH, self._run_web_fetch)
-        verbs["send_message"] = (_SEND_MESSAGE, self._run_send_message)
-        if self._plans is not None:
-            verbs["plans"] = (_PLANS, self._run_plans)
-            verbs["merge_plans"] = (_MERGE_PLANS, self._run_merge_plans)
-        if self._reminders is not None:
-            verbs["schedule_wakeup"] = (_SCHEDULE_WAKEUP, self._run_schedule_wakeup)
+        for spec in _SPECS.values():
+            if spec.enabled is not None and not spec.enabled(self._ctx):
+                continue
+
+            async def _run_spec(
+                arguments: dict, _spec: ToolSpec = spec
+            ) -> str:
+                return await _spec.run(arguments, self._ctx)
+
+            verbs[spec.name] = (spec.schema(), _run_spec)
+
         bodies = self._bodies()
         self._body_effects = {}
         if bodies is not None:
@@ -151,8 +147,7 @@ class Toolbox:
                         return txt if ans.get("ok") else f"Failed: {txt}"
 
                     verbs[tname] = (schema, _call_skill)
-        if self._pins is not None:
-            verbs["pin"] = (_PIN, self._run_pin)
+
         if toolset and toolset != "all":
             allowed = self.allowed_names(toolset)
             if allowed is not None:
@@ -172,95 +167,18 @@ class Toolbox:
         return TOOLSETS.get(toolset)
 
     def acknowledging(self) -> set[str]:
-        return {"schedule_wakeup", "merge_plans"}
+        return {spec.name for spec in _SPECS.values() if spec.acknowledging}
 
     def read_only(self, name: str) -> bool:
+        spec = _SPECS.get(name)
         return (
-            name in {"session_search", "web_search", "web_fetch", "plans"}
+            (spec is not None and spec.read_only)
             or self._body_effects.get(name) in {"read", "harmless"}
         )
 
     def lookup(self, name: str) -> bool:
+        spec = _SPECS.get(name)
         return (
-            name in {
-                "session_search", "memory", "skills", "web_search", "web_fetch",
-                "schedule_wakeup", "send_message", "pin", "plans",
-                "merge_plans",
-            }
+            (spec is not None and spec.in_lookup)
             or self._body_effects.get(name) in {"read", "harmless"}
         )
-
-    async def _run_web_search(self, arguments: dict) -> str:
-        return await web_tool.web_search(arguments)
-
-    async def _run_web_fetch(self, arguments: dict) -> str:
-        return await web_tool.web_fetch(arguments)
-
-    async def _run_send_message(self, arguments: dict) -> str:
-        text = str(arguments.get("text") or "").strip()
-        if not text:
-            return "Empty message ignored."
-        if self._sent_in_turn >= 20:
-            return "Message limit (20) reached for this turn."
-        self._sent_in_turn += 1
-        self._state.emit("said", text=text, channel="chat")
-        if self._record_said is not None:
-            await self._record_said(text, "chat")
-        return f"Sent ({self._sent_in_turn})."
-
-    async def _run_session_search(self, arguments: dict) -> str:
-        return await session_search_tool.run(self._memory, arguments)
-
-    async def _run_skills(self, arguments: dict) -> str:
-        assert self._skills_dir is not None
-        return await skills_tool.run(self._skills_dir, arguments)
-
-    async def _run_pin(self, arguments: dict) -> str:
-        store = self._pins
-        message = str(arguments.get("message", "")).strip()
-        title = str(arguments.get("title", "")).strip()
-        line = str(arguments.get("line", "")).strip()
-        kind = str(arguments.get("kind", "")).strip()
-        if message == "now":
-            store.claim_self(store._sessions.active)
-            return "I will pin it when I say it."
-        found = store.resolve(message)
-        if found is None:
-            return "I could not find that message."
-        session, _, _n = found.rpartition("/")
-        try:
-            store.add(session, found, by="model", title=title, line=line, kind=kind)
-        except OverflowError:
-            return "The dock is full; unpin something first."
-        except LookupError:
-            return "I could not find that message."
-        except ValueError:
-            return "That message cannot be pinned."
-        return f"Pinned. There are {len(store.all())} in the dock."
-
-    async def _run_plans(self, arguments: dict) -> str:
-        plans = self._plans.plans() if self._plans is not None else []
-        if not plans:
-            return "Nothing is on your mind."
-        return "\n".join(
-            f"{plan['id']} · {plan['label']} ({plan.get('state', 'alive')}, "
-            f"said {plan['said']})"
-            for plan in plans
-        )
-
-    async def _run_merge_plans(self, arguments: dict) -> str:
-        if self._plans is None:
-            return _("No plans are open.")
-        keep = str(arguments.get("keep") or "")
-        drop = str(arguments.get("drop") or "")
-        label = str(arguments.get("label") or "")
-        return _("Merged.") if self._plans.merge_plans(keep, drop, label) else _("No such plan.")
-
-    async def _run_stop(self, arguments: dict) -> str:
-        return _("Stopped.") if self._stop() else _("Nothing was running.")
-
-    async def _run_schedule_wakeup(self, arguments: dict) -> str:
-        return await reminder_tools.schedule_wakeup(
-            self._reminders, self._now(), arguments
-        )
-

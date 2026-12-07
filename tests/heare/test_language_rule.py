@@ -185,10 +185,9 @@ async def test_what_the_voice_reads_is_english(tmp_path, monkeypatch):
 
 
 def test_the_tools_the_voice_is_offered_are_english():
-    from heare.reactive.tools import schemas
+    from heare.reactive.tools import toolbox
 
-    offered = [schemas._SESSION_SEARCH, schemas._STOP, schemas._DELEGATE, schemas._SCHEDULE_WAKEUP,
-               schemas._MEMORY, schemas._SKILLS, schemas._WEB_SEARCH, schemas._WEB_FETCH]
+    offered = [spec.schema() for spec in toolbox._SPECS.values()]
     assert not [s["function"]["name"] for s in offered if _speaks(str(s))]
 
 

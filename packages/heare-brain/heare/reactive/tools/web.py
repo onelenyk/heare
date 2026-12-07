@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import httpx
 
 from heare import keys
+from heare.reactive.tools.spec import ToolContext, ToolSpec
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _SCRIPT_STYLE_RE = re.compile(r"<(script|style|noscript)\b[^>]*>.*?</\1>", re.I | re.S)
@@ -156,3 +157,56 @@ async def web_fetch(arguments: dict[str, Any], *, timeout: float = 10.0) -> str:
     if len(text) > max_chars:
         return text[:max_chars].rstrip() + "…"
     return text
+
+
+async def _run_web_search(arguments: dict[str, Any], _ctx: ToolContext) -> str:
+    return await web_search(arguments)
+
+
+async def _run_web_fetch(arguments: dict[str, Any], _ctx: ToolContext) -> str:
+    return await web_fetch(arguments)
+
+
+TOOLS: tuple[ToolSpec, ...] = (
+    ToolSpec(
+        name="web_search",
+        description=(
+            "Search the public web for up-to-date facts, news, or documentation. "
+            "Use this directly for quick lookups instead of delegating to CLI hands."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Search query."},
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum results to return (1-10, default 5).",
+                },
+            },
+            "required": ["query"],
+        },
+        run=_run_web_search,
+        toolsets=frozenset({"voice", "research", "minimal"}),
+        read_only=True,
+    ),
+    ToolSpec(
+        name="web_fetch",
+        description=(
+            "Fetch a public http:// or https:// web page and return its cleaned plain text."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "Public URL to fetch."},
+                "max_chars": {
+                    "type": "integer",
+                    "description": "Maximum characters to return (default 6000).",
+                },
+            },
+            "required": ["url"],
+        },
+        run=_run_web_fetch,
+        toolsets=frozenset({"voice", "research"}),
+        read_only=True,
+    ),
+)

@@ -12,6 +12,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from heare.reactive.tools.spec import ToolContext, ToolSpec
+
 
 def _fmt_ts(ts: float) -> str:
     if not ts:
@@ -99,3 +101,44 @@ async def run(memory: Any, arguments: dict[str, Any]) -> str:
                 f"{m.get('role', 'user')}] {_clip(m.get('text', ''), 180)}"
             )
     return "\n".join(lines)
+
+
+async def _run_tool(arguments: dict[str, Any], ctx: ToolContext) -> str:
+    return await run(ctx.memory, arguments)
+
+
+TOOLS: tuple[ToolSpec, ...] = (
+    ToolSpec(
+        name="session_search",
+        description=(
+            "Search past conversation sessions and confirmed facts. Supports "
+            "keyword FTS5 query, date filter (today, yesterday, 7d, YYYY-MM-DD), "
+            "anchored scroll (session_id + around_message_id + window), or "
+            "no arguments to list recent sessions."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Keywords to search."},
+                "when": {
+                    "type": "string",
+                    "description": "Time range: today, yesterday, 7d, or YYYY-MM-DD.",
+                },
+                "session_id": {"type": "integer", "description": "Session id to scroll."},
+                "around_message_id": {
+                    "type": "integer",
+                    "description": "Anchor message id inside the session.",
+                },
+                "window": {
+                    "type": "integer",
+                    "description": "Messages before and after anchor (default 5).",
+                },
+            },
+            "required": [],
+        },
+        run=_run_tool,
+        toolsets=frozenset({"voice", "research", "minimal"}),
+        read_only=True,
+        enabled=lambda ctx: ctx.memory is not None,
+    ),
+)

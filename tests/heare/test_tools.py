@@ -64,7 +64,7 @@ def test_remind_is_offered_only_with_intents(tmp_path):
 async def test_recall_returns_the_memorys_answer():
     notebook = Notebook(found="Ти казав про це вчора.")
 
-    spoken = await _toolbox(memory=notebook)._run_session_search(
+    spoken = await _toolbox(memory=notebook).verbs()["session_search"][1](
         {"query": "файл", "when": "вчора"}
     )
 
@@ -75,8 +75,9 @@ async def test_recall_returns_the_memorys_answer():
 async def test_schedule_wakeup_stores_a_one_off_due_later(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     box = _toolbox(reminders=notes, now=lambda: 100.0)
+    run_wakeup = box.verbs()["schedule_wakeup"][1]
 
-    spoken = await box._run_schedule_wakeup(
+    spoken = await run_wakeup(
         {"action": "create", "mode": "remind", "text": "подзвонити мамі", "in_seconds": 600}
     )
 
@@ -93,7 +94,7 @@ async def test_schedule_wakeup_uses_an_absolute_time_with_an_offset(tmp_path):
     due = datetime.fromisoformat(at).timestamp()
     box = _toolbox(reminders=notes, now=lambda: due - 600)
 
-    spoken = await box._run_schedule_wakeup(
+    spoken = await box.verbs()["schedule_wakeup"][1](
         {"action": "create", "mode": "remind", "text": "подзвонити мамі", "at": at}
     )
 
@@ -113,7 +114,7 @@ async def test_schedule_wakeup_reads_a_naive_time_as_local(tmp_path):
     expected = time.mktime(parsed.timetuple()) + parsed.microsecond / 1_000_000
     box = _toolbox(reminders=notes, now=lambda: now)
 
-    spoken = await box._run_schedule_wakeup(
+    spoken = await box.verbs()["schedule_wakeup"][1](
         {"action": "create", "mode": "remind", "text": "подзвонити мамі", "at": at}
     )
 
@@ -129,7 +130,7 @@ async def test_schedule_wakeup_prefers_at_over_in_seconds(tmp_path):
     due = datetime.fromisoformat(at).timestamp()
     box = _toolbox(reminders=notes, now=lambda: due - 60)
 
-    spoken = await box._run_schedule_wakeup(
+    spoken = await box.verbs()["schedule_wakeup"][1](
         {"action": "create", "mode": "remind", "text": "подзвонити мамі", "at": at, "in_seconds": 600}
     )
 
@@ -141,16 +142,17 @@ async def test_schedule_wakeup_prefers_at_over_in_seconds(tmp_path):
 async def test_schedule_wakeup_list_and_cancel(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     box = _toolbox(reminders=notes, now=lambda: 100.0)
-    assert await box._run_schedule_wakeup({"action": "list"}) == "No scheduled wakeups."
+    run_wakeup = box.verbs()["schedule_wakeup"][1]
+    assert await run_wakeup({"action": "list"}) == "No scheduled wakeups."
 
     held = notes.hold("подзвонити мамі", "reminder", 3, not_before=700.0)
-    listed = await box._run_schedule_wakeup({"action": "list"})
+    listed = await run_wakeup({"action": "list"})
     assert f"{held.id}. [remind] подзвонити мамі — in 10 min" in listed
 
-    assert await box._run_schedule_wakeup({"action": "cancel", "id": held.id}) == f"Cancelled wakeup #{held.id}."
+    assert await run_wakeup({"action": "cancel", "id": held.id}) == f"Cancelled wakeup #{held.id}."
     assert notes.reminders(now=100.0) == []
-    assert await box._run_schedule_wakeup({"action": "cancel", "id": held.id}) == f"Wakeup #{held.id} not found."
-    assert await box._run_schedule_wakeup({"action": "cancel"}) == "Provide numeric 'id' to cancel."
+    assert await run_wakeup({"action": "cancel", "id": held.id}) == f"Wakeup #{held.id} not found."
+    assert await run_wakeup({"action": "cancel"}) == "Provide numeric 'id' to cancel."
 
 
 @pytest.mark.parametrize(
@@ -171,7 +173,7 @@ async def test_a_bad_wakeup_stores_nothing(tmp_path, arguments, fragment):
     notes = Intents(tmp_path / "intents.json")
     box = _toolbox(reminders=notes, now=lambda: 1_600_000_000.0)
 
-    assert fragment in await box._run_schedule_wakeup(arguments)
+    assert fragment in await box.verbs()["schedule_wakeup"][1](arguments)
     assert notes.alive(now=10**12) == []
 
 
