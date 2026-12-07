@@ -116,22 +116,39 @@ async def test_session_search_finds_what_was_said_before_the_restart(
     # restart here is instant, so collapse that window and keep the rest
     # of the recall path real — FTS over SQLite, the same tool lookup,
     # and the same spoken answer.
+    from heare.reactive.agent.chat import Chat
+
     monkeypatch.setattr(search, "NOT_YET_A_MEMORY_S", 0.0)
+
+    class _FakeSettings:
+        llm_provider = "deepseek"
+        deepseek_api_key = "test-key"
+        deepseek_model = "deepseek-chat"
+        deepseek_base_url = "https://api.deepseek.com/v1"
 
     rig = await build_rig(tmp_path, Script())
     try:
         rig.model.will_say("Запам'ятав.")
         await rig.say("Мій колір — синій.")
 
-        rig = await rig.restart(Script())
-        rig.model.will_say(
+        script2 = Script()
+        chat2 = Chat(_FakeSettings())
+
+        async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+            async for ev in script2.reply(messages, tools or []):
+                yield ev
+
+        monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+        rig = await rig.restart(chat2)
+        chat2.attach_tools(rig.core._tools)
+        script2.will_say(
             Says(calls=(("session_search", {"query": "колір"}),)),
             "Ти казав, що синій.",
         )
         await rig.say("Що я казав про колір?")
 
         tool_messages = [
-            m["content"] for m in rig.model.asked[1] if m.get("role") == "tool"
+            m["content"] for m in script2.asked[1] if m.get("role") == "tool"
         ]
         assert any("синій" in m for m in tool_messages)
         assert "Ти казав, що синій." in rig.page.said[-1]

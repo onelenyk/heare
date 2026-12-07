@@ -21,11 +21,11 @@ from heare.api.server import Screen, VoiceOut, build
 from heare.config import Settings
 from heare.core import PROTOCOL
 from heare.providers import PROVIDERS
-from tests.heare.fakes import Worker, open_room
+from tests.heare.fakes import open_room
 
 
 async def _open(tmp_path, *, facts=None, intents=None, memory_dir=None,
-                features=None, journal=None, memory=None, make_executor=None,
+                features=None, journal=None, memory=None,
                 **room_kw):
     room = await open_room(**room_kw)
     settings = Settings(
@@ -47,8 +47,7 @@ async def _open(tmp_path, *, facts=None, intents=None, memory_dir=None,
         mind = Mind(facts, intents, settings, journal=journal, memory=memory)
     client = TestClient(TestServer(
         build(room.core, settings, mind=mind, features=features,
-              engine=room.extra.get("engine"),
-              make_executor=make_executor)))
+              engine=room.extra.get("engine"))))
     from heare.api.server import TIMELINE_KEY
 
     room.core.add_output(client.app[TIMELINE_KEY])
@@ -202,33 +201,19 @@ async def test_the_event_stream_carries_what_happens(tmp_path):
     await _close(room, client)
 
 
-async def test_a_task_is_started_seen_and_stopped(tmp_path):
-    room, client, auth, _ = await _open(tmp_path)
-    assert (await client.post("/api/tasks", json={"request": "зроби"}, headers=auth)).status == 409
-    worker = Worker()
-    room.core.add_executor(worker)
-    started = await (await client.post("/api/tasks", json={"request": "зроби"}, headers=auth)).json()
-    await room.until(lambda: worker.tasks)
-    listed = await (await client.get("/api/tasks", headers=auth)).json()
-    assert [t["status"] for t in listed] == ["running"]
-    stopped = await (await client.post(f"/api/tasks/{started['id']}/stop", headers=auth)).json()
-    assert stopped == {"stopped": True}
-    await room.until(lambda: worker.stopped)
-    await _close(room, client)
-
-
 async def test_a_button_answers_a_permission(tmp_path):
     room, client, auth, _ = await _open(tmp_path)
-    worker = Worker(asks=(("записати файл", "change"),))
-    room.core.add_executor(worker)
-    room.core.delegate("запиши")
+    job_id = room.core.report_skill_task("omp@mac", None, "запиши", "running")
+    waiter = asyncio.create_task(
+        room.core.ask_skill_permission("omp@mac", job_id, "записати файл", "change")
+    )
     await room.until(lambda: room.core.state.permission is not None)
     state = await (await client.get("/api/state", headers=auth)).json()
     asked = state["permission"]
     assert asked["what"] == "записати файл"
     await client.post(f"/api/permission/{asked['id']}", json={"allow": True}, headers=auth)
-    await room.until(lambda: worker.allowed)
-    assert worker.allowed == [True]
+    allowed, _by, _why = await waiter
+    assert allowed is True
     await _close(room, client)
 
 
@@ -242,24 +227,25 @@ async def _part(client, master, pid, *, approves):
 
 
 async def _asking(room):
-    worker = Worker(asks=(("записати файл", "change"),))
-    room.core.add_executor(worker)
-    room.core.delegate("запиши")
+    job_id = room.core.report_skill_task("omp@mac", None, "запиши", "running")
+    waiter = asyncio.create_task(
+        room.core.ask_skill_permission("omp@mac", job_id, "записати файл", "change")
+    )
     await room.until(lambda: room.core.state.permission is not None)
-    return worker, room.core.state.permission.id
+    return waiter, room.core.state.permission.id
 
 
 async def test_a_trusted_panel_with_a_button_says_yes(tmp_path):
     (tmp_path / "parts.json").write_text('["oled@desk"]', encoding="utf-8")
     room, client, master, _ = await _open(tmp_path)
     panel = await _part(client, master, "oled@desk", approves=True)
-    worker, asked = await _asking(room)
+    waiter, asked = await _asking(room)
 
     answer = await client.post(f"/api/permission/{asked}", json={"allow": True}, headers=panel)
 
     assert (await answer.json()) == {"answered": True}
-    await room.until(lambda: worker.allowed)
-    assert worker.allowed == [True]
+    allowed, _by, _why = await waiter
+    assert allowed is True
     await _close(room, client)
 
 
@@ -267,14 +253,16 @@ async def test_a_button_never_says_no_and_never_answers_another_question(tmp_pat
     (tmp_path / "parts.json").write_text('["oled@desk"]', encoding="utf-8")
     room, client, master, _ = await _open(tmp_path)
     panel = await _part(client, master, "oled@desk", approves=True)
-    worker, asked = await _asking(room)
+    waiter, asked = await _asking(room)
 
     no = await client.post(f"/api/permission/{asked}", json={"allow": False}, headers=panel)
     stale = await client.post(f"/api/permission/{asked + 1}", json={"allow": True}, headers=panel)
 
     assert no.status == 403
     assert (await stale.json()) == {"answered": False}
-    assert worker.allowed == []
+    assert not waiter.done()
+    waiter.cancel()
+    await asyncio.gather(waiter, return_exceptions=True)
     await _close(room, client)
 
 
@@ -538,46 +526,6 @@ async def test_the_page_brings_its_own_script_and_style(tmp_path):
     await _close(room, client)
 
 
-async def test_a_screen_asked_for_is_written_saved_and_announced(tmp_path):
-    from heare.api.images import ImageMaker
-
-    room, client, auth, settings = await _open(tmp_path)
-
-    async def write(system: str, request: str) -> str:
-        assert "sandbox" in system  # the model is told the screen cannot call the API
-        return "name: my-tasks\n<!doctype html><h1>Справи</h1>"
-
-    room.core.add_executor(
-        ImageMaker(settings.screens_dir, write, room.core.state.emit)
-    )
-    room.model.will_say("Екран готовий.")
-    task = room.core.delegate("зроби екран зі справами")
-    await room.until(lambda: task.status == "done")
-    assert "my-tasks" in task.result
-    assert await (await client.get("/api/screens", headers=auth)).json() == ["my-tasks"]
-    assert "<h1>Справи</h1>" in await (await client.get("/screens/my-tasks", headers=auth)).text()
-    await _close(room, client)
-
-
-async def test_a_model_that_returns_no_page_is_said_plainly(tmp_path):
-    from heare.api.images import ImageMaker
-
-    room, client, auth, settings = await _open(tmp_path)
-
-    async def write(system: str, request: str) -> str:
-        return "Вибач, не можу."
-
-    room.core.add_executor(
-        ImageMaker(settings.screens_dir, write, room.core.state.emit)
-    )
-    task = room.core.delegate("зроби екран")
-    await room.until(lambda: task.status == "done")
-    assert task.result.startswith("Failed")
-    assert any(e.kind == "cannot" for e in room.core.state.journal)
-    assert await (await client.get("/api/screens", headers=auth)).json() == []
-    await _close(room, client)
-
-
 class _Dials:
     """An output with controls, the way the voice has them."""
 
@@ -627,16 +575,13 @@ async def test_controls_are_listed_turned_and_announced(tmp_path):
 
 async def test_the_stop_button_ends_the_reply_and_the_work_without_a_word(tmp_path):
     room, client, auth, _ = await _open(tmp_path, slow=0.05)
-    worker = Worker()
-    room.core.add_executor(worker)
-    room.core.delegate("довга справа")
     room.model.will_say("Дуже довга відповідь, якої ніхто не дослухає до кінця.")
     room.says("Розкажи щось")
-    await room.until(lambda: room.page.speaking and worker.tasks)
+    await room.until(lambda: room.page.speaking)
     stopped = await (await client.post("/api/stop", headers=auth)).json()
-    assert stopped == {"tasks_stopped": 1}
+    assert stopped == {"tasks_stopped": 0}
     await room.settled()
-    assert room.page.outcomes == ["stopped"] and worker.stopped == 1
+    assert room.page.outcomes == ["stopped"]
     await _close(room, client)
 
 
@@ -657,29 +602,6 @@ async def test_the_state_carries_the_model_the_tally_and_recent_history(tmp_path
     assert state["model"]["fallback"] is True
     assert state["session"]["turns"] == 1 and state["session"]["cost_usd"] == 0
     assert await (await client.get("/api/history", headers=auth)).json() == []
-    await _close(room, client)
-
-
-async def test_asking_to_change_the_drawing_hands_the_model_what_is_drawn(tmp_path):
-    from heare.api.images import ImageMaker
-
-    room, client, auth, settings = await _open(tmp_path)
-    seen: list[str] = []
-
-    async def write(system: str, request: str) -> str:
-        seen.append(request)
-        return "name: board\n<!doctype html><h1>Дошка</h1>" + ("<button>ок</button>" if len(seen) > 1 else "")
-
-    maker = ImageMaker(settings.screens_dir, write, room.core.state.emit)
-    room.core.add_executor(maker)
-    room.model.will_say("Є.", "Додав.")
-    first = room.core.delegate("намалюй дошку")
-    await room.until(lambda: first.status == "done")
-    second = room.core.delegate("додай туди кнопку")
-    await room.until(lambda: second.status == "done")
-    assert "<h1>Дошка</h1>" in seen[1] and "board" in seen[1]
-    assert await (await client.get("/api/screens", headers=auth)).json() == ["board"]
-    assert "<button>" in await (await client.get("/screens/board", headers=auth)).text()
     await _close(room, client)
 
 

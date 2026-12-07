@@ -63,25 +63,37 @@ class Rig:
 
 
 def build_rig(root: Path) -> Rig:
+    from heare.reactive.agent.chat import Chat
+
     clock = {"t": NOON}
     journal = Journal(root / "events")
     book = Book(root / "heare.db", profile_dir=root / "memory", journal=journal)
     intents = Intents(root / "intents.json")
     model = Script()
 
+    class _FakeSettings:
+        llm_provider = "deepseek"
+        deepseek_api_key = "test-key"
+        deepseek_model = "deepseek-chat"
+        deepseek_base_url = "https://api.deepseek.com/v1"
+
+    toolbox = Toolbox(
+        memory=book, state=None,  # bound below
+        reminders=intents, now=lambda: clock["t"],
+    )
+    chat = Chat(_FakeSettings(), tools=toolbox)
+
     async def prompt() -> str:
         return "Ти heare."
 
     core = Core(
-        model, memory=book, names=frozenset({"дока"}), words=uk, prompt=prompt
+        chat, memory=book, names=frozenset({"дока"}), words=uk, prompt=prompt
     )
+    toolbox._ctx.state = core.state
     line, page = Line(), Page()
     core.add_input(line)
     core.add_output(page)
-    core.attach_tools(Toolbox(
-        memory=book, state=core.state,
-        reminders=intents, now=lambda: clock["t"],
-    ))
+    core.attach_tools(toolbox)
     engine = Engine(
         intents, state=core.state, speak=core.hear, now=lambda: clock["t"],
         quiet=("00:00", "00:00"), daily_limit=99,
@@ -90,8 +102,14 @@ def build_rig(root: Path) -> Rig:
     return Rig(model, journal, book, intents, engine, core, page, clock, task)
 
 
-async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path):
+async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path, monkeypatch):
     rig = build_rig(tmp_path)
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        async for ev in rig.model.reply(messages, tools or []):
+            yield ev
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
     try:
         # 1. The model calls schedule_wakeup; the toolbox holds it through Intents.
         rig.model.will_say(

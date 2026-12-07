@@ -378,7 +378,7 @@ class Seen:
 
 
 def build(core: Core, settings: Any, vitals: Any = None,
-          make_executor: Any = None, *, mind: Any = None,
+          *, mind: Any = None,
           features: Any = None, engine: Any = None,
           show_bodies: Callable[[Seen], None] | None = None,
           pins: PinStore | None = None) -> web.Application:
@@ -638,36 +638,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
 
         app.on_cleanup.append(stop)
 
-    def on_executor(pid: str, channel: str, about: str, machine: str) -> None:
-        """One executor per pid: a re-knock updates its card, not the
-        object that holds the jobs already handed to it."""
-        found = core.executors.get(pid)
-        if found is not None:
-            try:
-                found.about = about
-            except (AttributeError, TypeError):
-                pass
-            return
-        core.add_executor(make_executor(pid, channel, about, machine))
-
-    def _present(pid: str, on: bool) -> None:
-        """The door says whether a part's stream is here or away."""
-        found = core.executors.get(pid)
-        if found is not None and hasattr(found, "set_present"):
-            found.set_present(on)
-
-    def _drop_executor(pid: str) -> None:
-        """One way out for a hand: its queued work fails, then it is gone."""
-        found = core.executors.pop(pid, None)
-        if found is not None and hasattr(found, "close"):
-            found.close()
-
     machines = Machines(Path(settings.parts_dir).parent / "machines.json")
-    registry = Registry(
-        Path(settings.parts_file), core.state.emit,
-        on_executor if make_executor is not None else None,
-        on_no_executor=_drop_executor,
-        on_present=_present)
+    registry = Registry(Path(settings.parts_file), core.state.emit)
     registry.load(Path(settings.parts_dir), settings.host)
 
     def machines_view() -> list[dict]:
@@ -827,7 +799,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
             registry.forget(part_pid)
             auth.revoke(part_tokens, part_pid)
             lent.forget(part_pid)
-            _drop_executor(part_pid)
         auth.revoke(part_tokens, pid)
         machines.forget(pid)
         return web.json_response({"machines": machines_view()})
@@ -982,7 +953,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
             raise web.HTTPNotFound(text="no such part")
         auth.revoke(part_tokens, pid)
         lent.forget(pid)
-        _drop_executor(pid)
         return web.json_response({"ok": True})
 
     def _decide(request: web.Request, state: str) -> web.Response:
@@ -1286,16 +1256,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
     async def tasks(request: web.Request) -> web.Response:
         return web.json_response(core.state.snapshot()["tasks"])
 
-    async def start_task(request: web.Request) -> web.Response:
-        request_text = str((await body(request)).get("request", "")).strip()
-        if not request_text:
-            raise web.HTTPBadRequest(text="nothing to do")
-        if not core.executors:
-            # Said plainly, and written down: this is the list of what to build.
-            core.state.emit("cannot", what=request_text, why="no executor connected")
-            raise web.HTTPConflict(text="no executor is connected")
-        return web.json_response(core.delegate(request_text).view())
-
     async def stop_task(request: web.Request) -> web.Response:
         return web.json_response({"stopped": core.stop_task(int(request.match_info["id"]))})
 
@@ -1467,7 +1427,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.post("/api/skills/{id:\\d+}", skill_answer),
         web.post("/api/stop", stop),
         web.get("/api/tasks", tasks),
-        web.post("/api/tasks", start_task),
         web.post("/api/tasks/{id:\\d+}/stop", stop_task),
         web.post("/api/permission/{id:\\d+}", permit),
         web.post("/api/answer/{id:\\d+}", answer),
@@ -1511,7 +1470,7 @@ def _status_view(event: Event) -> dict:
 
 
 async def serve(core: Core, settings: Any, vitals: Any = None,
-                make_executor: Any = None, *, mind: Any = None,
+                *, mind: Any = None,
                 features: Any = None, engine: Any = None,
                 show_bodies: Callable[[Seen], None] | None = None,
                 pins: PinStore | None = None) -> web.AppRunner:
@@ -1524,7 +1483,7 @@ async def serve(core: Core, settings: Any, vitals: Any = None,
     core.add_output(Screen(core))
     core.add_output(VoiceOut(core))
     app = build(core, settings, vitals,
-                make_executor=make_executor, mind=mind,
+                mind=mind,
                 features=features, engine=engine,
                 show_bodies=show_bodies, pins=pins)
     core.add_output(app[TIMELINE_KEY])

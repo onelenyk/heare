@@ -130,7 +130,9 @@ class Brain:
                 self.core.state.around, self.bodies.parts() if self.bodies else None,
                 identity=self.settings.identity_file,
                 mood=lambda: self.engine.mood(),
-                hands=bool(self.core.executors),
+                hands=bool(
+                    self.core.state.tasks or (self.bodies and self.bodies.skilled())
+                ),
             )
             extras: list[str] = []
             index = render_index(self._skills_dir, max_chars=256)

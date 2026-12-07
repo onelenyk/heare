@@ -23,7 +23,7 @@ import time
 from typing import AsyncIterator, Awaitable, Callable
 
 from heare.core.forms import (
-    Delegator, Executor, Gate, Input, Memory, Message, Model, Outcome, Output,
+    Gate, Input, Memory, Message, Model, Output,
     Permission, Question, Task, Tools,
 )
 from heare.core.i18n import N_, _
@@ -40,24 +40,6 @@ DEFAULT_PROMPT = (
 # Silence is indistinguishable from "it did not hear me", so a broken turn
 # still ends with words.
 FAILURE_LINE = N_("Something went wrong — I could not answer.")
-
-# Sent once, after a reply that promised work and called no verb.
-KEEP_THE_PROMISE = (
-    "You just told the person you would do that, but you called no tool, "
-    "so nothing is happening. Call the tool you meant now. Write no text."
-)
-
-# Asked when the loop has spent its budget and must answer with what it has.
-FORCE_ANSWER = (
-    "You have looked enough for now. Answer the person's last question in "
-    "one to three sentences, using only what you already have. Call no tool."
-)
-
-# Fed back instead of running the same call a second time.
-LOOKED_ALREADY = (
-    "You already called this with these arguments; this is that answer. "
-    "Use it, look something else up, or answer."
-)
 
 # An instruction, not a label: as a bare tag a small model read a result
 # as more input and answered «зараз гляну» a second time.
@@ -76,31 +58,16 @@ JUDGE = (
 )
 
 HISTORY_TURNS = 12
+CONTEXT_TURNS = 6
 CONTEXTS_KEPT = 20
 STOP_VERB = "stop_work"
-# How many recent turns an executor is shown: «відкрий той файл» names
-# nothing without them.
-CONTEXT_TURNS = 6
 # An unanswered question about a change is said once more after this long,
 # and then waits as long as it takes: silence is not a no. Taken as one, it
 # refused work the person was busy saying yes to (24 October).
 PERMISSION_REMINDER_S = 60.0
 # An executor's question waits this long; the agent's own idle guard is 5 min.
 QUESTION_TIMEOUT_S = 240.0
-# The longest the brain waits for one piece of work. The agent's own guard
-# is 30 minutes; this is the catch-all for a body that went away mid-task.
-TASK_S = 35 * 60.0
 SAY_CHARS = 70
-
-# A turn may look things up and be asked again: five model calls at most
-# (the first included) and eight seconds, then one answer with no tools.
-LOOK_STEPS = 5
-LOOK_S = 8.0
-# Room talk is answered in one go: one lookup after the first call, as before.
-ROOM_LOOKS = 1
-# One observation is capped, and so is everything a turn feeds back.
-LOOK_CHARS = 1500
-LOOK_TOTAL_CHARS = 6000
 
 
 class NoWords:
@@ -124,21 +91,6 @@ class NoWords:
 
     def tokens(self, text: str) -> list[str]:
         return text.lower().split()
-
-
-class Plain:
-    """The delegator used until a model is given the job: the first
-    executor, the request as it was said, the result as it came back."""
-
-    async def assign(
-        self, request: str, history: list[dict], executors: list[Executor]
-    ) -> tuple[str, str]:
-        talk = "\n".join(f"{m['role']}: {m['content']}" for m in history)
-        task = f"{request}\n\nThe last lines of the talk:\n{talk}" if talk else request
-        return executors[0].id, task
-
-    async def brief(self, task: Task) -> str:
-        return task.result
 
 
 async def _one(text: str) -> AsyncIterator[str]:
@@ -175,32 +127,12 @@ class _Port:
         self._core._wake.set()
 
 
-class _Desk:
-    def __init__(self, core: Core, task: Task) -> None:
-        self._core, self._task = core, task
-        self.follows, self.asked, self.verb = task.follows, task.request, task.verb
-        self.session = task.session
-        self.verdict: tuple[str, str] = ("person", "")  # who allowed the last, why
-
-    def step(self, text: str) -> None:
-        self._task.step = text
-        self._core.state.emit("task", **self._task.view())
-
-    async def permit(self, what: str, kind: str = "change", detail: str = "") -> bool:
-        allowed, *self.verdict = await self._core._ask(self._task, what, kind, detail)
-        return allowed
-
-    async def question(self, text: str) -> str:
-        return await self._core._question_of(self._task, text)
-
-
 class Core:
     def __init__(
         self,
         model: Model,
         *,
         memory: Memory | None = None,
-        delegator: Delegator | None = None,
         gate: Gate | None = None,
         prompt: Callable[[], Awaitable[str]] | None = None,
         names: frozenset[str] = frozenset(),
@@ -213,7 +145,6 @@ class Core:
         ``words`` may be callables, asked again at each use (a live language)."""
         self.model = model
         self.memory = memory
-        self.delegator = delegator or Plain()
         self.gate = gate
         self.names = names
         self.permission_reminder = permission_reminder
@@ -229,7 +160,6 @@ class Core:
         self.contexts: deque[dict] = deque(maxlen=CONTEXTS_KEPT)
         self.inputs: dict[str, Input] = {}
         self.outputs: dict[str, Output] = {}
-        self.executors: dict[str, Executor] = {}
         self._prompt = prompt
         self._person: asyncio.Queue[Message] = asyncio.Queue()
         self._quiet: asyncio.Queue[Message] = asyncio.Queue()
@@ -262,10 +192,6 @@ class Core:
         self.outputs[part.name] = part
         self.state.parts["outputs"] = sorted(self.outputs)
 
-    def add_executor(self, part: Executor) -> None:
-        self.executors[part.id] = part
-        self.state.parts["executors"] = sorted(self.executors)
-
     def attach_tools(self, tools: Tools) -> None:
         self._tools = tools
 
@@ -284,7 +210,7 @@ class Core:
         core does not know what a microphone is; a part that has controls
         says so, and the core only passes them along."""
         found: dict[str, dict] = {}
-        for part in (*self.inputs.values(), *self.outputs.values(), *self.executors.values()):
+        for part in (*self.inputs.values(), *self.outputs.values()):
             own = getattr(part, "controls", None)
             if own is not None:
                 found[part.name] = dict(own)
@@ -293,7 +219,7 @@ class Core:
     def control(self, part: str, name: str, value) -> dict:
         """Turn one of them. Raises KeyError for a part or a control that
         does not exist, ValueError for a value it cannot take."""
-        for group in (self.inputs, self.outputs, self.executors):
+        for group in (self.inputs, self.outputs):
             target = group.get(part)
             if target is not None and hasattr(target, "set_control"):
                 if name not in target.controls:
@@ -619,42 +545,22 @@ class Core:
                     return
                 self.state.emit("heard", text=message.text, channel=message.channel)
                 await self._keep("user", message.text, message.channel)
-            reply, calls, outcome, broke, spent = await self._look_around(
-                out, messages, judged, message.person, reply, calls, outcome,
-                broke, started)
             if broke:
                 failure, reply = "model", ""
-            if (
-                not judged and spent > 1 and message.person
-                and outcome != "stopped" and failure is None and reply
-            ):
-                outcome = await self._say(out, reply)
-            acted: list[tuple[dict, str]] = []
             for call in (calls if outcome != "stopped" and not broke else []):
                 spoken = await self._run_verb(call)
-                # The model already said something; «Беру.» on top of
-                # «Зараз гляну.» is the same thing said twice. A verb
-                # that only acknowledges speaks when the model did not.
                 if call.get("name") in self._acknowledging():
                     if reply:
                         continue
-                    # «Stop» must be heard even if the model is what hangs,
-                    # and a `say` is already the model's own words.
                     args = call.get("arguments")
                     worded = isinstance(args, dict) and args.get("say")
                     if call.get("name") != STOP_VERB and not worded:
-                        acted.append((call, spoken))
                         continue
                 if spoken:
                     reply = f"{reply} {spoken}".strip()
                     outcome = await self._say(out, spoken)
                     if outcome == "stopped":
                         break
-            if acted and not reply and outcome != "stopped":
-                # The words are the model's: it knows what language this is.
-                self.state.set_phase("thinking")
-                reply, _calls, outcome, broke = await self._voice(
-                    out, [*messages, *self._tool_turns("", acted)], verbs=[])
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -673,93 +579,10 @@ class Core:
                  else 0.0)
         said = {"text": recorded, "channel": out.name if out else "",
                 "failed": failure, "seconds": seconds, "first": first,
-                "calls": spent, "looked": max(spent - 1, 0)}
+                "calls": spent, "looked": 0}
         if recorded:
             await self._keep("assistant", recorded, said["channel"], said)
         self.state.emit("said", **said)
-
-        if (
-            failure is None and not calls and not getattr(self, "_acted_internally", False)
-            and message.person and outcome != "stopped" and self._verbs()
-        ):
-            if self.words.promises_work(reply) or (
-                len(self._acknowledging()) > 2 and self.words.claims_done(reply)
-            ):
-                await self._keep_the_promise(messages, reply, out)
-
-    async def _look_around(
-        self, out: Output | None, messages: list[dict], judged: bool,
-        person: bool, reply: str, calls: list[dict], outcome: str, broke: bool,
-        started: float,
-    ) -> tuple[str, list[dict], str, bool, int]:
-        """One turn's look-ups: run them, feed them back, ask again until
-        the budget is spent; then one answer with no tools. Returns the
-        reply, the calls, how delivery ended, whether the model fell
-        over, and how many model calls the turn spent."""
-        limit = ROOM_LOOKS + 1 if judged else LOOK_STEPS
-        spent = 1
-        ran: dict[str, str] = {}
-        fed = 0
-        repeats = 0
-        must_answer = False
-        while (
-            person
-            and not broke
-            and outcome != "stopped"
-            and calls
-            and self._tools is not None
-            and spent < limit
-            and time.monotonic() - started < LOOK_S
-            and all(self._tools.lookup(str(c.get("name", ""))) for c in calls)
-        ):
-            results: list[tuple[dict, str]] = []
-            enough = False
-            for call in calls:
-                key = json.dumps(
-                    [call.get("name"), call.get("arguments")],
-                    sort_keys=True, default=str,
-                )
-                if key in ran:
-                    repeats += 1
-                    text = f"{LOOKED_ALREADY}\n{ran[key]}"
-                else:
-                    text = await self._run_verb(call)
-                    if len(text) > LOOK_CHARS:
-                        text = text[:LOOK_CHARS] + "…"
-                    ran[key] = text
-                if fed + len(text) > LOOK_TOTAL_CHARS:
-                    enough = True
-                    break
-                fed += len(text)
-                results.append((call, text))
-                if repeats >= 2:
-                    enough = True
-                    break
-            if results:
-                # In place: the caller still holds this list for the
-                # promise retry after the look-ups.
-                messages += self._tool_turns(reply, results)
-            spent += 1
-            if enough:
-                must_answer = True
-                break
-            self.state.set_phase("thinking")
-            reply, calls, outcome, broke = await self._voice(
-                out if judged else None, messages, judged
-            )
-        if (
-            not must_answer and spent > 1 and person and not broke
-            and outcome != "stopped" and calls and self._tools is not None
-            and all(self._tools.lookup(str(c.get("name", ""))) for c in calls)
-            and (spent >= limit or time.monotonic() - started >= LOOK_S)
-        ):
-            must_answer = True
-        if must_answer:
-            reply, calls, outcome, broke = await self._voice(
-                out if judged else None,
-                [*messages, {"role": "user", "content": FORCE_ANSWER}], judged, verbs=[])
-            calls = []
-        return reply, calls, outcome, broke, spent
 
     async def _voice(
         self, out: Output | None, messages: list[dict], may_be_silent: bool = False,
@@ -793,7 +616,7 @@ class Core:
                 async for event in stream:
                     kind = event.get("type")
                     if kind == "acted":
-                        self._acted_internally = True
+                        continue
                     elif kind == "thinking":
                         chunk_t = str(event.get("text", ""))
                         if chunk_t:
@@ -849,57 +672,6 @@ class Core:
             outcome = await out.say(pieces())
         return "".join(parts).strip(), calls, outcome, broke
 
-    def _tool_turns(
-        self, reply: str, results: list[tuple[dict, str]]
-    ) -> list[dict]:
-        """The reply and what its lookup calls found, in the protocol's
-        own turns: an assistant turn that called them, then one result."""
-        ids = [
-            call.get("id") or f"call_{index}"
-            for index, (call, _) in enumerate(results, 1)
-        ]
-        calls = []
-        for call_id, (call, _said) in zip(ids, results):
-            arguments = call.get("arguments") or {}
-            if not isinstance(arguments, str):
-                arguments = json.dumps(arguments, ensure_ascii=False)
-            calls.append({
-                "id": call_id,
-                "type": "function",
-                "function": {"name": call.get("name", ""), "arguments": arguments},
-            })
-        turns = [{"role": "assistant", "content": reply, "tool_calls": calls}]
-        for call_id, (_call, spoken) in zip(ids, results):
-            turns.append({"role": "tool", "tool_call_id": call_id, "content": spoken})
-        return turns
-
-    async def _keep_the_promise(
-        self, messages: list[dict], reply: str, out: Output | None
-    ) -> None:
-        """«Гляну, секунду» with no verb called: ask once more for the
-        call. That is all — handing the person's words to an executor
-        when the call still did not come turned a refusal («скажи, і я
-        зроблю») into a job nobody asked for."""
-        again = [
-            *messages,
-            {"role": "assistant", "content": reply},
-            {"role": "user", "content": KEEP_THE_PROMISE},
-        ]
-        calls: list[dict] = []
-        try:
-            async for event in self.model.reply(again, self._schemas()):
-                if event.get("type") == "tool_call":
-                    calls.append(event)
-        except Exception:
-            logger.exception("asking for the promised call failed")
-            return
-        logger.info("promise without a call: asked again, got %d call(s)", len(calls))
-        for call in calls:
-            spoken = await self._run_verb(call)
-            # The model already said it; an acknowledgement again is noise.
-            if spoken and call.get("name") not in self._acknowledging():
-                await self._say(out, spoken)
-
     async def system(self) -> str:  # public: `make prompt` shows it
         prompt = DEFAULT_PROMPT
         if self._prompt is not None:
@@ -944,8 +716,8 @@ class Core:
                  f"{busy}" + ("" if busy else " — you are doing nothing now")
                  + "." + ("\n" + "\n".join(lines) if lines else "")
                  + "\nWork exists only when it is in this record. A new request for "
-                 "work is always a new delegate call; saying it is handed over "
-                 "without the call does nothing.") if self.executors else ""
+                 "work is always a new skill call; saying it is handed over "
+                 "without the call does nothing.") if self.state.tasks else ""
         if self._permission is not None:
             known += ("\n\nA permission question waits for an answer: «"
                       f"{self._permission.what[:120]}». Only the person allows it — by word "
@@ -1024,69 +796,6 @@ class Core:
             return _("That did not work. Try again.")
 
     # -- work -------------------------------------------------------------
-
-    def delegate(self, request: str, follows: bool = False, hand: str = "",
-                 verb: str = "", session: str = "") -> Task:
-        """Hand a piece of work off. Returns at once; the result arrives
-        later as a message of its own, in the quiet lane."""
-        task = Task(next(self._ids), request, executor="", follows=follows,
-                    origin=self._origin, hand=hand, explicit=bool(hand),
-                    verb=verb, session=session)
-        # A continuation keeps context, never permission.
-        self.state.tasks[task.id] = task
-        job = asyncio.create_task(self._work(task), name=f"task-{task.id}")
-        self._jobs[task.id] = job
-        job.add_done_callback(lambda _: self._jobs.pop(task.id, None))
-        return task
-
-    async def _work(self, task: Task) -> None:
-        try:
-            if task.verb:
-                # An order is not routed and not reworded: it names its hands.
-                if task.hand not in self.executors:
-                    raise LookupError(f"no hands {task.hand!r}")
-                name, text = task.hand, task.request
-            else:
-                name, text = await self.delegator.assign(
-                    task.request, self.history[-CONTEXT_TURNS:],
-                    list(self.executors.values()),
-                )
-            task.executor, task.brief = name, text
-            self.state.emit("task", **task.view())
-            outcome = await asyncio.wait_for(
-                self.executors[name].run(text, _Desk(self, task)), TASK_S)
-            task.status, task.result = (
-                (outcome.status, outcome.text) if isinstance(outcome, Outcome)
-                else ("done", outcome))
-        except asyncio.CancelledError:
-            task.status = "stopped"
-            task.ended = time.time()
-            self.state.emit("task", **task.view())
-            raise
-        except TimeoutError:
-            logger.warning("task %d: the hands did not answer in %d s",
-                           task.id, int(TASK_S))
-            task.status, task.result = "failed", _("The hands did not answer in time.")
-        except Exception as exc:  # failed work must still be reported
-            logger.exception("task %d failed: %.120s", task.id, task.request)
-            task.status, task.result = "failed", f"Failed: {exc}"
-        task.ended = time.time()
-        if task.status == "stopped":
-            news = task.result
-        else:
-            try:
-                news = await self.delegator.brief(task)
-            except Exception:
-                logger.exception("briefing failed — saying the result as it came")
-                news = task.result
-        # Named only when others are still running: one result needs no
-        # label, two arriving out of order cannot be told apart without.
-        others = any(t.status == "running" for t in self.state.tasks.values())
-        tag = f" [{task.request[:40]}]" if (others and news) else ""
-        # The engine delivers it: the core says only that a piece of work
-        # ended and what came of it, and never puts it into the conversation
-        # itself. Delivery is the engine's job now — see docs/engine.md, D3.
-        self.state.emit("task", **task.view(), news=f"{tag} {news}".strip())
 
     def stop_task(self, task_id: int) -> bool:
         job = self._jobs.get(task_id)
