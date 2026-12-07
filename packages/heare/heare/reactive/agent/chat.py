@@ -1,8 +1,7 @@
-"""A model in the form the core asks for, backed by the LangGraph orchestrator.
+"""A model in the form the core asks for, backed by ``AgentLoop``.
 
 The provider, the model and the key are looked up on every reply, so a
-change in settings is heard on the next turn without a restart. LangGraph
-and LangChain are imported lazily on the first ``reply()`` call.
+change in settings is heard on the next turn without a restart.
 """
 
 from __future__ import annotations
@@ -15,8 +14,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 import httpx
 
 from heare.core.forms import Tools
-from heare.reactive.agent.graph_nodes import GraphRuntime
-from heare.reactive.agent.llm import resolve_llm
+from heare.reactive.agent.loop import AgentLoop
 from heare.reactive.agent.ttsr import DEFAULT_RULES, StreamGuard, StreamRule
 
 logger = logging.getLogger("heare.reactive.agent")
@@ -37,6 +35,7 @@ class Chat:
         stream_rules: tuple[StreamRule, ...] = DEFAULT_RULES,
     ) -> None:
         """provider: pin this place to one provider; None follows settings."""
+        del checkpoint_db
         self._settings = settings
         self._provider = provider
         self._session_id = session_id
@@ -46,11 +45,10 @@ class Chat:
         self._stream_rules = tuple(stream_rules)
         self._pending_interrupt: dict[str, Any] | None = None
         self._last_channel: str = ""
-        self._runtime = GraphRuntime(
+        self._runtime = AgentLoop(
             settings,
             provider=provider,
             tools=tools,
-            checkpoint_db=checkpoint_db,
             on_verb=on_verb,
             approval_gate=approval_gate,
         )
@@ -68,12 +66,12 @@ class Chat:
             self._handoff_summary = ""
 
     def attach_tools(self, tools: Tools) -> None:
-        """Bind a ``Tools`` catalog so ``Toolbox`` tools run inside the graph."""
+        """Bind a ``Tools`` catalog so ``Toolbox`` tools run inside ``AgentLoop``."""
         self._runtime._tools = tools
 
     async def aclose(self) -> None:
-        """Close any open checkpoint database connection."""
-        await self._runtime.aclose()
+        """Release any paused loop state."""
+        self._runtime._paused.clear()
 
     async def structured(self, messages: list[dict], schema: type[Any]) -> Any:
         """Ask the active model for a structured response validated against ``schema``."""
@@ -110,7 +108,7 @@ class Chat:
         is_urgent_voice: bool = False,
         is_background: bool = False,
     ) -> AsyncIterator[dict]:
-        """Stream ``delta``, ``tool_call``, and ``usage`` events from LangGraph.
+        """Stream ``delta``, ``tool_call``, ``interrupt``, and ``usage`` events.
 
         One more try when the connection drops before a single word:
         a dropped socket is not a reason to say «щось пішло не так». Once
@@ -120,11 +118,16 @@ class Chat:
         self._last_channel = "voice" if is_urgent_voice else channel
         effective_verbs = list(verbs or [])
         tools_ref = getattr(self, "_tools", None) or getattr(self._runtime, "_tools", None)
-        if (is_urgent_voice or channel == "voice") and tools_ref is not None and hasattr(tools_ref, "allowed_names"):
+        if (
+            (is_urgent_voice or channel == "voice")
+            and tools_ref is not None
+            and hasattr(tools_ref, "allowed_names")
+        ):
             allowed = tools_ref.allowed_names("voice")
             if allowed is not None:
                 effective_verbs = [
-                    v for v in effective_verbs
+                    v
+                    for v in effective_verbs
                     if (
                         (tname := str(((v.get("function") or {}).get("name") or ""))) in allowed
                         or tname.startswith("mcp__")
@@ -132,46 +135,52 @@ class Chat:
                 ]
         ttsr_retried = False
         for attempt in (1, 2):
-            cfg = resolve_llm(self._settings, self._provider)
             started = False
             guard = StreamGuard(
                 rules=self._stream_rules,
                 channel="voice" if is_urgent_voice else channel,
             )
             correction_rule: StreamRule | None = None
+            thread_id = f"{self._session_id}:{self._session_epoch}"
             try:
-                graph = await self._runtime.ensure_graph()
-                thread_id = f"{self._session_id}:{self._session_epoch}"
-                initial_input: dict[str, Any] = {
-                    "pinned_invariants": list(self._pinned_invariants),
-                    "handoff_summary": self._handoff_summary,
-                    "session_id": self._session_id,
-                    "session_epoch": self._session_epoch,
-                }
-                run_config: dict[str, Any] = {
-                    "configurable": {
-                        "thread_id": thread_id,
-                        "raw_messages": effective_messages,
-                        "verbs": effective_verbs,
-                        "api_style": cfg.api_style,
-                        "channel": channel,
-                        "is_urgent_voice": is_urgent_voice,
-                        "is_background": is_background,
-                    }
-                }
-                async for ev in self._consume_graph_stream(
-                    graph, initial_input, run_config, thread_id=thread_id, guard=guard,
+                async for ev in self._runtime.run(
+                    effective_messages,
+                    effective_verbs,
+                    thread_id=thread_id,
+                    session_id=self._session_id,
+                    session_epoch=self._session_epoch,
+                    handoff_summary=self._handoff_summary,
+                    pinned_invariants=list(self._pinned_invariants),
+                    channel=channel,
+                    is_urgent_voice=is_urgent_voice,
+                    is_background=is_background,
+                    guard=guard,
                     ttsr_retried=ttsr_retried,
                 ):
-                    if ev.get("type") == "_ttsr_retry":
+                    kind = ev.get("type")
+                    if kind == "_ttsr_retry":
                         correction_rule = ev["rule"]
                         break
-                    if ev.get("type") == "delta":
+                    if kind == "_handoff":
+                        new_epoch = int(ev.get("session_epoch") or self._session_epoch)
+                        if new_epoch > self._session_epoch:
+                            self._session_epoch = new_epoch
+                            self._handoff_summary = str(ev.get("handoff_summary") or "")
+                        continue
+                    if kind == "interrupt":
+                        self._pending_interrupt = {
+                            "thread_id": ev.get("thread_id", thread_id),
+                            "payload": ev.get("payload"),
+                        }
+                    if kind == "delta":
                         started = True
                     yield ev
                 if correction_rule is not None:
                     ttsr_retried = True
-                    logger.info("TTSR rule %r triggered; retrying with inline correction", correction_rule.id)
+                    logger.info(
+                        "TTSR rule %r triggered; retrying with inline correction",
+                        correction_rule.id,
+                    )
                     effective_messages = [
                         *effective_messages,
                         {
@@ -189,78 +198,28 @@ class Chat:
     async def resume(
         self, answer: Any, *, thread_id: str | None = None
     ) -> AsyncIterator[dict[str, Any]]:
-        """Resume a graph frozen at ``interrupt()`` using ``Command(resume=answer)``."""
-        from langgraph.types import Command
-
+        """Resume a paused ``AgentLoop`` run after an approval ``interrupt``."""
         target_thread = thread_id or (
             (self._pending_interrupt or {}).get("thread_id")
             or f"{self._session_id}:{self._session_epoch}"
         )
         self._pending_interrupt = None
-        graph = await self._runtime.ensure_graph()
-        run_config: dict[str, Any] = {"configurable": {"thread_id": target_thread}}
         guard = StreamGuard(rules=self._stream_rules, channel=self._last_channel)
-        async for ev in self._consume_graph_stream(
-            graph, Command(resume=answer), run_config, thread_id=target_thread,
-            guard=guard, ttsr_retried=True,
+        async for ev in self._runtime.resume(
+            answer, thread_id=target_thread, guard=guard
         ):
-            if ev.get("type") != "_ttsr_retry":
-                yield ev
-
-    async def _consume_graph_stream(
-        self,
-        graph: Any,
-        stream_input: Any,
-        run_config: dict[str, Any],
-        *,
-        thread_id: str,
-        guard: StreamGuard | None = None,
-        ttsr_retried: bool = False,
-    ) -> AsyncIterator[dict[str, Any]]:
-        started = False
-        async for mode, payload in graph.astream(
-            stream_input,
-            config=run_config,
-            stream_mode=["messages", "updates"],
-        ):
-            if mode == "messages":
-                chunk, meta = payload
-                if (
-                    meta.get("langgraph_node") != "model"
-                    or chunk.__class__.__name__ != "AIMessageChunk"
-                ):
-                    continue
-                thinking = (getattr(chunk, "additional_kwargs", None) or {}).get("thinking")
-                if isinstance(thinking, str) and thinking:
-                    yield {"type": "thinking", "text": thinking}
-                content = getattr(chunk, "content", "")
-                if isinstance(content, str) and content:
-                    if guard is not None:
-                        violated = guard.check(content)
-                        if violated is not None and not started and not ttsr_retried:
-                            yield {"type": "_ttsr_retry", "rule": violated}
-                            return
-                    started = True
-                    yield {"type": "delta", "text": content}
-            elif mode == "updates" and isinstance(payload, dict):
-                if "__interrupt__" in payload:
-                    raw = payload["__interrupt__"]
-                    first = raw[0] if isinstance(raw, (list, tuple)) and raw else raw
-                    intr_val = getattr(first, "value", first)
-                    self._pending_interrupt = {"thread_id": thread_id, "payload": intr_val}
-                    yield {"type": "interrupt", "thread_id": thread_id, "payload": intr_val}
-                if "model" in payload:
-                    usage = (payload["model"] or {}).get("usage") or {}
-                    if usage:
-                        yield {"type": "usage", **usage}
-                if "tools" in payload:
-                    if (payload["tools"] or {}).get("acted"):
-                        yield {"type": "acted"}
-                if "finalize" in payload:
-                    fin = payload["finalize"] or {}
-                    for call in fin.get("pending_external_calls") or []:
-                        yield call
-                    new_epoch = int(fin.get("session_epoch") or self._session_epoch)
-                    if new_epoch > self._session_epoch:
-                        self._session_epoch = new_epoch
-                        self._handoff_summary = str(fin.get("handoff_summary") or "")
+            kind = ev.get("type")
+            if kind == "_ttsr_retry":
+                continue
+            if kind == "_handoff":
+                new_epoch = int(ev.get("session_epoch") or self._session_epoch)
+                if new_epoch > self._session_epoch:
+                    self._session_epoch = new_epoch
+                    self._handoff_summary = str(ev.get("handoff_summary") or "")
+                continue
+            if kind == "interrupt":
+                self._pending_interrupt = {
+                    "thread_id": ev.get("thread_id", target_thread),
+                    "payload": ev.get("payload"),
+                }
+            yield ev

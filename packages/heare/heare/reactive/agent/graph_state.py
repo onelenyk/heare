@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Annotated, Any, TypedDict
+from typing import Any
 
 _SUMMARY_CHAR_LIMIT = 2400
 _HANDOFF_CHAR_LIMIT = 1800
@@ -25,9 +25,6 @@ _DYNAMIC_MARKERS = (
     "\n\nA permission question waits",
     "\n\nSound is playing nearby",
 )
-
-_CACHED_STATE_TYPE: type | None = None
-
 
 _DYNAMIC_PARAGRAPH_PREFIXES = (
     "[state]",
@@ -296,37 +293,3 @@ class NudgeTracker:
                 "procedural skill via the skills tool.[/nudge]"
             )
         return ""
-
-
-def get_graph_state_type() -> type:
-    """Lazily construct and cache the LangGraph ``TypedDict`` state schema."""
-    global _CACHED_STATE_TYPE
-    if _CACHED_STATE_TYPE is not None:
-        return _CACHED_STATE_TYPE
-
-    from langchain_core.messages import AnyMessage
-    from langgraph.graph.message import add_messages
-
-    HeareGraphState = TypedDict(
-        "HeareGraphState",
-        {
-            "messages": Annotated[list[AnyMessage], add_messages],
-            "pinned_invariants": list[str],
-            "handoff_summary": str,
-            "session_id": str,
-            "session_epoch": int,
-            "tool_steps": int,
-            "force_answer": bool,
-            "pending_external_calls": list[dict[str, Any]],
-            "usage": dict[str, Any],
-            "verbs": list[dict[str, Any]],
-            "api_style": str,
-            "static_system": str,
-            "dynamic_state": str,
-            "toolset": str | None,
-            "acted": bool,
-        },
-    )
-
-    _CACHED_STATE_TYPE = HeareGraphState
-    return _CACHED_STATE_TYPE

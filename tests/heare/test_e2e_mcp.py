@@ -129,7 +129,7 @@ async def test_e2e_mcp_read_file_and_run_with_approval(monkeypatch, tmp_path: Pa
             yield {"type": "delta", "text": "Ran command."}
 
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
-    monkeypatch.setattr("heare.reactive.agent.graph_nodes.stream_chat_events", fake_stream)
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
     try:
         await _until(
