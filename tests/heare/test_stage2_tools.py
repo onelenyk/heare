@@ -278,10 +278,6 @@ async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
     box = Toolbox(
         memory=None,
         state=State(),
-        delegate=lambda *a: None,
-        stop=lambda: None,
-        words=lambda: None,
-        has_executors=lambda: False,
     )
     all_verbs = set(box.verbs())
     assert {"web_search", "web_fetch", "send_message"} <= all_verbs

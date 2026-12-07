@@ -13,13 +13,11 @@ import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from heare.core.forms import Memory, Task
+from heare.core.forms import Memory
 from heare.core.i18n import _
 from heare.core.state import State
-from heare.reactive.tools import hands as hand_tools
 from heare.reactive.tools import memory as memory_tool
 from heare.reactive.tools import reminders as reminder_tools
-from heare.reactive.tools import schemas
 from heare.reactive.tools import session_search as session_search_tool
 from heare.reactive.tools import skills as skills_tool
 from heare.reactive.tools import web as web_tool
@@ -29,14 +27,10 @@ from heare.reactive.tools.schemas import (
     _MERGE_PLANS,
     _PIN,
     _PLANS,
-    _CONTINUE,
-    _PLAN,
     _SCHEDULE_WAKEUP,
     _SEND_MESSAGE,
     _SESSION_SEARCH,
-    _SESSIONS,
     _SKILLS,
-    _STOP,
     _WEB_FETCH,
     _WEB_SEARCH,
 )
@@ -44,8 +38,7 @@ from heare.reactive.tools.schemas import (
 TOOLSETS: dict[str, frozenset[str]] = {
     "voice": frozenset({
         "session_search", "memory", "skills", "schedule_wakeup",
-        "web_search", "web_fetch", "delegate", "stop_work",
-        "plans", "merge_plans", "pin",
+        "web_search", "web_fetch", "plans", "merge_plans", "pin",
     }),
     "research": frozenset({
         "session_search", "skills", "web_search", "web_fetch",
@@ -62,16 +55,8 @@ class Toolbox:
         *,
         memory: Memory | None,
         state: State,
-        delegate: Callable[[str, bool, str], Task],
-        stop: Callable[[], int],
-        plan: Callable[[str, str], Task] | None = None,
-        recent: Callable[[str], Task] | None = None,
-        continue_work: Callable[[str, str, str, bool], Task] | None = None,
-        words: Any | Callable[[], Any],
-        has_executors: Callable[[], bool],
         reminders: Reminders | None = None,
         now: Callable[[], float] = time.time,
-        hands: Callable[[], list[tuple[str, str, str, str]]] = lambda: [],
         bodies: Callable[[], Bodies | None] = lambda: None,
         plans: Plans | None = None,
         pins: object | None = None,
@@ -79,21 +64,11 @@ class Toolbox:
         facts: Any | None = None,
         skills_dir: Path | None = None,
         record_said: Callable[[str, str], Awaitable[None]] | None = None,
-        await_task: Callable[[int, float], Awaitable[Task | None]] | None = None,
-        inline_wait_s: float = 0.0,
     ) -> None:
         self._memory = memory
         self._state = state
-        self._start = delegate
-        self._stop = stop
-        self._plan = plan
-        self._recent = recent
-        self._continue = continue_work
-        self._words = words
-        self._has_executors = has_executors
         self._reminders = reminders
         self._now = now
-        self._hands = hands
         self._bodies = bodies
         self._plans = plans
         self._pins = pins
@@ -104,8 +79,6 @@ class Toolbox:
         )
         self._skills_dir = Path(skills_dir) if skills_dir is not None else None
         self._record_said = record_said
-        self._await_task = await_task
-        self._inline_wait_s = inline_wait_s
         self._sent_in_turn = 0
         self._body_effects: dict[str, str] = {}
 
@@ -127,16 +100,6 @@ class Toolbox:
         verbs["web_search"] = (_WEB_SEARCH, self._run_web_search)
         verbs["web_fetch"] = (_WEB_FETCH, self._run_web_fetch)
         verbs["send_message"] = (_SEND_MESSAGE, self._run_send_message)
-        if self._has_executors():
-            verbs["delegate"] = (schemas.delegate(self._hands()), self._run_delegate)
-            if self._plan is not None:
-                verbs["plan"] = (_PLAN, self._run_plan)
-            if self._recent is not None:
-                verbs["recent_work"] = (_SESSIONS, self._run_recent)
-            if self._continue is not None:
-                verbs["continue_work"] = (_CONTINUE, self._run_continue)
-        if any(task.status == "running" for task in self._state.tasks.values()):
-            verbs["stop_work"] = (_STOP, self._run_stop)
         if self._plans is not None:
             verbs["plans"] = (_PLANS, self._run_plans)
             verbs["merge_plans"] = (_MERGE_PLANS, self._run_merge_plans)
@@ -209,8 +172,7 @@ class Toolbox:
         return TOOLSETS.get(toolset)
 
     def acknowledging(self) -> set[str]:
-        return {"delegate", "plan", "recent_work", "continue_work",
-                "stop_work", "schedule_wakeup", "merge_plans"}
+        return {"schedule_wakeup", "merge_plans"}
 
     def read_only(self, name: str) -> bool:
         return (
@@ -275,27 +237,6 @@ class Toolbox:
         except ValueError:
             return "That message cannot be pinned."
         return f"Pinned. There are {len(store.all())} in the dock."
-
-    async def _run_delegate(self, arguments: dict) -> str:
-        words = self._words() if callable(self._words) else self._words
-        return await hand_tools.delegate(
-            self._start, self._state, words, arguments,
-            await_task=self._await_task,
-            inline_wait_s=self._inline_wait_s,
-        )
-
-    async def _run_plan(self, arguments: dict) -> str:
-        assert self._plan is not None
-        return await hand_tools.plan(self._plan, self._hands(), arguments)
-
-    async def _run_recent(self, arguments: dict) -> str:
-        assert self._recent is not None
-        return await hand_tools.recent(self._recent, self._hands(), arguments)
-
-    async def _run_continue(self, arguments: dict) -> str:
-        assert self._continue is not None
-        return await hand_tools.continuing(
-            self._continue, self._hands(), arguments)
 
     async def _run_plans(self, arguments: dict) -> str:
         plans = self._plans.plans() if self._plans is not None else []

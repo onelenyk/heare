@@ -79,8 +79,7 @@ def build_rig(root: Path) -> Rig:
     core.add_input(line)
     core.add_output(page)
     core.attach_tools(Toolbox(
-        memory=book, state=core.state, delegate=core.delegate,
-        stop=core.stop_all, words=uk, has_executors=lambda: False,
+        memory=book, state=core.state,
         reminders=intents, now=lambda: clock["t"],
     ))
     engine = Engine(

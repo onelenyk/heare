@@ -8,10 +8,9 @@ that has the form.
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 
-from heare.core import FAILURE_LINE, RESULT_PREFIX, Core, Message
+from heare.core import FAILURE_LINE, Core, Message
 from heare.core.i18n import _ as said_as
 from heare.core.conversation import CONTEXTS_KEPT, HISTORY_TURNS, LOOKED_ALREADY, LOOK_STEPS
 from heare.core.state import State
@@ -120,39 +119,6 @@ async def test_a_cough_resumes_too():
     await room.close()
 
 
-async def test_stop_halts_the_reply_and_the_work_without_the_model():
-    room = await open_room(slow=0.05)
-    worker = Worker()
-    room.core.add_executor(worker)
-    room.model.will_say(Says("Беру.", calls=(("delegate", {"task": "зроби"}),)),
-                        "Дуже довга відповідь, якої ніхто не дослухає до кінця.")
-    room.says("Зроби щось")
-    await room.until(lambda: worker.tasks)
-    room.says("А поки розкажи щось")
-    await room.until(lambda: len(room.model.asked) == 2 and room.page.speaking)
-    room.says("Дока, стоп")
-    await room.settled()
-    assert worker.stopped == 1
-    assert room.page.said[-1] == "Зупинив."
-    assert len(room.model.asked) == 2
-    assert room.core.state.tasks[1].status == "stopped"
-    await room.close()
-
-
-async def test_work_said_to_go_on_from_the_last_reaches_the_executor_so():
-    room = await open_room()
-    worker = Worker()
-    room.core.add_executor(worker)
-    room.model.will_say(Says("Беру.", calls=(
-        ("delegate", {"task": "видали його", "continues": True}),)))
-    room.says("Видали його")
-    await room.until(lambda: worker.tasks)
-    assert worker.follows == [True]
-    assert room.core.state.tasks[1].follows is True
-    worker.release.set()
-    await room.close()
-
-
 async def test_stop_with_nothing_running_just_agrees():
     room = await open_room()
     room.says("стоп")
@@ -216,19 +182,6 @@ async def test_text_plus_recall_gets_a_native_follow_up():
     await room.close()
 
 
-async def test_text_plus_delegate_keeps_one_call():
-    room = await open_room()
-    worker = Worker()
-    room.core.add_executor(worker)
-    room.model.will_say(Says(text="Беру.", calls=(("delegate", {"task": "зроби"}),)))
-    room.says("Зроби")
-    await room.until(lambda: worker.tasks)
-    await room.settled()
-    assert len(room.model.asked) == 1
-    assert "зроби" in worker.tasks[0]
-    await room.close()
-
-
 async def test_a_silent_recall_follow_up_that_breaks_still_reports_failure():
     room = await open_room()
     room.model.will_say(
@@ -238,22 +191,6 @@ async def test_a_silent_recall_follow_up_that_breaks_still_reports_failure():
     room.says("Що було з проектом?")
     await room.settled()
     assert room.page.said[-1] == said_as(FAILURE_LINE)
-    await room.close()
-
-
-async def test_a_verb_is_offered_only_when_it_can_work():
-    room = await open_room(memory=False)
-    room.model.will_say("Привіт.")
-    room.says("Привіт")
-    await room.settled()
-    assert room.model.offered == [["web_search", "web_fetch", "send_message", "schedule_wakeup"]]
-    room.core.add_executor(Worker())
-    room.model.will_say("Привіт ще раз.")
-    room.says("Привіт")
-    await room.settled()
-    assert room.model.offered[-1] == [
-        "web_search", "web_fetch", "send_message", "delegate", "schedule_wakeup",
-    ]
     await room.close()
 
 
@@ -361,24 +298,6 @@ async def test_a_silent_lookup_does_not_claim_to_speak():
             speaking.append(event)
     assert len(speaking) == 1
     assert room.page.said == ["Ти казав про це вчора."]
-    await room.close()
-
-
-async def test_a_lookup_then_delegate_runs_the_lookup_once():
-    room = await open_room()
-    worker = Worker()
-    room.core.add_executor(worker)
-    room.model.will_say(
-        Says(calls=(("session_search", {"query": "проект"}),)),
-        Says(text="Беру.", calls=(("delegate", {"task": "зроби"}),)),
-    )
-    room.says("Зроби")
-    await room.until(lambda: worker.tasks)
-    await room.settled()
-
-    assert len(room.model.asked) == 2
-    assert len(worker.tasks) == 1
-    assert len(room.memory.recalled) == 1
     await room.close()
 
 
@@ -525,49 +444,6 @@ async def test_a_verb_for_hands_that_are_not_here_fails_out_loud():
     await room.until(lambda: task.status == "failed", timeout=10)
 
     assert "nobody" in task.result
-    await room.close()
-
-
-async def test_delegated_work_leaves_the_person_free_and_comes_back():
-    room = await open_room()
-    worker = Worker(result="Білд зелений.")
-    room.core.add_executor(worker)
-    room.model.will_say(Says(calls=(("delegate", {"task": "глянь білд"}),)),
-                        "Беру.", "Так, я тут.", "Білд пройшов.")
-    room.says("Глянь, що з білдом")
-    await room.until(lambda: worker.tasks)
-    assert room.page.said == ["Беру. "]
-    assert "глянь білд" in worker.tasks[0] and "Глянь, що з білдом" in worker.tasks[0]
-    room.says("Ти ще тут?")
-    await room.settled()
-    assert room.page.said[-1] == "Так, я тут. "
-    worker.release.set()
-    await room.until(lambda: len(room.model.asked) == 3)
-    await room.settled()
-    asked = room.model.asked[-1][-1]["content"]
-    assert asked.startswith(RESULT_PREFIX) and "Білд зелений." in asked
-    assert room.page.said[-1] == "Білд пройшов. "
-    assert room.core.state.tasks[1].status == "done"
-    await room.close()
-
-
-async def test_a_result_waits_until_the_reply_in_progress_is_over():
-    room = await open_room(slow=0.04)
-    worker = Worker(result="Готово.")
-    room.core.add_executor(worker)
-    room.model.will_say(Says(calls=(("delegate", {"task": "зроби"}),)),
-                        "Беру.", "Раз два три чотири п'ять.", "Зроблено.")
-    room.says("Зроби")
-    await room.settled()
-    room.says("Порахуй")
-    await room.until(lambda: room.page.speaking and len(room.model.asked) == 3)
-    worker.release.set()
-    # The result reaches the core after the release; on a slow machine the
-    # core can be idle for a moment before it does (CI, 25 October).
-    await room.until(lambda: len(room.page.said) == 3)
-    await room.settled()
-    assert "stopped" not in room.page.outcomes
-    assert room.page.said[1:] == ["Раз два три чотири п'ять. ", "Зроблено. "]
     await room.close()
 
 
@@ -733,19 +609,6 @@ async def test_a_button_can_answer_instead_of_a_voice():
     await room.close()
 
 
-async def test_a_promise_without_a_call_is_asked_for_again():
-    room = await open_room()
-    worker = Worker()
-    room.core.add_executor(worker)
-    room.model.will_say("Гляну, секунду.",
-                        Says(calls=(("delegate", {"task": "глянь логи"}),)))
-    room.says("Глянь логи")
-    await room.until(lambda: worker.tasks)
-    assert len(room.model.asked) == 2
-    assert room.page.said == ["Гляну, секунду. "]
-    await room.close()
-
-
 async def test_a_promise_still_not_kept_is_never_handed_over_by_itself():
     """After a refusal the reply «скажи, і я зроблю» is a promise by its
     words; handing the person's «ні» to an executor was how jobs multiplied."""
@@ -794,22 +657,6 @@ async def test_a_yes_in_careful_is_not_reused_for_a_different_command():
     await room.close()
 
 
-async def test_asking_again_for_work_in_progress_does_not_start_it_twice():
-    room = await open_room()
-    worker = Worker()
-    room.core.add_executor(worker)
-    call = ("delegate", {"task": "глянь, скільки файлів у робочій теці"})
-    again = ("delegate", {"task": "скільки файлів у робочій теці, глянь ще раз"})
-    room.model.will_say(Says(calls=(call,)), "Беру.", Says(calls=(again,)), "Це вже в роботі.")
-    room.says("Глянь, скільки файлів у теці")
-    await room.until(lambda: worker.tasks)
-    room.says("Ну то що там з файлами?")
-    await room.settled()
-    assert len(worker.tasks) == 1
-    assert room.page.said[-1] == "Це вже в роботі. "
-    await room.close()
-
-
 async def test_stop_in_any_of_the_ways_a_person_says_it():
     for phrase in ("Зупини все.", "Дока, скасуй усі справи негайно", "А ну стоп",
                    "зупини агентів", "Припини це, будь ласка"):
@@ -835,20 +682,6 @@ async def test_stop_about_something_else_is_not_a_command():
     room.says("Зупини музику")
     await room.settled()
     assert worker.stopped == 0
-    await room.close()
-
-
-async def test_the_model_can_stop_the_work_when_asked_in_a_long_way():
-    room = await open_room()
-    worker = Worker()
-    room.core.add_executor(worker)
-    room.core.delegate("довга справа")
-    await room.until(lambda: worker.tasks)
-    room.model.will_say(Says(calls=(("stop_work", {}),)))
-    room.says("Слухай, щось ті твої помічники надто довго там копаються, хай кидають")
-    await room.settled()
-    assert "stop_work" in room.model.offered[0]
-    assert worker.stopped == 1 and room.page.said[-1] == "Зупинив."
     await room.close()
 
 
@@ -1291,48 +1124,6 @@ async def test_a_broken_take_does_not_stop_the_conversation():
     await room.close()
 
 
-async def test_a_failed_hand_work_is_not_done():
-    from heare.proactive.intent import ref, tag
-    from heare.reach.remote import RemoteExecutor
-
-    room = await open_room()
-    hands = RemoteExecutor("worker@bench", "worker", "робить усе")
-    room.core.add_executor(hands)
-    task = room.core.delegate("зроби")
-    claimed = await hands.claim()
-    assert claimed is not None
-
-    assert hands.result(claimed["id"], "failed", "Не вийшло.") is True
-    await room.until(lambda: task.status == "failed")
-    assert task.result == "Не вийшло."
-
-    about = tag("task", ref(task.started, task.id))
-    path = room.extra["intents"]._path
-    await room.until(lambda: path.exists() and about in path.read_text())
-    rows = json.loads(path.read_text(encoding="utf-8"))
-    assert [r["why"] for r in rows if r.get("about") == about] == [
-        "task_failed"]
-    assert all(r["why"] != "task_done" for r in rows)
-    await room.close()
-
-
-async def test_the_context_shown_is_what_really_went_out():
-    room = await open_room()
-    worker = Worker()
-    room.core.add_executor(worker)
-    room.model.will_say(Says("Беру.", calls=(("delegate", {"task": "видали його"}),)))
-    room.says("Видали його")
-    await room.until(lambda: worker.tasks)
-    await room.until(lambda: room.core.state.tasks[1].brief)
-    sent = room.core.last_context["messages"]
-    assert sent[0]["role"] == "system"
-    assert sent[-1] == {"role": "user", "content": "Видали його"}
-    assert room.core.state.tasks[1].brief in worker.tasks
-    assert "brief" not in room.core.state.tasks[1].view()
-    worker.release.set()
-    await room.close()
-
-
 async def test_the_contexts_of_past_turns_are_kept_and_bounded():
     room = await open_room()
     for i in range(CONTEXTS_KEPT + 2):
@@ -1342,18 +1133,6 @@ async def test_the_contexts_of_past_turns_are_kept_and_bounded():
     assert len(room.core.contexts) == CONTEXTS_KEPT
     assert room.core.contexts[-1] is room.core.last_context
     assert "verbs" in room.core.contexts[-1]
-    await room.close()
-
-
-async def test_an_act_with_no_words_is_worded_by_the_model_not_by_a_catalog():
-    room = await open_room()
-    room.core.add_executor(Worker())
-    room.model.will_say(Says(calls=(("delegate", {"task": "зроби"}),)), "Роблю.")
-    room.says("Зроби")
-    await room.until(lambda: len(room.model.asked) == 2)
-    await room.until(lambda: room.page.said)
-    assert room.page.said == ["Роблю. "]
-    assert any("Handed over" in str(m.get("content")) for m in room.model.asked[-1])
     await room.close()
 
 

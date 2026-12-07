@@ -437,67 +437,6 @@ async def test_interrupt_and_resume_persists_across_restart(tmp_path, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_stage3_inline_wait_parallel_tools_and_verify_retry():
-    from types import SimpleNamespace
-
-    from heare.core.forms import Task
-    from heare.core.state import State
-    from heare.reactive.tools import hands as hand_tools
-    from heare.reactive.tools.dispatch import Dispatcher, VerifyVerdict
-
-    state = State()
-    words = SimpleNamespace(tokens=lambda s: s.lower().split())
-
-    def start(req: str, follows: bool, hand: str) -> Task:
-        t = Task(id=len(state.tasks) + 1, request=req, executor="native", status="done", result="42%")
-        state.tasks[t.id] = t
-        return t
-
-    async def fast_wait(task_id: int, timeout: float):
-        return state.tasks[task_id]
-
-    async def slow_wait(task_id: int, timeout: float):
-        return None
-
-    res_fast = await hand_tools.delegate(
-        start, state, words, {"task": "check cpu"}, await_task=fast_wait, inline_wait_s=1.8
-    )
-    assert res_fast == "Completed (done): 42%"
-
-    res_slow = await hand_tools.delegate(
-        start, state, words, {"task": "refactor module"}, await_task=slow_wait, inline_wait_s=1.8
-    )
-    assert res_slow == "Handed over: the work has started."
-
-    # Verify + retry_with_feedback
-    retried: list[tuple[int, str]] = []
-    verdicts = [
-        VerifyVerdict(verdict="retry_with_feedback", feedback="missing unit test"),
-        VerifyVerdict(verdict="accept"),
-    ]
-
-    async def verify(task: Task) -> VerifyVerdict:
-        return verdicts.pop(0)
-
-    disp = Dispatcher(
-        _FakeSettings(),
-        verify_fn=verify,
-        retry_fn=lambda task, fb: retried.append((task.id, fb)),
-    )
-    t1 = Task(id=10, request="fix bug", executor="cli", status="done", result="edited file")
-    assert await disp.brief(t1) == ""
-    assert retried == [(10, "missing unit test")]
-    t2 = Task(
-        id=11,
-        request="fix bug\n\n[Verification feedback]: missing unit test",
-        executor="cli",
-        status="done",
-        result="fixed and tested",
-    )
-    assert await disp.brief(t2) == "fixed and tested"
-
-
-@pytest.mark.asyncio
 async def test_core_wait_task_inline_vs_slow_and_stop(tmp_path):
     from heare.core.conversation import Core
     from heare.core.forms import Executor

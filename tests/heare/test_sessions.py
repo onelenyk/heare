@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 
 import pytest
 
 from heare.api.sessions import ATTACHED, TEXT_CHARS, Kept, Sessions, kind_of
-from tests.heare.fakes import Says, Worker
+from tests.heare.fakes import Says
 from tests.heare.test_api import _close, _open as open_door
 
 
@@ -160,32 +159,6 @@ async def test_a_file_is_served_as_a_download_unless_an_image(tmp_path):
     got = await client.get(f"/api/sessions/{active}/files/{page['id']}", headers=h)
     assert got.headers["Content-Disposition"].startswith("attachment")
     assert got.headers["Content-Type"] == "application/octet-stream"
-    await _close(room, client)
-
-
-async def test_work_ending_elsewhere_is_written_where_it_was_asked(tmp_path):
-    room, client, h, _ = await open_door(tmp_path)
-    worker = Worker()
-    room.core.add_executor(worker)
-    first = (await listed(client, h))["active"]
-    room.model.will_say(Says("Беру.", calls=(("delegate", {"task": "зроби"}),)))
-    await say(room, client, h, "зроби")
-    await room.until(lambda: worker.tasks)
-    await room.until(lambda: room.core.state.phase == "idle")
-    await client.post("/api/sessions", headers=h)
-    worker.release.set()
-
-    async def arrived():
-        rows = await (await client.get(f"/api/sessions/{first}/turns", headers=h)).json()
-        return len(rows) > 2
-
-    for _ in range(200):
-        if await arrived():
-            break
-        await asyncio.sleep(0.01)
-    assert await arrived()
-    items = {s["id"]: s for s in (await listed(client, h))["items"]}
-    assert items[first]["unread"] == 1
     await _close(room, client)
 
 

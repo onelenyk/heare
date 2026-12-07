@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-07 20:16+0200\n"
+"POT-Creation-Date: 2026-12-07 21:28+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -400,9 +400,6 @@ msgstr "Мозок не відповідає на {url}"
 msgid "Allow {name}{detail}?"
 msgstr "Дозволити {name}{detail}?"
 
-msgid "what was done lately"
-msgstr "що робилося останнім часом"
-
 #, python-brace-format
 msgid "the brain is at {url}"
 msgstr "мозок на {url}"
@@ -533,42 +530,6 @@ msgstr "не впевнений"
 
 msgid "the judge did not answer"
 msgstr "суддя не відповів"
-
-msgid "No hands are connected now."
-msgstr "Зараз рук не під'єднано."
-
-#, python-brace-format
-msgid "No such hands: {hand}."
-msgstr "Немає таких рук: {hand}."
-
-#, python-brace-format
-msgid "Which hands? {hands}."
-msgstr "Які руки? {hands}."
-
-msgid "Nothing to plan: the task was empty."
-msgstr "Нічого планувати: завдання порожнє."
-
-msgid "Asked the hands for a plan."
-msgstr "Попросив руки скласти план."
-
-msgid "Asked the hands what they did lately."
-msgstr "Попросив руки розповісти, що робилося останнім часом."
-
-msgid "Nothing to do: the task was empty."
-msgstr "Нічого робити: завдання порожнє."
-
-msgid "Which piece of work? Ask what the hands did lately first."
-msgstr "Яку саме справу? Спершу спитай руки, що робилося останнім часом."
-
-msgid "Asked the hands to go on with it."
-msgstr "Попросив руки продовжити її."
-
-#, python-brace-format
-msgid "The hands on {where} are not connected."
-msgstr "Руки на {where} не на зв'язку."
-
-msgid "No hands are here."
-msgstr "Тут немає рук."
 
 msgid "No plans are open."
 msgstr "Немає відкритих справ."
@@ -3373,4 +3334,40 @@ msgstr "  … ще {n} рядків"
 
 #~ msgid "I stopped hearing {s} seconds ago — the microphone seems gone. I need a restart."
 #~ msgstr "я перестав чути {s} секунд тому — схоже, зник мікрофон. Мене треба перезапустити."
+
+#~ msgid "what was done lately"
+#~ msgstr "що робилося останнім часом"
+
+#~ msgid "No hands are connected now."
+#~ msgstr "Зараз рук не під'єднано."
+
+#~ msgid "No such hands: {hand}."
+#~ msgstr "Немає таких рук: {hand}."
+
+#~ msgid "Which hands? {hands}."
+#~ msgstr "Які руки? {hands}."
+
+#~ msgid "Nothing to plan: the task was empty."
+#~ msgstr "Нічого планувати: завдання порожнє."
+
+#~ msgid "Asked the hands for a plan."
+#~ msgstr "Попросив руки скласти план."
+
+#~ msgid "Asked the hands what they did lately."
+#~ msgstr "Попросив руки розповісти, що робилося останнім часом."
+
+#~ msgid "Nothing to do: the task was empty."
+#~ msgstr "Нічого робити: завдання порожнє."
+
+#~ msgid "Which piece of work? Ask what the hands did lately first."
+#~ msgstr "Яку саме справу? Спершу спитай руки, що робилося останнім часом."
+
+#~ msgid "Asked the hands to go on with it."
+#~ msgstr "Попросив руки продовжити її."
+
+#~ msgid "The hands on {where} are not connected."
+#~ msgstr "Руки на {where} не на зв'язку."
+
+#~ msgid "No hands are here."
+#~ msgstr "Тут немає рук."
 

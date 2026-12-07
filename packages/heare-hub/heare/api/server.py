@@ -45,14 +45,12 @@ from heare.api import auth
 from heare.api import notify
 from heare.api import pair as codes
 from heare.api.grants import Grants
-from heare.api.heard import Recordings
 from heare.api import skills
 from heare.api.machines import Machines
 from heare.api.registry import Registry
 from heare.api.pins import PinStore
 from heare.api.sessions import MAX_FILE_BYTES, Kept, Sessions
 from heare.api.timeline import Timeline
-from heare.hand import Gone
 from heare.providers import PROVIDERS, check_key, list_models
 
 logger = logging.getLogger("heare.api.server")
@@ -123,8 +121,6 @@ REMOTE_WINDOW_ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/mind$")),
     ("GET", re.compile(r"^/api/mind/journal$")),
     ("GET", re.compile(r"^/api/mind/search$")),
-    ("GET", re.compile(r"^/api/heard$")),
-    ("GET", re.compile(r"^/api/heard/[^/]+\.wav$")),
     ("GET", re.compile(r"^/api/features$")),
     ("GET", re.compile(r"^/api/intents$")),
     ("POST", re.compile(r"^/api/intents/\d+/now$")),
@@ -135,7 +131,6 @@ REMOTE_WINDOW_ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/answer/\d+$")),
     ("POST", re.compile(r"^/api/mind/journal/forget$")),
     ("PUT", re.compile(r"^/api/mind/profile$")),
-    ("POST", re.compile(r"^/api/heard/[^/]+$")),
 )
 
 
@@ -402,7 +397,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
     secret = token(Path(settings.api_token_file))
     part_tokens = Path(settings.part_tokens_file)
     screens = Path(settings.screens_dir)
-    recordings = Recordings(Path(settings.heard_dir))
     home = Path(settings.backups_dir).parent
     sessions = Sessions(Path(settings.memory_dir) / "sessions", emit=core.state.emit)
     sessions.seed(core.history)
@@ -430,8 +424,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         ("POST", re.compile(r"^/api/input/said_over$")),
         ("GET", re.compile(r"^/api/events$")),
         ("POST", re.compile(r"^/api/keys/ask$")),
-        ("POST", re.compile(r"^/api/executor/claim$")),
-        ("POST", re.compile(r"^/api/executor/\d+/(step|permit|result|ask|show)$")),
         ("POST", re.compile(r"^/api/skills/(report|show|permit|ask)$")),
     )
 
@@ -838,77 +830,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         pid = request.get("part")
         if pid is not None and channel and channel != registry.channel_of(pid):
             raise web.HTTPForbidden(text="not your channel")
-
-    async def claim(request: web.Request) -> web.Response:
-        """A body's hands ask for work; the brain hands one out, or nothing."""
-        found = core.executors.get(str(request.get("part") or ""))
-        if not hasattr(found, "claim"):
-            raise web.HTTPNotFound(text="no such body")
-        task = await found.claim()
-        return web.json_response(task or {})
-
-    async def step(request: web.Request) -> web.Response:
-        data = await body(request)
-        found = _executor_for(request)
-        return web.json_response({"stopped": found.step(
-            int(request.match_info["id"]), str(data.get("text", "")))})
-
-    async def executor_permit(request: web.Request) -> web.Response:
-        data = await body(request)
-        found = _executor_for(request)
-        job = int(request.match_info["id"])
-        allow, stopped = await found.permit(
-            job, str(data.get("what", "")), str(data.get("kind", "change")),
-            str(data.get("detail", ""))[:4000],
-        )
-        by, why = found.verdict(job) if hasattr(found, "verdict") else ("person", "")
-        return web.json_response({"allow": bool(allow), "stopped": bool(stopped),
-                                  "by": by, "why": why})
-
-    async def executor_ask(request: web.Request) -> web.Response:
-        """The agent's question mid-work: the person's answer comes back."""
-        data = await body(request)
-        found = _executor_for(request)
-        try:
-            answer = await found.ask(int(request.match_info["id"]),
-                                     str(data.get("question", "")))
-        except Gone:
-            raise web.HTTPNotFound(text="no such job") from None
-        return web.json_response({"answer": answer})
-
-    async def executor_show(request: web.Request) -> web.Response:
-        """A card a hand made: the person sees it now, in the chat.
-
-        The part says what to draw and, for a file, sends its own bytes: the
-        brain may be on another machine. The words of the work stay words."""
-        data = await body(request)
-        found = _executor_for(request)
-        job = int(request.match_info["id"])
-        if not found.knows(job):
-            raise web.HTTPNotFound(text="no such job")
-        try:
-            shown = timeline.from_part(data)
-        except ValueError as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from None
-        return web.json_response(shown)
-
-    async def result(request: web.Request) -> web.Response:
-        data = await body(request)
-        found = _executor_for(request)
-        job = int(request.match_info["id"])
-        if not found.result(
-            job, str(data.get("status", "done")), str(data.get("result", "")),
-        ):
-            logger.warning("a result came for unknown job %s from %s", job,
-                           request["part"])
-            raise web.HTTPNotFound(text="no such job")
-        return web.json_response({"ok": True})
-
-    def _executor_for(request: web.Request):
-        found = core.executors.get(str(request.get("part") or ""))
-        if not hasattr(found, "claim"):
-            raise web.HTTPNotFound(text="no such body")
-        return found
 
     def named() -> dict:
         """The assistant's name, for a part that shows what it says: a part
@@ -1747,32 +1668,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
             raise web.HTTPServiceUnavailable(text=str(exc)) from None
         return web.json_response(answer)
 
-    # -- what the ear heard, to hear again and mark ------------------------
-
-    async def heard_list(request: web.Request) -> web.Response:
-        try:
-            limit = max(1, min(200, int(request.query.get("limit", "60"))))
-        except ValueError:
-            raise web.HTTPBadRequest(text="limit is a number") from None
-        return web.json_response(await asyncio.to_thread(recordings.replies, limit))
-
-    async def heard_sound(request: web.Request) -> web.StreamResponse:
-        path = recordings.sound(request.match_info["name"])
-        if path is None:
-            raise web.HTTPNotFound(text="no such recording")
-        return web.FileResponse(path, headers={"Content-Type": "audio/wav"})
-
-    async def heard_mark(request: web.Request) -> web.Response:
-        data = await body(request)
-        try:
-            marked = await asyncio.to_thread(recordings.mark, request.match_info["turn"],
-                                             data.get("label"), data.get("truth"))
-        except ValueError as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from None
-        if not marked:
-            raise web.HTTPNotFound(text="no such reply")
-        return web.json_response({"ok": True, "marked": marked})
-
     # -- backups of the owner's memory ---------------------------------------
 
     async def backups_list(request: web.Request) -> web.Response:
@@ -1997,12 +1892,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.post("/api/bodies/{id}/approve", approve),
         web.post("/api/bodies/{id}/reject", reject),
         web.post("/api/bodies/{id}/forget", forget),
-        web.post("/api/executor/claim", claim),
-        web.post("/api/executor/{id:\\d+}/step", step),
-        web.post("/api/executor/{id:\\d+}/permit", executor_permit),
-        web.post("/api/executor/{id:\\d+}/ask", executor_ask),
-        web.post("/api/executor/{id:\\d+}/show", executor_show),
-        web.post("/api/executor/{id:\\d+}/result", result),
         web.post("/api/input", input_event),
         web.post("/api/input/said_over", said_over),
         web.get("/api/events", events),
@@ -2055,9 +1944,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.get("/api/mind", mind_snapshot),
         web.get("/api/mind/journal", mind_journal),
         web.get("/api/mind/search", mind_search),
-        web.get("/api/heard", heard_list),
-        web.get("/api/heard/{name}.wav", heard_sound),
-        web.post("/api/heard/{turn}", heard_mark),
         web.post("/api/mind/journal/forget", mind_forget),
         web.get("/api/update", update_get),
         web.post("/api/update/check", update_check),

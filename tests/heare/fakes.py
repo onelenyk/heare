@@ -228,8 +228,7 @@ async def open_room(*, memory: bool = True, slow: float = 0.0, **core_kw) -> Roo
     from heare.reactive.tools import Toolbox
     core.attach_tools(Toolbox(
         memory=notebook if memory else None, state=core.state,
-        delegate=core.delegate, stop=core.stop_all, words=uk,
-        has_executors=lambda: bool(core.executors), reminders=intents,
+        reminders=intents,
     ))
     room = Room(core, model, line, page, notebook)
     room.extra["intents"] = intents    # Delivery is the engine's now: a scenario that expects a result to come

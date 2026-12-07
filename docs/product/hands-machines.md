@@ -13,7 +13,7 @@
 - `Task.executor` — рядок-канал
   ([forms.py](../../packages/heare-core/heare/core/forms.py));
 - `RemoteExecutor` не знав машини
-  ([remote.py](../../packages/heare-reach/heare/reach/remote.py));
+  (раніше `remote.py`);
 - `on_executor(channel, about)` — «One executor per channel»
   ([server.py](../../packages/heare-hub/heare/api/server.py));
 - `machine_may_claim` прямо відмовляв другій машині на каналі;

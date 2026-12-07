@@ -15,7 +15,6 @@ from heare import native_hands
 from heare.api.server import Screen, build
 from heare.config import Settings
 from heare.core import Core
-from heare.core.forms import Task
 from heare.core.i18n import _
 from heare.reactive.agent.chat import Chat
 from heare.reactive.tools.toolbox import Toolbox
@@ -74,10 +73,6 @@ async def test_e2e_mcp_read_file_and_run_with_approval(monkeypatch, tmp_path: Pa
     toolbox = Toolbox(
         memory=None,
         state=core.state,
-        delegate=lambda r, c=False, h="": Task(1, r, ""),
-        stop=lambda: 0,
-        words=uk,
-        has_executors=lambda: False,
         bodies=lambda: bodies_ref[0],
     )
     chat.attach_tools(toolbox)

@@ -17,7 +17,7 @@
     питає дозвіл на зміни, показує кроки й картку змін, зупиняє, повертає результат;
   - нативні руки (`heare-native-hands`, [`native_hands.py`](../../packages/heare-native-hands/heare/native_hands.py)):
     прямі скіли хоста без вторинного LLM (`read_file`, `list_dir`, `grep`, `run`) і CLI
-    `heare-bodies` ([`bodies.py`](../../packages/heare-native-hands/heare/bodies.py)) для виклику скілів підключених частин.
+    `heare-bodies` (видалено на користь прямих `mcp__*` скілів).
 - **обстановка** — раніше `heare-eyes` (`surroundings/`, видалено на користь вужчого ядра).
 - **голос** — раніше `heare-voice` (`channels/voice/`, видалено на користь вужчого ядра).
 

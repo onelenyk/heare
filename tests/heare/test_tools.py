@@ -8,10 +8,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from heare.core.forms import Task
 from heare.core.state import State
 from heare.proactive.store import Intents
-from heare.reactive.agent.language import uk
 from heare.reactive.tools import REMIND_GRACE_S, Toolbox
 from tests.heare.fakes import Notebook
 
@@ -20,13 +18,6 @@ def _toolbox(
     *,
     memory: Notebook | None = None,
     state: State | None = None,
-    has_executors: bool = True,
-    stop=lambda: 0,
-    delegate=None,
-    plan=None,
-    recent=None,
-    continue_work=None,
-    hands=lambda: [],
     reminders: Intents | None = None,
     plans=None,
     now=lambda: 100.0,
@@ -34,14 +25,6 @@ def _toolbox(
     return Toolbox(
         memory=memory,
         state=state or State(),
-        delegate=delegate or (lambda request, follows=False, hand="": Task(1, request, "")),
-        stop=stop,
-        plan=plan,
-        recent=recent,
-        continue_work=continue_work,
-        hands=hands,
-        words=uk,
-        has_executors=lambda: has_executors,
         reminders=reminders,
         plans=plans,
         now=now,
@@ -53,102 +36,8 @@ def test_recall_is_offered_only_with_memory():
     assert "session_search" not in _toolbox(memory=None).verbs()
 
 
-def test_delegate_is_offered_only_with_executors():
-    assert "delegate" in _toolbox(has_executors=True).verbs()
-    assert "delegate" not in _toolbox(has_executors=False).verbs()
-
-
-def test_plan_is_offered_only_with_hands_to_ask():
-    box = _toolbox(plan=lambda request, hand: Task(1, request, ""))
-    assert "plan" in box.verbs()
-    assert "plan" not in _toolbox(has_executors=False, plan=box._plan).verbs()
-
-
-async def test_plan_asks_the_hands_with_the_task_as_said():
-    told: list[tuple[str, str]] = []
-    box = _toolbox(
-        plan=lambda request, hand: told.append((request, hand)) or Task(1, request, ""),
-        hands=lambda: [("opencode@mac", "opencode", "mac", "код")])
-
-    spoken = await box._run_plan({"task": "перейменувати теку"})
-
-    assert spoken == "Попросив руки скласти план."
-    assert told == [("перейменувати теку", "opencode@mac")]
-
-
-async def test_plan_without_a_task_is_refused():
-    told: list[str] = []
-    box = _toolbox(
-        plan=lambda request, hand: told.append(request) or Task(1, request, ""),
-        hands=lambda: [("a@mac", "a", "mac", "код")])
-
-    assert await box._run_plan({}) == "Нічого планувати: завдання порожнє."
-    assert told == []
-
-
-def test_the_session_tools_are_offered_only_with_hands():
-    box = _toolbox(
-        recent=lambda hand: Task(1, "recent", ""),
-        continue_work=lambda request, session, hand, fork: Task(1, request, ""),
-    )
-    assert {"recent_work", "continue_work"} <= set(box.verbs())
-    bare = _toolbox(has_executors=False, recent=box._recent,
-                    continue_work=box._continue)
-    assert "recent_work" not in bare.verbs()
-    assert "continue_work" not in bare.verbs()
-
-
-async def test_recent_work_asks_the_only_hands():
-    told: list[str] = []
-    box = _toolbox(
-        recent=lambda hand: told.append(hand) or Task(1, "recent", ""),
-        hands=lambda: [("a@mac", "a", "mac", "код")])
-
-    assert await box._run_recent({}) == "Попросив руки розповісти, що робилося останнім часом."
-    assert told == ["a@mac"]
-
-
-async def test_continuing_names_the_session_and_asks_for_a_fork():
-    told: list[tuple] = []
-    box = _toolbox(
-        continue_work=lambda request, session, hand, fork: (
-            told.append((request, session, hand, fork)) or Task(1, request, "")),
-        hands=lambda: [("a@mac", "a", "mac", "код")])
-
-    spoken = await box._run_continue(
-        {"task": "додай тести", "session": "ses_1", "fork": True})
-
-    assert spoken == "Попросив руки продовжити її."
-    assert told == [("додай тести", "ses_1", "a@mac", True)]
-
-
-async def test_continuing_without_a_session_asks_which_work():
-    told: list[str] = []
-    box = _toolbox(
-        continue_work=lambda request, session, hand, fork: (
-            told.append(session) or Task(1, request, "")),
-        hands=lambda: [("a@mac", "a", "mac", "код")])
-
-    assert await box._run_continue({"task": "додай тести"}) == (
-        "Яку саме справу? Спершу спитай руки, що робилося останнім часом.")
-    assert told == []
-
-
-def test_stop_work_is_offered_only_with_a_running_task():
-    running = State()
-    running.tasks[1] = Task(1, "відкрий файл", "worker")
-    done = State()
-    done.tasks[1] = Task(1, "відкрий файл", "worker", status="done")
-
-    assert "stop_work" in _toolbox(state=running).verbs()
-    assert "stop_work" not in _toolbox(state=done).verbs()
-
-
 def test_acknowledging_names_the_verbs_that_only_acknowledge():
-    assert _toolbox().acknowledging() == {
-        "delegate", "plan", "recent_work", "continue_work",
-        "stop_work", "schedule_wakeup", "merge_plans",
-    }
+    assert _toolbox().acknowledging() == {"schedule_wakeup", "merge_plans"}
 
 
 def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
@@ -157,7 +46,6 @@ def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
     assert box.read_only("session_search") is True
     assert box.read_only("plans") is True
     assert box.read_only("merge_plans") is False
-    assert box.read_only("delegate") is False
     assert box.read_only("schedule_wakeup") is False
 
     assert box.lookup("session_search") is True
@@ -165,8 +53,6 @@ def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
     assert box.lookup("schedule_wakeup") is True
     assert box.lookup("plans") is True
     assert box.lookup("merge_plans") is True
-    assert box.lookup("delegate") is False
-    assert box.lookup("stop_work") is False
 
 
 def test_remind_is_offered_only_with_intents(tmp_path):
@@ -184,68 +70,6 @@ async def test_recall_returns_the_memorys_answer():
 
     assert spoken == "Ти казав про це вчора."
     assert notebook.recalled == [("файл", "вчора")]
-
-
-async def test_delegate_calls_the_callback_and_acknowledges():
-    asked: list[str] = []
-
-    spoken = await _toolbox(
-        delegate=lambda request, follows=False, hand="": (
-            asked.append(request) or Task(1, request, ""))
-    )._run_delegate({"task": "перевір пошту"})
-
-    assert spoken == "Handed over: the work has started."
-    assert asked == ["перевір пошту"]
-
-
-async def test_delegate_passes_on_whether_the_work_goes_on_from_the_last():
-    asked: list[tuple[str, bool]] = []
-    box = _toolbox(delegate=lambda request, follows=False, hand="": (
-        asked.append((request, follows)) or Task(1, request, "")))
-
-    await box._run_delegate({"task": "видали його", "continues": True})
-    await box._run_delegate({"task": "список покупок"})
-    await box._run_delegate({"task": "ще щось", "continues": "так"})
-
-    assert asked == [("видали його", True), ("список покупок", False),
-                     ("ще щось", False)]
-
-
-async def test_a_duplicate_running_request_is_not_started_again():
-    asked: list[str] = []
-    state = State()
-    state.tasks[1] = Task(1, "відкрий файл", "worker")
-    box = _toolbox(
-        state=state,
-        delegate=lambda request, follows=False, hand="": (
-            asked.append(request) or Task(2, request, "")),
-    )
-
-    spoken = await box._run_delegate({"task": "Відкрий файл"})
-
-    assert spoken == "That is already under way."
-    assert asked == []
-
-
-async def test_the_same_request_on_another_hand_is_a_new_task():
-    asked: list[str] = []
-    state = State()
-    state.tasks[1] = Task(1, "відкрий файл", "worker", hand="")
-    box = _toolbox(
-        state=state,
-        delegate=lambda request, follows=False, hand="": (
-            asked.append(request) or Task(2, request, "")),
-    )
-
-    spoken = await box._run_delegate({"task": "Відкрий файл", "hand": "worker@mac"})
-
-    assert spoken == "Handed over: the work has started."
-    assert asked == ["Відкрий файл"]
-
-
-async def test_stop_work_reports_what_it_stopped():
-    assert await _toolbox(stop=lambda: 2)._run_stop({}) == "Зупинив."
-    assert await _toolbox(stop=lambda: 0)._run_stop({}) == "Нічого не було запущено."
 
 
 async def test_schedule_wakeup_stores_a_one_off_due_later(tmp_path):
@@ -351,19 +175,6 @@ async def test_a_bad_wakeup_stores_nothing(tmp_path, arguments, fragment):
     assert notes.alive(now=10**12) == []
 
 
-def test_delegate_names_the_hands_that_are_here():
-    box = Toolbox(memory=None, state=State(),
-                  delegate=lambda r, c=False, h="": Task(1, r, ""),
-                  stop=lambda: 0, words=uk, has_executors=lambda: True,
-                  hands=lambda: [("native-hands@desk", "native-hands", "desk",
-                                  "панель на столі: світло, піни")])
-    schema = box.verbs()["delegate"][0]
-    described = schema["function"]["description"]
-    assert "- desk: native-hands@desk — панель на столі: світло, піни" in described
-    assert "hand" in schema["function"]["parameters"]["properties"]
-    assert "hand" in described
-
-
 class _Bodies:
     def __init__(self, skilled: dict, answer: dict | None = None) -> None:
         self._skilled = skilled
@@ -386,10 +197,7 @@ _KITCHEN = {"kitchen@mac": {"name": "кухня", "skills": [
 
 
 def _with(bodies) -> Toolbox:
-    return Toolbox(memory=None, state=State(),
-                   delegate=lambda r, c=False, h="": Task(1, r, ""),
-                   stop=lambda: 0, words=uk, has_executors=lambda: False,
-                   bodies=lambda: bodies)
+    return Toolbox(memory=None, state=State(), bodies=lambda: bodies)
 
 
 class FakePlans:

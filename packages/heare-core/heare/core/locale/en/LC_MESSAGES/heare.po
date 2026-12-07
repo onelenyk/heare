@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-07 20:16+0200\n"
+"POT-Creation-Date: 2026-12-07 21:28+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -400,9 +400,6 @@ msgstr ""
 msgid "Allow {name}{detail}?"
 msgstr ""
 
-msgid "what was done lately"
-msgstr ""
-
 #, python-brace-format
 msgid "the brain is at {url}"
 msgstr ""
@@ -532,42 +529,6 @@ msgid "not sure"
 msgstr ""
 
 msgid "the judge did not answer"
-msgstr ""
-
-msgid "No hands are connected now."
-msgstr ""
-
-#, python-brace-format
-msgid "No such hands: {hand}."
-msgstr ""
-
-#, python-brace-format
-msgid "Which hands? {hands}."
-msgstr ""
-
-msgid "Nothing to plan: the task was empty."
-msgstr ""
-
-msgid "Asked the hands for a plan."
-msgstr ""
-
-msgid "Asked the hands what they did lately."
-msgstr ""
-
-msgid "Nothing to do: the task was empty."
-msgstr ""
-
-msgid "Which piece of work? Ask what the hands did lately first."
-msgstr ""
-
-msgid "Asked the hands to go on with it."
-msgstr ""
-
-#, python-brace-format
-msgid "The hands on {where} are not connected."
-msgstr ""
-
-msgid "No hands are here."
 msgstr ""
 
 msgid "No plans are open."
@@ -3364,5 +3325,41 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "I stopped hearing {s} seconds ago — the microphone seems gone. I need a restart."
+#~ msgstr ""
+
+#~ msgid "what was done lately"
+#~ msgstr ""
+
+#~ msgid "No hands are connected now."
+#~ msgstr ""
+
+#~ msgid "No such hands: {hand}."
+#~ msgstr ""
+
+#~ msgid "Which hands? {hands}."
+#~ msgstr ""
+
+#~ msgid "Nothing to plan: the task was empty."
+#~ msgstr ""
+
+#~ msgid "Asked the hands for a plan."
+#~ msgstr ""
+
+#~ msgid "Asked the hands what they did lately."
+#~ msgstr ""
+
+#~ msgid "Nothing to do: the task was empty."
+#~ msgstr ""
+
+#~ msgid "Which piece of work? Ask what the hands did lately first."
+#~ msgstr ""
+
+#~ msgid "Asked the hands to go on with it."
+#~ msgstr ""
+
+#~ msgid "The hands on {where} are not connected."
+#~ msgstr ""
+
+#~ msgid "No hands are here."
 #~ msgstr ""
 

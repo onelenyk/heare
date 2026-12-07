@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import re
 import socket
 import time
@@ -22,7 +21,7 @@ from heare.api.server import Screen, VoiceOut, build
 from heare.config import Settings
 from heare.core import PROTOCOL
 from heare.providers import PROVIDERS
-from tests.heare.fakes import Says, Worker, open_room
+from tests.heare.fakes import Worker, open_room
 
 
 async def _open(tmp_path, *, facts=None, intents=None, memory_dir=None,
@@ -534,21 +533,6 @@ async def test_the_page_brings_its_own_script_and_style(tmp_path):
     assert js.status == 200 and js.content_type in ("text/javascript", "application/javascript")
     assert "const LOCALE" in await js.text()
     assert "@font-face" in await css.text()
-    await _close(room, client)
-
-
-async def test_a_delegated_reply_can_be_watched_from_the_screen(tmp_path):
-    room, client, auth, _ = await _open(tmp_path)
-    worker = Worker(result="Білд зелений.")
-    room.core.add_executor(worker)
-    room.model.will_say(Says(calls=(("delegate", {"task": "глянь білд"}),)), "Білд пройшов.")
-    await client.post("/api/message", json={"text": "Глянь білд"}, headers=auth)
-    await room.until(lambda: worker.tasks)
-    worker.release.set()
-    await room.until(lambda: len(room.model.asked) == 2)
-    await room.settled()
-    state = await (await client.get("/api/state", headers=auth)).json()
-    assert state["tasks"][0]["status"] == "done"
     await _close(room, client)
 
 
@@ -1134,8 +1118,6 @@ def test_a_remote_window_keeps_the_pult_and_not_the_powers():
         ("GET", "/api/mind"),
         ("GET", "/api/mind/journal"),
         ("GET", "/api/mind/search"),
-        ("GET", "/api/heard"),
-        ("GET", "/api/heard/turn-1.wav"),
         ("GET", "/api/features"),
         ("GET", "/api/intents"),
         ("POST", "/api/intents/12/now"),
@@ -1146,7 +1128,6 @@ def test_a_remote_window_keeps_the_pult_and_not_the_powers():
         ("POST", "/api/answer/12"),
         ("POST", "/api/mind/journal/forget"),
         ("PUT", "/api/mind/profile"),
-        ("POST", "/api/heard/turn-1"),
     ]
     denied = [
         ("POST", "/api/settings"),
@@ -2444,36 +2425,6 @@ async def test_a_knock_is_told_the_brain_s_offset_from_utc(tmp_path):
     await _close(room, client)
 
 
-async def test_a_machine_key_cannot_claim_another_parts_name(tmp_path):
-    from heare.reach.remote import RemoteExecutor
-
-    (tmp_path / "parts.json").write_text('["opencode@mac"]', encoding="utf-8")
-    room, client, master, settings = await _open(
-        tmp_path,
-        make_executor=lambda i, n, a, m: RemoteExecutor(i, n, a, m, claim_wait_s=0.5))
-    agent = await _knock(client, master, "opencode@mac", ["executor"])
-    executor = room.core.executors["opencode@mac"]
-
-    given = await (await client.post("/api/pair", json={
-        "code": pair.make(Path(settings.pair_codes_file)),
-        "kind": "machine", "name": "mac"})).json()
-    stolen = await client.post("/api/bodies", headers={
-        "X-Heare-Token": given["token"]}, json={
-        "v": PROTOCOL,
-        "channel": "opencode", "forms": ["executor"], "about": "mine",
-        "key": "opencode@mac", "host": "mac"})
-
-    assert stolen.status == 403
-    assert "not your name" in await stolen.text()
-    assert room.core.executors["opencode@mac"] is executor
-    state = await (await client.get("/api/state", headers=master)).json()
-    assert state["bodies"]["opencode@mac"]["state"] == "approved"
-    assert state["bodies"]["opencode@mac"]["about"] == ""
-    # The part's own key was not replaced by the refused claim.
-    assert (await client.get("/api/skills", headers=agent)).status == 200
-    await _close(room, client)
-
-
 async def test_a_machine_key_can_claim_its_own_untouched_pid(tmp_path):
     room, client, master, settings = await _open(tmp_path)
     given = await (await client.post("/api/pair", json={
@@ -2585,61 +2536,10 @@ async def test_a_window_cannot_point_the_brain_at_another_update_feed(tmp_path):
     await _close(room, client)
 
 
-async def test_a_second_knock_keeps_the_executor_and_its_job(tmp_path):
-    from heare.reach.remote import RemoteExecutor
-
-    (tmp_path / "parts.json").write_text('["opencode@mac"]', encoding="utf-8")
-    room, client, master, _ = await _open(
-        tmp_path,
-        make_executor=lambda i, n, a, m: RemoteExecutor(i, n, a, m, claim_wait_s=1.0))
-    hands = await _knock(client, master, "opencode@mac", ["executor"])
-    executor = room.core.executors["opencode@mac"]
-
-    task = room.core.delegate("зроби щось")
-    claim = await client.post("/api/executor/claim", json={},
-                              headers=hands)
-    job = (await claim.json())["id"]
-
-    again = await client.post("/api/bodies", json={
-        "v": PROTOCOL,
-        "channel": "opencode", "forms": ["executor"], "about": "код, оновлено",
-        "key": "opencode@mac", "host": "mac"}, headers=hands)
-    assert (await again.json())["approved"] is True
-    assert room.core.executors["opencode@mac"] is executor
-
-    answered = await client.post(f"/api/executor/{job}/result",
-                                 json={"status": "done", "result": "зроблено"},
-                                 headers=hands)
-    assert answered.status == 200 and (await answered.json())["ok"] is True
-    await room.until(lambda: task.status == "done")
-    assert task.result == "зроблено"
-    await _close(room, client)
-
-
 async def test_a_claim_without_a_part_key_is_refused(tmp_path):
     room, client, master, _ = await _open(tmp_path)
     refused = await client.post("/api/executor/claim", json={}, headers=master)
     assert refused.status == 404
-    await _close(room, client)
-
-
-async def test_two_machines_may_each_bring_hands_of_one_channel(tmp_path):
-    from heare.reach.remote import RemoteExecutor
-
-    room, client, master, settings = await _open(
-        tmp_path,
-        make_executor=lambda i, n, a, m: RemoteExecutor(i, n, a, m, claim_wait_s=0.5))
-    for name in ("server", "mac"):
-        machine = (await (await client.post("/api/pair", json={
-            "code": pair.make(Path(settings.pair_codes_file)),
-            "kind": "machine", "name": name})).json())["token"]
-        granted = await _knock(
-            client, {"X-Heare-Token": machine}, f"native-hands@{name}", ["executor"])
-        assert granted["X-Heare-Token"]
-    bodies = (await (await client.get("/api/state", headers=master)).json())["bodies"]
-    assert bodies["native-hands@server"]["state"] == "approved"
-    assert bodies["native-hands@mac"]["state"] == "approved"
-    assert {"native-hands@server", "native-hands@mac"} <= set(room.core.executors)
     await _close(room, client)
 
 
@@ -2716,99 +2616,6 @@ async def test_a_second_output_on_a_channel_is_still_refused(tmp_path):
         "key": "voice@mac"})
     assert second.status == 403
     assert "not your name" in await second.text()
-    await _close(room, client)
-
-
-async def test_a_hand_that_loses_its_agent_is_no_longer_an_executor(tmp_path):
-    from heare.reach.remote import RemoteExecutor
-
-    (tmp_path / "parts.json").write_text('["opencode@mac"]', encoding="utf-8")
-    room, client, master, _ = await _open(
-        tmp_path,
-        make_executor=lambda i, n, a, m: RemoteExecutor(i, n, a, m, claim_wait_s=0.5))
-    hands = await _knock(client, master, "opencode@mac", ["executor"])
-    assert "opencode@mac" in room.core.executors
-
-    clean = asyncio.create_task(client.post("/api/bodies", json={
-        "v": PROTOCOL,
-        "channel": "opencode", "forms": [], "about": "", "key": "opencode@mac",
-        "host": "mac"}, headers=hands))
-    for _ in range(100):
-        state = await (await client.get("/api/state", headers=master)).json()
-        if state["bodies"]["opencode@mac"]["state"] == "pending":
-            break
-        await asyncio.sleep(0.01)
-    assert state["bodies"]["opencode@mac"]["state"] == "pending"
-    await client.post("/api/bodies/opencode@mac/approve", headers=master)
-    assert (await (await clean).json())["approved"] is True
-    assert "opencode@mac" not in room.core.executors
-    await _close(room, client)
-
-
-async def test_forgetting_one_hand_leaves_its_twin_alone(tmp_path):
-    from heare.reach.remote import RemoteExecutor
-
-    room, client, master, settings = await _open(
-        tmp_path,
-        make_executor=lambda i, n, a, m: RemoteExecutor(i, n, a, m, claim_wait_s=0.5))
-    for name in ("server", "mac"):
-        machine = (await (await client.post("/api/pair", json={
-            "code": pair.make(Path(settings.pair_codes_file)),
-            "kind": "machine", "name": name})).json())["token"]
-        await _knock(client, {"X-Heare-Token": machine},
-                     f"native-hands@{name}", ["executor"])
-    assert {"native-hands@server", "native-hands@mac"} <= set(room.core.executors)
-
-    forgotten = await client.post("/api/bodies/native-hands@server/forget",
-                                  headers=master)
-    assert forgotten.status == 200
-    assert "native-hands@server" not in room.core.executors
-    assert "native-hands@mac" in room.core.executors
-    bodies = (await (await client.get("/api/state", headers=master)).json())["bodies"]
-    assert "native-hands@server" not in bodies
-    assert bodies["native-hands@mac"]["state"] == "approved"
-    await _close(room, client)
-
-
-async def test_forgetting_a_hand_ends_its_work(tmp_path):
-    from heare.core.i18n import _ as said_as
-    from heare.reach.remote import RemoteExecutor
-
-    (tmp_path / "parts.json").write_text('["opencode@mac"]', encoding="utf-8")
-    room, client, master, _ = await _open(
-        tmp_path,
-        make_executor=lambda i, n, a, m: RemoteExecutor(i, n, a, m, claim_wait_s=0.5))
-    await _knock(client, master, "opencode@mac", ["executor"])
-    hands = room.core.executors["opencode@mac"]
-
-    task = room.core.delegate("зроби щось")
-    await room.until(lambda: bool(hands._jobs))
-
-    forgotten = await client.post("/api/bodies/opencode@mac/forget", headers=master)
-
-    assert forgotten.status == 200
-    await room.until(lambda: task.status == "failed")
-    assert task.result == said_as(
-        "The hands on {where} are not connected.").format(where="mac")
-    assert "opencode@mac" not in room.core.executors
-    await _close(room, client)
-
-
-async def test_a_result_for_an_unknown_job_is_refused_and_logged(tmp_path, caplog):
-    from heare.reach.remote import RemoteExecutor
-
-    room, client, _, settings = await _open(tmp_path)
-    room.core.add_executor(RemoteExecutor("worker@bench", "worker", "робить усе", "bench"))
-    token = authlib.issue(Path(settings.part_tokens_file), "worker@bench")
-
-    with caplog.at_level(logging.WARNING, logger="heare.api.server"):
-        refused = await client.post(
-            "/api/executor/999/result",
-            json={"status": "done", "result": "нікому"},
-            headers={"X-Heare-Token": token})
-
-    assert refused.status == 404
-    assert any("unknown job 999" in record.message for record in caplog.records)
     await _close(room, client)
 
 
