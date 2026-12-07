@@ -6,6 +6,7 @@ license = "LicenseRef-PolyForm-Shield-1.0.0"
 dependencies = ["heare", "httpx>=0.27.0"]
 
 [project.scripts]
+heare-hands = "heare.hands:main"
 heare-native-hands = "heare.native_hands:main"
 heare-cli-hands = "heare.cli_hands:main"
 

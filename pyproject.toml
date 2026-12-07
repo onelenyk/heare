@@ -54,6 +54,7 @@ files = [
     "packages/heare/heare/reactive/tools",
     "packages/heare/heare/reactive/loops",
     "packages/heare/heare/reactive/agent/loop.py",
+    "packages/heare-hands/heare/hands.py",
 ]
 ignore_missing_imports = true
 check_untyped_defs = true
