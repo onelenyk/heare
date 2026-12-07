@@ -49,7 +49,9 @@ async def _open(tmp_path, *, facts=None, intents=None, memory_dir=None,
         build(room.core, settings, mind=mind, features=features,
               engine=room.extra.get("engine"),
               make_executor=make_executor)))
-    room.core.add_output(client.app["timeline"])
+    from heare.api.server import TIMELINE_KEY
+
+    room.core.add_output(client.app[TIMELINE_KEY])
     await client.start_server()
     token = (tmp_path / "token").read_text()
     return room, client, {"X-Heare-Token": token}, settings
