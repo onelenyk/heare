@@ -6,16 +6,10 @@ license = "LicenseRef-PolyForm-Shield-1.0.0"
 dependencies = [
     "heare-core",
     "heare-reach",
-    "heare-eyes",
-    "heare-sources",
-    "heare-voice",
     "heare-cli-hands",
     "heare-native-hands",
-    "heare-sim",
-    "heare-chat",
     "heare-brain",
     "heare-memory",
-    "heare-keeper",
     "heare-gateway",
     "heare-hub",
 ]
@@ -37,16 +31,10 @@ members = ["packages/*"]
 [tool.uv.sources]
 heare-core = { workspace = true }
 heare-reach = { workspace = true }
-heare-eyes = { workspace = true }
-heare-sources = { workspace = true }
-heare-voice = { workspace = true }
 heare-cli-hands = { workspace = true }
 heare-native-hands = { workspace = true }
-heare-sim = { workspace = true }
-heare-chat = { workspace = true }
 heare-brain = { workspace = true }
 heare-memory = { workspace = true }
-heare-keeper = { workspace = true }
 heare-gateway = { workspace = true }
 heare-hub = { workspace = true }
 

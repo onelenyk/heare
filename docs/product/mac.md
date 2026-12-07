@@ -18,11 +18,8 @@
   - нативні руки (`heare-native-hands`, [`native_hands.py`](../../packages/heare-native-hands/heare/native_hands.py)):
     прямі скіли хоста без вторинного LLM (`read_file`, `list_dir`, `grep`, `run`) і CLI
     `heare-bodies` ([`bodies.py`](../../packages/heare-native-hands/heare/bodies.py)) для виклику скілів підключених частин.
-- **обстановка** — що грає (CoreAudio); пізніше «що спереду», «чи людина
-  поруч» ([`surroundings/`](../../packages/heare-eyes/heare/surroundings/); нині лише «що
-  грає»).
-- **голос** — мікрофон і динамік, приглушення луни, кінець ходу, кивок
-  ([`channels/voice/`](../../packages/heare-voice/heare/channels/voice/)).
+- **обстановка** — раніше `heare-eyes` (`surroundings/`, видалено на користь вужчого ядра).
+- **голос** — раніше `heare-voice` (`channels/voice/`, видалено на користь вужчого ядра).
 
 ## Контракт
 
@@ -38,18 +35,10 @@
   в мінімальному `PATH` `launchd`), ізолює дім агента в `~/.heare/machine/omp/`
   (`agent_home` / `agent_env`), переносить лише `.gitconfig` і `.ssh` та фільтрує змінні
   середовища; `executor_cwd` — типова тека `~/heare-work`.
-- **Руки, голос і очі — окремі частини:** [`cli_hands.py`](../../packages/heare-cli-hands/heare/cli_hands.py),
-  [`native_hands.py`](../../packages/heare-native-hands/heare/native_hands.py),
-  [`voice.py`](../../packages/heare-voice/heare/voice.py),
-  [`eyes.py`](../../packages/heare-eyes/heare/eyes.py): кожна реєструється через `part.live`,
-  проходить схвалення і говорить із мозком по дроту. Очі шлють `note` — активний застосунок,
-  простій, що грає.
-- Мозок керує агентними руками через pull-чергу `/api/executor/*`, а прямими скілами
-  нативних рук — через `/api/skills*` (`call`).
-- **Наглядач (`heare-keeper`):** [`keeper.py`](../../packages/heare-keeper/heare/keeper.py) читає
-  `~/.heare/machine/parts/*/heare.json`, запускає команди з `run`, перезапускає з backoff
-  при падінні, паркує відхилені/забуті частини й зупиняє процес, коли маніфест прибрали.
-  Один процес замість окремих команд; на macOS — дитина застосунку `heare.app`.
+- **Руки — окремі частини:** [`cli_hands.py`](../../packages/heare-cli-hands/heare/cli_hands.py),
+  [`native_hands.py`](../../packages/heare-native-hands/heare/native_hands.py):
+  кожна реєструється через `part.live`, проходить схвалення і говорить із мозком через `/api/skills*` (`call`).
+- **Наглядач (`heare-keeper`):** раніше керував маніфестами `~/.heare/machine/parts/*/heare.json` (пакет видалено).
 - **Стійкість запуску:** частина при старті тримає життєвий цикл через `part.live` — **чекає
   мозку** і перепідключається після його перезапуску, тож одночасний старт мозку й частин
   не валить їх. Падіння запиту посеред рестарту мозку — Г1 у [clock.md](../archive/history/clock.md).

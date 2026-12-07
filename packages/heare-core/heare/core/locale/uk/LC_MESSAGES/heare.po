@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 17:42+0200\n"
+"POT-Creation-Date: 2026-12-07 20:16+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -400,9 +400,6 @@ msgstr "Мозок не відповідає на {url}"
 msgid "Allow {name}{detail}?"
 msgstr "Дозволити {name}{detail}?"
 
-msgid "put back the last change"
-msgstr "повернути останню зміну"
-
 msgid "what was done lately"
 msgstr "що робилося останнім часом"
 
@@ -566,30 +563,6 @@ msgstr "Яку саме справу? Спершу спитай руки, що �
 msgid "Asked the hands to go on with it."
 msgstr "Попросив руки продовжити її."
 
-msgid "Asked the hands to put it back."
-msgstr "Попросив руки повернути як було."
-
-msgid "Say when to remind you."
-msgstr "Скажи, коли нагадати."
-
-msgid "That time has passed."
-msgstr "Це вже минуло."
-
-msgid "I do not remind that far ahead."
-msgstr "Так далеко я не нагадую."
-
-msgid "What should I remind you of?"
-msgstr "Що саме нагадати?"
-
-msgid "Say which reminder to cancel."
-msgstr "Скажи, яке нагадування скасувати."
-
-msgid "Cancelled."
-msgstr "Скасував."
-
-msgid "I did not find that reminder."
-msgstr "Не знайшов такого нагадування."
-
 #, python-brace-format
 msgid "The hands on {where} are not connected."
 msgstr "Руки на {where} не на зв'язку."
@@ -611,21 +584,6 @@ msgstr "Зупинив."
 
 msgid "Nothing was running."
 msgstr "Нічого не було запущено."
-
-msgid "Print"
-msgstr "Друкувати"
-
-msgid "State"
-msgstr "Стан"
-
-msgid "listening to the terminal"
-msgstr "слухає термінал"
-
-msgid "silent"
-msgstr "мовчить"
-
-msgid "you: "
-msgstr "ти: "
 
 msgid "Type"
 msgstr "Тип"
@@ -718,10 +676,6 @@ msgid "Auto — asks nothing"
 msgstr "Авто — не питає нічого"
 
 #, python-brace-format
-msgid "I do not know that order: {verb}."
-msgstr "Не знаю такої команди: {verb}."
-
-#, python-brace-format
 msgid "unknown agent {kind}"
 msgstr "невідомий агент {kind}"
 
@@ -744,6 +698,9 @@ msgstr "Режим"
 
 msgid "Agent"
 msgstr "Агент"
+
+msgid "State"
+msgstr "Стан"
 
 msgid "waiting"
 msgstr "чекає"
@@ -783,17 +740,6 @@ msgstr "вхід…"
 
 msgid "will apply the settings once free"
 msgstr "застосую налаштування, щойно звільнюсь"
-
-#, python-brace-format
-msgid "taken {id}: {what}"
-msgstr "взято {id}: {what}"
-
-msgid "Could not branch the work."
-msgstr "Не вдалося відгалузити справу."
-
-#, python-brace-format
-msgid "done {id}: {status} {what}"
-msgstr "готово {id}: {status} {what}"
 
 #, python-brace-format
 msgid "hands: {name}"
@@ -909,18 +855,6 @@ msgstr "Ще чекаю: {who} просить дозволу. Дозволяєш
 #, python-brace-format
 msgid "{who} asks: {what}"
 msgstr "{who} питає: {what}"
-
-msgid "Look"
-msgstr "Дивитись"
-
-msgid "Sees"
-msgstr "Бачить"
-
-msgid "quiet"
-msgstr "тихо"
-
-msgid "eyes: looking around"
-msgstr "очі: дивлюсь навколо"
 
 msgid "Deliver"
 msgstr "Доставляти"
@@ -1657,6 +1591,9 @@ msgstr "3D-гра"
 msgid "cube · pause off screen"
 msgstr "куб · пауза поза екраном"
 
+msgid "quiet"
+msgstr "тихо"
+
 msgid "you are here"
 msgstr "ти тут"
 
@@ -1682,20 +1619,8 @@ msgstr "шукає в інтернеті"
 msgid "reading a web page"
 msgstr "читає вебсторінку"
 
-msgid "checking the reminders"
-msgstr "перевіряю нагадування"
-
 msgid "looking at a part"
 msgstr "дивлюсь на частину"
-
-msgid "looking at the screen"
-msgstr "дивлюсь на екран"
-
-msgid "setting a reminder"
-msgstr "ставлю нагадування"
-
-msgid "cancelling a reminder"
-msgstr "скасовую нагадування"
 
 msgid "scheduling a wakeup"
 msgstr "планує пробудження"
@@ -2615,274 +2540,6 @@ msgstr "у релізі немає {dmg} або {sums}"
 msgid "the app could not install the new version"
 msgstr "застосунок не зміг поставити нову версію"
 
-msgid "Role"
-msgstr "Роль"
-
-msgid "Ready"
-msgstr "Готово"
-
-msgid "thinking — the brain answers with it"
-msgstr "думати — ним відповідає мозок"
-
-msgid "hearing — it recognises the voice's speech"
-msgstr "чути — розпізнає мовлення голосу"
-
-msgid "first run"
-msgstr "перший запуск"
-
-msgid "Next →"
-msgstr "Далі →"
-
-msgid "This computer is…"
-msgstr "Цей комп'ютер — це…"
-
-msgid "The brain is memory and conversation. There is one; the parts can be on different machines."
-msgstr "Мозок — це пам'ять і розмова. Він один; частини можуть бути на різних машинах."
-
-msgid "https://my-brain.example"
-msgstr "https://мій-мозок.example"
-
-msgid "8 characters from the brain's page"
-msgstr "8 символів зі сторінки мозку"
-
-msgid "The brain's address"
-msgstr "Адреса мозку"
-
-msgid "The connection code — on the brain's page: ⚙ → Devices"
-msgstr "Код підключення — на сторінці мозку: ⚙ → Пристрої"
-
-msgid "The name the brain knows this computer by"
-msgstr "Ім'я, під яким мозок знає цей комп'ютер"
-
-msgid "Two computers may share a host name — give this one its own."
-msgstr "Два комп'ютери можуть мати однакове ім'я хоста — дай цьому своє."
-
-msgid "connecting…"
-msgstr "підключаюсь…"
-
-msgid "What heare hears, sees and acts with on this computer. They turn on and off at once — any time later too."
-msgstr "Те, чим heare чує, бачить і діє на цьому комп'ютері. Вмикаються й вимикаються одразу — будь-коли потім теж."
-
-msgid "This computer is only the brain: parts are usually not needed here, but they may be."
-msgstr "Цей комп'ютер — лише мозок: частини тут зазвичай не потрібні, але можна."
-
-msgid "The agent is opencode or Claude Code; the hands find it themselves, or say on their card what is missing."
-msgstr "Агент — opencode або Claude Code; руки знайдуть його самі, або скажуть на своїй картці, чого бракує."
-
-msgid "into Keychain"
-msgstr "в Keychain"
-
-msgid "in Keychain"
-msgstr "у Keychain"
-
-msgid "into the key store"
-msgstr "у сховище ключів"
-
-msgid "in the store"
-msgstr "у сховищі"
-
-#, python-brace-format
-msgid "heare's mind and hearing are cloud models. A key goes {into} this computer; I keep only one the provider accepted."
-msgstr "Розум і слух heare — у хмарних моделях. Ключ лягає {into} цього комп'ютера; зберігаю лише той, що провайдер прийняв."
-
-msgid "This computer needs no keys: the brain is elsewhere, and the voice is off."
-msgstr "Цьому комп'ютеру ключі не потрібні: мозок деінде, а голос вимкнено."
-
-msgid "✓ present (from the environment)"
-msgstr "✓ є (з оточення)"
-
-#, python-brace-format
-msgid "✓ present ({where})"
-msgstr "✓ є ({where})"
-
-msgid "where to get it"
-msgstr "де взяти"
-
-msgid "Replace"
-msgstr "Замінити"
-
-msgid "a new key, if needed"
-msgstr "новий ключ, якщо треба"
-
-msgid "asking the provider…"
-msgstr "питаю провайдера…"
-
-msgid "later is fine too — without a key this part stays silent"
-msgstr "можна й пізніше — без ключа ця частина мовчатиме"
-
-msgid "What else"
-msgstr "Що ще"
-
-msgid "Almost done"
-msgstr "Майже все"
-
-msgid "the microphone is off — turn it on in System Settings → Privacy & Security → Microphone"
-msgstr "мікрофон вимкнено — увімкни його: Системні налаштування → Конфіденційність і безпека → Мікрофон"
-
-msgid "the voice listens to you"
-msgstr "голос слухає тебе"
-
-msgid "heare comes up with the computer"
-msgstr "heare піднімається разом з комп'ютером"
-
-msgid "Permissions"
-msgstr "Дозволи"
-
-msgid "macOS asks for the microphone itself when the voice first listens"
-msgstr "мікрофон macOS попросить сам, коли голос уперше почне слухати"
-
-msgid "Access from outside"
-msgstr "Доступ ззовні"
-
-msgid " — your own domain, a phone from anywhere: soon"
-msgstr " — свій домен, телефон звідусіль: скоро"
-
-msgid "done — the parts connect to the brain"
-msgstr "готово — частини підключаються до мозку"
-
-msgid "Start using it"
-msgstr "Почати користуватись"
-
-msgid "the brain refused the key"
-msgstr "мозок відкинув ключ"
-
-msgid "the brain has no such route"
-msgstr "у мозку немає такого маршруту"
-
-msgid "the brain answered with an error"
-msgstr "мозок відповів помилкою"
-
-#, python-brace-format
-msgid "fell (code {code}) — {why}"
-msgstr "впала (код {code}) — {why}"
-
-#, python-brace-format
-msgid "fell (code {code})"
-msgstr "впала (код {code})"
-
-#, python-brace-format
-msgid "could not start {command}: {why}"
-msgstr "не вдалося запустити {command}: {why}"
-
-#, python-brace-format
-msgid "another keeper already runs on this computer (pid {pid}) — this one stops"
-msgstr "наглядач уже працює на цьому комп'ютері (pid {pid}) — цей зупиняється"
-
-msgid "this machine is paired again; its parts start"
-msgstr "цю машину спаровано знову; її частини стартують"
-
-msgid "settings changed; the parts restart"
-msgstr "налаштування змінилися; частини перезапускаються"
-
-msgid "All here"
-msgstr "Усе тут"
-
-msgid "the brain and the parts on this computer"
-msgstr "мозок і частини на цій машині"
-
-msgid "the brain is elsewhere; here are the parts"
-msgstr "мозок деінде; тут частини"
-
-msgid "Only the brain"
-msgstr "Лише мозок"
-
-msgid "the parts connect from other machines"
-msgstr "частини підключаються з інших машин"
-
-msgid "quick acts on the bodies: OLED, light, pins"
-msgstr "швидкі дії з тілами: OLED, світло, піни"
-
-msgid "only on a Mac"
-msgstr "лише на Mac"
-
-#, python-brace-format
-msgid "only on {where}"
-msgstr "лише на {where}"
-
-msgid "not installed on this machine"
-msgstr "не встановлена на цій машині"
-
-#, python-brace-format
-msgid "not switched on: {error}"
-msgstr "не ввімкнув: {error}"
-
-msgid "the brain no longer knows this machine — pair it again"
-msgstr "мозок більше не знає цю машину — спаруй її знову"
-
-msgid "unknown environment"
-msgstr "невідоме середовище"
-
-#, python-brace-format
-msgid "this machine is not connected to {name} yet — pair it with the brain's code"
-msgstr "ця машина ще не підключена до {name} — спаруй її кодом мозку"
-
-msgid "the code must be 8 characters"
-msgstr "код має бути 8 символів"
-
-#, python-brace-format
-msgid "the brain did not connect: {error}"
-msgstr "мозок не підключив: {error}"
-
-msgid "a machine with this name is already connected — forget it on the brain's page, or give this one another name"
-msgstr "машина з таким ім'ям уже підключена — забудь її на сторінці мозку або дай цій інше ім'я"
-
-msgid "another page does not control this form"
-msgstr "чужа сторінка не керує цією формою"
-
-msgid "no such page"
-msgstr "не знаю такої сторінки"
-
-msgid "JSON is needed"
-msgstr "потрібен JSON"
-
-msgid "no such action"
-msgstr "не знаю такої дії"
-
-msgid "could not read the request"
-msgstr "не розібрав запит"
-
-msgid "unknown part"
-msgstr "невідома частина"
-
-msgid "unknown role"
-msgstr "невідома роль"
-
-msgid "the address must start with http:// or https://"
-msgstr "адреса має починатися з http:// або https://"
-
-msgid "an unknown or empty key"
-msgstr "невідомий або порожній ключ"
-
-#, python-brace-format
-msgid "not saved: {error}"
-msgstr "не зберіг: {error}"
-
-msgid "an unknown key"
-msgstr "невідомий ключ"
-
-msgid "no such key in the environment"
-msgstr "немає такого ключа в оточенні"
-
-#, python-brace-format
-msgid "port {port} is taken — the settings page is unavailable: {error}"
-msgstr "порт {port} зайнятий — сторінка налаштувань недоступна: {error}"
-
-#, python-brace-format
-msgid "form: {address}"
-msgstr "форма: {address}"
-
-msgid "install.sh failed"
-msgstr "install.sh не спрацював"
-
-msgid "the new version did not start"
-msgstr "нова версія не запустилась"
-
-msgid "the new version did not install"
-msgstr "нова версія не встановилась"
-
-msgid "the brain did not answer after the update"
-msgstr "мозок не відповів після оновлення"
-
 msgid "you were saying"
 msgstr "ти казав"
 
@@ -2975,65 +2632,6 @@ msgstr "■ зупинено"
 #, python-brace-format
 msgid "  … {n} more lines"
 msgstr "  … ще {n} рядків"
-
-#, python-brace-format
-msgid "virtual board {name}"
-msgstr "віртуальна плата {name}"
-
-msgid "a virtual board's name; several are fine"
-msgstr "ім'я віртуальної плати; можна кілька"
-
-msgid "a board that also has a temperature sensor"
-msgstr "плата, що має ще й датчик температури"
-
-msgid "sources: looking at what is outside"
-msgstr "джерела: дивлюсь, що надворі"
-
-msgid "City"
-msgstr "Місто"
-
-msgid "Now"
-msgstr "Зараз"
-
-msgid "no connection to the weather, will try again"
-msgstr "немає зв'язку з погодою, спробую ще"
-
-msgid "city not found"
-msgstr "місто не знайдено"
-
-msgid "Sound"
-msgstr "Звук"
-
-msgid "Answers"
-msgstr "Відповідає"
-
-msgid "decides itself"
-msgstr "сам вирішує"
-
-msgid "only to its name"
-msgstr "лише на ім'я"
-
-msgid "Keep recordings"
-msgstr "Зберігати записи"
-
-msgid "hearing"
-msgstr "чує"
-
-msgid "paused"
-msgstr "на паузі"
-
-msgid "no recognition key: allow it on the page or add GROQ_API_KEY"
-msgstr "немає ключа розпізнавання: дозволь його на пульті або додай GROQ_API_KEY"
-
-msgid "I cannot hear — the microphone did not open. I need a restart."
-msgstr "я не чую — мікрофон не відкрився. Мене треба перезапустити."
-
-msgid "I cannot hear — the microphone gives only silence. Check the input level in Sound → Input, and heare in Privacy & Security → Microphone."
-msgstr "Я не чую — мікрофон дає саму тишу. Перевір рівень входу в «Звук → Вхід» і дозвіл heare у «Приватність і безпека → Мікрофон»."
-
-#, python-brace-format
-msgid "I stopped hearing {s} seconds ago — the microphone seems gone. I need a restart."
-msgstr "я перестав чути {s} секунд тому — схоже, зник мікрофон. Мене треба перезапустити."
 
 #~ msgid "This Mac"
 #~ msgstr "Цей Mac"
@@ -3400,4 +2998,379 @@ msgstr "я перестав чути {s} секунд тому — схоже, �
 
 #~ msgid "Login"
 #~ msgstr "Логін"
+
+#~ msgid "put back the last change"
+#~ msgstr "повернути останню зміну"
+
+#~ msgid "Asked the hands to put it back."
+#~ msgstr "Попросив руки повернути як було."
+
+#~ msgid "What should I remind you of?"
+#~ msgstr "Що саме нагадати?"
+
+#~ msgid "Say which reminder to cancel."
+#~ msgstr "Скажи, яке нагадування скасувати."
+
+#~ msgid "Cancelled."
+#~ msgstr "Скасував."
+
+#~ msgid "I did not find that reminder."
+#~ msgstr "Не знайшов такого нагадування."
+
+#~ msgid "Print"
+#~ msgstr "Друкувати"
+
+#~ msgid "listening to the terminal"
+#~ msgstr "слухає термінал"
+
+#~ msgid "silent"
+#~ msgstr "мовчить"
+
+#~ msgid "you: "
+#~ msgstr "ти: "
+
+#~ msgid "I do not know that order: {verb}."
+#~ msgstr "Не знаю такої команди: {verb}."
+
+#~ msgid "taken {id}: {what}"
+#~ msgstr "взято {id}: {what}"
+
+#~ msgid "Could not branch the work."
+#~ msgstr "Не вдалося відгалузити справу."
+
+#~ msgid "done {id}: {status} {what}"
+#~ msgstr "готово {id}: {status} {what}"
+
+#~ msgid "Look"
+#~ msgstr "Дивитись"
+
+#~ msgid "Sees"
+#~ msgstr "Бачить"
+
+#~ msgid "eyes: looking around"
+#~ msgstr "очі: дивлюсь навколо"
+
+#~ msgid "checking the reminders"
+#~ msgstr "перевіряю нагадування"
+
+#~ msgid "looking at the screen"
+#~ msgstr "дивлюсь на екран"
+
+#~ msgid "setting a reminder"
+#~ msgstr "ставлю нагадування"
+
+#~ msgid "cancelling a reminder"
+#~ msgstr "скасовую нагадування"
+
+#~ msgid "Role"
+#~ msgstr "Роль"
+
+#~ msgid "Ready"
+#~ msgstr "Готово"
+
+#~ msgid "thinking — the brain answers with it"
+#~ msgstr "думати — ним відповідає мозок"
+
+#~ msgid "hearing — it recognises the voice's speech"
+#~ msgstr "чути — розпізнає мовлення голосу"
+
+#~ msgid "first run"
+#~ msgstr "перший запуск"
+
+#~ msgid "Next →"
+#~ msgstr "Далі →"
+
+#~ msgid "This computer is…"
+#~ msgstr "Цей комп'ютер — це…"
+
+#~ msgid "The brain is memory and conversation. There is one; the parts can be on different machines."
+#~ msgstr "Мозок — це пам'ять і розмова. Він один; частини можуть бути на різних машинах."
+
+#~ msgid "https://my-brain.example"
+#~ msgstr "https://мій-мозок.example"
+
+#~ msgid "8 characters from the brain's page"
+#~ msgstr "8 символів зі сторінки мозку"
+
+#~ msgid "The brain's address"
+#~ msgstr "Адреса мозку"
+
+#~ msgid "The connection code — on the brain's page: ⚙ → Devices"
+#~ msgstr "Код підключення — на сторінці мозку: ⚙ → Пристрої"
+
+#~ msgid "The name the brain knows this computer by"
+#~ msgstr "Ім'я, під яким мозок знає цей комп'ютер"
+
+#~ msgid "Two computers may share a host name — give this one its own."
+#~ msgstr "Два комп'ютери можуть мати однакове ім'я хоста — дай цьому своє."
+
+#~ msgid "connecting…"
+#~ msgstr "підключаюсь…"
+
+#~ msgid "What heare hears, sees and acts with on this computer. They turn on and off at once — any time later too."
+#~ msgstr "Те, чим heare чує, бачить і діє на цьому комп'ютері. Вмикаються й вимикаються одразу — будь-коли потім теж."
+
+#~ msgid "This computer is only the brain: parts are usually not needed here, but they may be."
+#~ msgstr "Цей комп'ютер — лише мозок: частини тут зазвичай не потрібні, але можна."
+
+#~ msgid "The agent is opencode or Claude Code; the hands find it themselves, or say on their card what is missing."
+#~ msgstr "Агент — opencode або Claude Code; руки знайдуть його самі, або скажуть на своїй картці, чого бракує."
+
+#~ msgid "into Keychain"
+#~ msgstr "в Keychain"
+
+#~ msgid "in Keychain"
+#~ msgstr "у Keychain"
+
+#~ msgid "into the key store"
+#~ msgstr "у сховище ключів"
+
+#~ msgid "in the store"
+#~ msgstr "у сховищі"
+
+#~ msgid "heare's mind and hearing are cloud models. A key goes {into} this computer; I keep only one the provider accepted."
+#~ msgstr "Розум і слух heare — у хмарних моделях. Ключ лягає {into} цього комп'ютера; зберігаю лише той, що провайдер прийняв."
+
+#~ msgid "This computer needs no keys: the brain is elsewhere, and the voice is off."
+#~ msgstr "Цьому комп'ютеру ключі не потрібні: мозок деінде, а голос вимкнено."
+
+#~ msgid "✓ present (from the environment)"
+#~ msgstr "✓ є (з оточення)"
+
+#~ msgid "✓ present ({where})"
+#~ msgstr "✓ є ({where})"
+
+#~ msgid "where to get it"
+#~ msgstr "де взяти"
+
+#~ msgid "Replace"
+#~ msgstr "Замінити"
+
+#~ msgid "a new key, if needed"
+#~ msgstr "новий ключ, якщо треба"
+
+#~ msgid "asking the provider…"
+#~ msgstr "питаю провайдера…"
+
+#~ msgid "later is fine too — without a key this part stays silent"
+#~ msgstr "можна й пізніше — без ключа ця частина мовчатиме"
+
+#~ msgid "What else"
+#~ msgstr "Що ще"
+
+#~ msgid "Almost done"
+#~ msgstr "Майже все"
+
+#~ msgid "the microphone is off — turn it on in System Settings → Privacy & Security → Microphone"
+#~ msgstr "мікрофон вимкнено — увімкни його: Системні налаштування → Конфіденційність і безпека → Мікрофон"
+
+#~ msgid "the voice listens to you"
+#~ msgstr "голос слухає тебе"
+
+#~ msgid "heare comes up with the computer"
+#~ msgstr "heare піднімається разом з комп'ютером"
+
+#~ msgid "Permissions"
+#~ msgstr "Дозволи"
+
+#~ msgid "macOS asks for the microphone itself when the voice first listens"
+#~ msgstr "мікрофон macOS попросить сам, коли голос уперше почне слухати"
+
+#~ msgid "Access from outside"
+#~ msgstr "Доступ ззовні"
+
+#~ msgid " — your own domain, a phone from anywhere: soon"
+#~ msgstr " — свій домен, телефон звідусіль: скоро"
+
+#~ msgid "done — the parts connect to the brain"
+#~ msgstr "готово — частини підключаються до мозку"
+
+#~ msgid "Start using it"
+#~ msgstr "Почати користуватись"
+
+#~ msgid "the brain refused the key"
+#~ msgstr "мозок відкинув ключ"
+
+#~ msgid "the brain has no such route"
+#~ msgstr "у мозку немає такого маршруту"
+
+#~ msgid "the brain answered with an error"
+#~ msgstr "мозок відповів помилкою"
+
+#~ msgid "fell (code {code}) — {why}"
+#~ msgstr "впала (код {code}) — {why}"
+
+#~ msgid "fell (code {code})"
+#~ msgstr "впала (код {code})"
+
+#~ msgid "could not start {command}: {why}"
+#~ msgstr "не вдалося запустити {command}: {why}"
+
+#~ msgid "another keeper already runs on this computer (pid {pid}) — this one stops"
+#~ msgstr "наглядач уже працює на цьому комп'ютері (pid {pid}) — цей зупиняється"
+
+#~ msgid "this machine is paired again; its parts start"
+#~ msgstr "цю машину спаровано знову; її частини стартують"
+
+#~ msgid "settings changed; the parts restart"
+#~ msgstr "налаштування змінилися; частини перезапускаються"
+
+#~ msgid "All here"
+#~ msgstr "Усе тут"
+
+#~ msgid "the brain and the parts on this computer"
+#~ msgstr "мозок і частини на цій машині"
+
+#~ msgid "the brain is elsewhere; here are the parts"
+#~ msgstr "мозок деінде; тут частини"
+
+#~ msgid "Only the brain"
+#~ msgstr "Лише мозок"
+
+#~ msgid "the parts connect from other machines"
+#~ msgstr "частини підключаються з інших машин"
+
+#~ msgid "quick acts on the bodies: OLED, light, pins"
+#~ msgstr "швидкі дії з тілами: OLED, світло, піни"
+
+#~ msgid "only on a Mac"
+#~ msgstr "лише на Mac"
+
+#~ msgid "only on {where}"
+#~ msgstr "лише на {where}"
+
+#~ msgid "not installed on this machine"
+#~ msgstr "не встановлена на цій машині"
+
+#~ msgid "not switched on: {error}"
+#~ msgstr "не ввімкнув: {error}"
+
+#~ msgid "the brain no longer knows this machine — pair it again"
+#~ msgstr "мозок більше не знає цю машину — спаруй її знову"
+
+#~ msgid "unknown environment"
+#~ msgstr "невідоме середовище"
+
+#~ msgid "this machine is not connected to {name} yet — pair it with the brain's code"
+#~ msgstr "ця машина ще не підключена до {name} — спаруй її кодом мозку"
+
+#~ msgid "the code must be 8 characters"
+#~ msgstr "код має бути 8 символів"
+
+#~ msgid "the brain did not connect: {error}"
+#~ msgstr "мозок не підключив: {error}"
+
+#~ msgid "a machine with this name is already connected — forget it on the brain's page, or give this one another name"
+#~ msgstr "машина з таким ім'ям уже підключена — забудь її на сторінці мозку або дай цій інше ім'я"
+
+#~ msgid "another page does not control this form"
+#~ msgstr "чужа сторінка не керує цією формою"
+
+#~ msgid "no such page"
+#~ msgstr "не знаю такої сторінки"
+
+#~ msgid "JSON is needed"
+#~ msgstr "потрібен JSON"
+
+#~ msgid "no such action"
+#~ msgstr "не знаю такої дії"
+
+#~ msgid "could not read the request"
+#~ msgstr "не розібрав запит"
+
+#~ msgid "unknown part"
+#~ msgstr "невідома частина"
+
+#~ msgid "unknown role"
+#~ msgstr "невідома роль"
+
+#~ msgid "the address must start with http:// or https://"
+#~ msgstr "адреса має починатися з http:// або https://"
+
+#~ msgid "an unknown or empty key"
+#~ msgstr "невідомий або порожній ключ"
+
+#~ msgid "not saved: {error}"
+#~ msgstr "не зберіг: {error}"
+
+#~ msgid "an unknown key"
+#~ msgstr "невідомий ключ"
+
+#~ msgid "no such key in the environment"
+#~ msgstr "немає такого ключа в оточенні"
+
+#~ msgid "port {port} is taken — the settings page is unavailable: {error}"
+#~ msgstr "порт {port} зайнятий — сторінка налаштувань недоступна: {error}"
+
+#~ msgid "form: {address}"
+#~ msgstr "форма: {address}"
+
+#~ msgid "install.sh failed"
+#~ msgstr "install.sh не спрацював"
+
+#~ msgid "the new version did not start"
+#~ msgstr "нова версія не запустилась"
+
+#~ msgid "the new version did not install"
+#~ msgstr "нова версія не встановилась"
+
+#~ msgid "the brain did not answer after the update"
+#~ msgstr "мозок не відповів після оновлення"
+
+#~ msgid "virtual board {name}"
+#~ msgstr "віртуальна плата {name}"
+
+#~ msgid "a virtual board's name; several are fine"
+#~ msgstr "ім'я віртуальної плати; можна кілька"
+
+#~ msgid "a board that also has a temperature sensor"
+#~ msgstr "плата, що має ще й датчик температури"
+
+#~ msgid "sources: looking at what is outside"
+#~ msgstr "джерела: дивлюсь, що надворі"
+
+#~ msgid "City"
+#~ msgstr "Місто"
+
+#~ msgid "Now"
+#~ msgstr "Зараз"
+
+#~ msgid "no connection to the weather, will try again"
+#~ msgstr "немає зв'язку з погодою, спробую ще"
+
+#~ msgid "city not found"
+#~ msgstr "місто не знайдено"
+
+#~ msgid "Sound"
+#~ msgstr "Звук"
+
+#~ msgid "Answers"
+#~ msgstr "Відповідає"
+
+#~ msgid "decides itself"
+#~ msgstr "сам вирішує"
+
+#~ msgid "only to its name"
+#~ msgstr "лише на ім'я"
+
+#~ msgid "Keep recordings"
+#~ msgstr "Зберігати записи"
+
+#~ msgid "hearing"
+#~ msgstr "чує"
+
+#~ msgid "paused"
+#~ msgstr "на паузі"
+
+#~ msgid "no recognition key: allow it on the page or add GROQ_API_KEY"
+#~ msgstr "немає ключа розпізнавання: дозволь його на пульті або додай GROQ_API_KEY"
+
+#~ msgid "I cannot hear — the microphone did not open. I need a restart."
+#~ msgstr "я не чую — мікрофон не відкрився. Мене треба перезапустити."
+
+#~ msgid "I cannot hear — the microphone gives only silence. Check the input level in Sound → Input, and heare in Privacy & Security → Microphone."
+#~ msgstr "Я не чую — мікрофон дає саму тишу. Перевір рівень входу в «Звук → Вхід» і дозвіл heare у «Приватність і безпека → Мікрофон»."
+
+#~ msgid "I stopped hearing {s} seconds ago — the microphone seems gone. I need a restart."
+#~ msgstr "я перестав чути {s} секунд тому — схоже, зник мікрофон. Мене треба перезапустити."
 

@@ -39,19 +39,12 @@ MAY_SPEAK = {
     "heare-brain/heare/reactive/agent/language/promises.py": "how the person's language promises",
     "heare-memory/heare/memory/when.py": "dates as the person says them",
     "heare-memory/heare/memory/fts.py": "how the person's words decline, for search",
-    "heare-voice/heare/channels/voice/hallucinations.py": "what the recogniser makes up in that language",
-    "heare-voice/heare/channels/voice/wake_phrases.py": "the person's wake phrases",
-    "heare-voice/heare/channels/voice/turn.py": "words that do not end a turn",
-    "heare-voice/heare/channels/voice/language.py": "telling the languages apart",
-    "heare-voice/heare/channels/voice/channel.py": "a letter to pick a voice by",
     "heare-brain/heare/reactive/agent/prompt/persona.py": "the default name, a word the person says",
-    "heare-eyes/heare/surroundings/sense.py": "macOS window titles, as macOS writes them",
     # Examples of the owner's words and of the answer in their language.
     "heare-brain/heare/reactive/agent/judge.py": "examples of the owner's words",
     "heare-memory/heare/memory/review.py": "examples of the owner's words",
     # Data, as it is.
     "heare-memory/heare/memory/persist.py": "the mark old rows still carry",
-    "heare-sources/heare/sources.py": "the default city, a name",
     # Not yet: the recall answer is built with when.py's Ukrainian dates.
     "heare-memory/heare/memory/search.py": "the Ukrainian fallback of recall's answer",
 }
@@ -99,7 +92,6 @@ def test_everything_allowed_to_speak_still_exists():
 PAGES = [
     PACKAGES / "heare-hub/heare/api/page.html",
     PACKAGES / "heare-hub/heare/api/page.js",
-    PACKAGES / "heare-keeper/heare/installer.html",
     *sorted((ROOT / "apps/mac/Sources").rglob("*.swift")),
     *sorted(p for p in (ROOT / "apps/mobile").rglob("*.kt")
             if ("/src/main" in str(p) or "/src/commonMain" in str(p))
@@ -131,7 +123,7 @@ def extracted(tmp_path_factory) -> set[str]:
     with pot.open("rb") as handle:
         found = {m.id if isinstance(m.id, str) else m.id[0] for m in read_po(handle) if m.id}
     # A finder that finds nothing would pass every check below.
-    assert {"Stopped.", "Machines", "Next →", "Open heare"} <= found
+    assert {"Stopped.", "Machines", "Open heare"} <= found
     return found
 
 

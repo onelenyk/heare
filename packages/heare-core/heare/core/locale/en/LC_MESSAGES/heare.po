@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 17:42+0200\n"
+"POT-Creation-Date: 2026-12-07 20:16+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -400,9 +400,6 @@ msgstr ""
 msgid "Allow {name}{detail}?"
 msgstr ""
 
-msgid "put back the last change"
-msgstr ""
-
 msgid "what was done lately"
 msgstr ""
 
@@ -566,30 +563,6 @@ msgstr ""
 msgid "Asked the hands to go on with it."
 msgstr ""
 
-msgid "Asked the hands to put it back."
-msgstr ""
-
-msgid "Say when to remind you."
-msgstr ""
-
-msgid "That time has passed."
-msgstr ""
-
-msgid "I do not remind that far ahead."
-msgstr ""
-
-msgid "What should I remind you of?"
-msgstr ""
-
-msgid "Say which reminder to cancel."
-msgstr ""
-
-msgid "Cancelled."
-msgstr ""
-
-msgid "I did not find that reminder."
-msgstr ""
-
 #, python-brace-format
 msgid "The hands on {where} are not connected."
 msgstr ""
@@ -610,21 +583,6 @@ msgid "Stopped."
 msgstr ""
 
 msgid "Nothing was running."
-msgstr ""
-
-msgid "Print"
-msgstr ""
-
-msgid "State"
-msgstr ""
-
-msgid "listening to the terminal"
-msgstr ""
-
-msgid "silent"
-msgstr ""
-
-msgid "you: "
 msgstr ""
 
 msgid "Type"
@@ -718,10 +676,6 @@ msgid "Auto — asks nothing"
 msgstr ""
 
 #, python-brace-format
-msgid "I do not know that order: {verb}."
-msgstr ""
-
-#, python-brace-format
 msgid "unknown agent {kind}"
 msgstr ""
 
@@ -743,6 +697,9 @@ msgid "Mode"
 msgstr ""
 
 msgid "Agent"
+msgstr ""
+
+msgid "State"
 msgstr ""
 
 msgid "waiting"
@@ -782,17 +739,6 @@ msgid "signing in…"
 msgstr ""
 
 msgid "will apply the settings once free"
-msgstr ""
-
-#, python-brace-format
-msgid "taken {id}: {what}"
-msgstr ""
-
-msgid "Could not branch the work."
-msgstr ""
-
-#, python-brace-format
-msgid "done {id}: {status} {what}"
 msgstr ""
 
 #, python-brace-format
@@ -908,18 +854,6 @@ msgstr ""
 
 #, python-brace-format
 msgid "{who} asks: {what}"
-msgstr ""
-
-msgid "Look"
-msgstr ""
-
-msgid "Sees"
-msgstr ""
-
-msgid "quiet"
-msgstr ""
-
-msgid "eyes: looking around"
 msgstr ""
 
 msgid "Deliver"
@@ -1655,6 +1589,9 @@ msgstr ""
 msgid "cube · pause off screen"
 msgstr ""
 
+msgid "quiet"
+msgstr ""
+
 msgid "you are here"
 msgstr ""
 
@@ -1680,19 +1617,7 @@ msgstr ""
 msgid "reading a web page"
 msgstr ""
 
-msgid "checking the reminders"
-msgstr ""
-
 msgid "looking at a part"
-msgstr ""
-
-msgid "looking at the screen"
-msgstr ""
-
-msgid "setting a reminder"
-msgstr ""
-
-msgid "cancelling a reminder"
 msgstr ""
 
 msgid "scheduling a wakeup"
@@ -2604,274 +2529,6 @@ msgstr ""
 msgid "the app could not install the new version"
 msgstr ""
 
-msgid "Role"
-msgstr ""
-
-msgid "Ready"
-msgstr ""
-
-msgid "thinking — the brain answers with it"
-msgstr ""
-
-msgid "hearing — it recognises the voice's speech"
-msgstr ""
-
-msgid "first run"
-msgstr ""
-
-msgid "Next →"
-msgstr ""
-
-msgid "This computer is…"
-msgstr ""
-
-msgid "The brain is memory and conversation. There is one; the parts can be on different machines."
-msgstr ""
-
-msgid "https://my-brain.example"
-msgstr ""
-
-msgid "8 characters from the brain's page"
-msgstr ""
-
-msgid "The brain's address"
-msgstr ""
-
-msgid "The connection code — on the brain's page: ⚙ → Devices"
-msgstr ""
-
-msgid "The name the brain knows this computer by"
-msgstr ""
-
-msgid "Two computers may share a host name — give this one its own."
-msgstr ""
-
-msgid "connecting…"
-msgstr ""
-
-msgid "What heare hears, sees and acts with on this computer. They turn on and off at once — any time later too."
-msgstr ""
-
-msgid "This computer is only the brain: parts are usually not needed here, but they may be."
-msgstr ""
-
-msgid "The agent is opencode or Claude Code; the hands find it themselves, or say on their card what is missing."
-msgstr ""
-
-msgid "into Keychain"
-msgstr ""
-
-msgid "in Keychain"
-msgstr ""
-
-msgid "into the key store"
-msgstr ""
-
-msgid "in the store"
-msgstr ""
-
-#, python-brace-format
-msgid "heare's mind and hearing are cloud models. A key goes {into} this computer; I keep only one the provider accepted."
-msgstr ""
-
-msgid "This computer needs no keys: the brain is elsewhere, and the voice is off."
-msgstr ""
-
-msgid "✓ present (from the environment)"
-msgstr ""
-
-#, python-brace-format
-msgid "✓ present ({where})"
-msgstr ""
-
-msgid "where to get it"
-msgstr ""
-
-msgid "Replace"
-msgstr ""
-
-msgid "a new key, if needed"
-msgstr ""
-
-msgid "asking the provider…"
-msgstr ""
-
-msgid "later is fine too — without a key this part stays silent"
-msgstr ""
-
-msgid "What else"
-msgstr ""
-
-msgid "Almost done"
-msgstr ""
-
-msgid "the microphone is off — turn it on in System Settings → Privacy & Security → Microphone"
-msgstr ""
-
-msgid "the voice listens to you"
-msgstr ""
-
-msgid "heare comes up with the computer"
-msgstr ""
-
-msgid "Permissions"
-msgstr ""
-
-msgid "macOS asks for the microphone itself when the voice first listens"
-msgstr ""
-
-msgid "Access from outside"
-msgstr ""
-
-msgid " — your own domain, a phone from anywhere: soon"
-msgstr ""
-
-msgid "done — the parts connect to the brain"
-msgstr ""
-
-msgid "Start using it"
-msgstr ""
-
-msgid "the brain refused the key"
-msgstr ""
-
-msgid "the brain has no such route"
-msgstr ""
-
-msgid "the brain answered with an error"
-msgstr ""
-
-#, python-brace-format
-msgid "fell (code {code}) — {why}"
-msgstr ""
-
-#, python-brace-format
-msgid "fell (code {code})"
-msgstr ""
-
-#, python-brace-format
-msgid "could not start {command}: {why}"
-msgstr ""
-
-#, python-brace-format
-msgid "another keeper already runs on this computer (pid {pid}) — this one stops"
-msgstr ""
-
-msgid "this machine is paired again; its parts start"
-msgstr ""
-
-msgid "settings changed; the parts restart"
-msgstr ""
-
-msgid "All here"
-msgstr ""
-
-msgid "the brain and the parts on this computer"
-msgstr ""
-
-msgid "the brain is elsewhere; here are the parts"
-msgstr ""
-
-msgid "Only the brain"
-msgstr ""
-
-msgid "the parts connect from other machines"
-msgstr ""
-
-msgid "quick acts on the bodies: OLED, light, pins"
-msgstr ""
-
-msgid "only on a Mac"
-msgstr ""
-
-#, python-brace-format
-msgid "only on {where}"
-msgstr ""
-
-msgid "not installed on this machine"
-msgstr ""
-
-#, python-brace-format
-msgid "not switched on: {error}"
-msgstr ""
-
-msgid "the brain no longer knows this machine — pair it again"
-msgstr ""
-
-msgid "unknown environment"
-msgstr ""
-
-#, python-brace-format
-msgid "this machine is not connected to {name} yet — pair it with the brain's code"
-msgstr ""
-
-msgid "the code must be 8 characters"
-msgstr ""
-
-#, python-brace-format
-msgid "the brain did not connect: {error}"
-msgstr ""
-
-msgid "a machine with this name is already connected — forget it on the brain's page, or give this one another name"
-msgstr ""
-
-msgid "another page does not control this form"
-msgstr ""
-
-msgid "no such page"
-msgstr ""
-
-msgid "JSON is needed"
-msgstr ""
-
-msgid "no such action"
-msgstr ""
-
-msgid "could not read the request"
-msgstr ""
-
-msgid "unknown part"
-msgstr ""
-
-msgid "unknown role"
-msgstr ""
-
-msgid "the address must start with http:// or https://"
-msgstr ""
-
-msgid "an unknown or empty key"
-msgstr ""
-
-#, python-brace-format
-msgid "not saved: {error}"
-msgstr ""
-
-msgid "an unknown key"
-msgstr ""
-
-msgid "no such key in the environment"
-msgstr ""
-
-#, python-brace-format
-msgid "port {port} is taken — the settings page is unavailable: {error}"
-msgstr ""
-
-#, python-brace-format
-msgid "form: {address}"
-msgstr ""
-
-msgid "install.sh failed"
-msgstr ""
-
-msgid "the new version did not start"
-msgstr ""
-
-msgid "the new version did not install"
-msgstr ""
-
-msgid "the brain did not answer after the update"
-msgstr ""
-
 msgid "you were saying"
 msgstr ""
 
@@ -2963,65 +2620,6 @@ msgstr ""
 
 #, python-brace-format
 msgid "  … {n} more lines"
-msgstr ""
-
-#, python-brace-format
-msgid "virtual board {name}"
-msgstr ""
-
-msgid "a virtual board's name; several are fine"
-msgstr ""
-
-msgid "a board that also has a temperature sensor"
-msgstr ""
-
-msgid "sources: looking at what is outside"
-msgstr ""
-
-msgid "City"
-msgstr ""
-
-msgid "Now"
-msgstr ""
-
-msgid "no connection to the weather, will try again"
-msgstr ""
-
-msgid "city not found"
-msgstr ""
-
-msgid "Sound"
-msgstr ""
-
-msgid "Answers"
-msgstr ""
-
-msgid "decides itself"
-msgstr ""
-
-msgid "only to its name"
-msgstr ""
-
-msgid "Keep recordings"
-msgstr ""
-
-msgid "hearing"
-msgstr ""
-
-msgid "paused"
-msgstr ""
-
-msgid "no recognition key: allow it on the page or add GROQ_API_KEY"
-msgstr ""
-
-msgid "I cannot hear — the microphone did not open. I need a restart."
-msgstr ""
-
-msgid "I cannot hear — the microphone gives only silence. Check the input level in Sound → Input, and heare in Privacy & Security → Microphone."
-msgstr ""
-
-#, python-brace-format
-msgid "I stopped hearing {s} seconds ago — the microphone seems gone. I need a restart."
 msgstr ""
 
 #~ msgid "This Mac"
@@ -3391,5 +2989,380 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "Login"
+#~ msgstr ""
+
+#~ msgid "put back the last change"
+#~ msgstr ""
+
+#~ msgid "Asked the hands to put it back."
+#~ msgstr ""
+
+#~ msgid "What should I remind you of?"
+#~ msgstr ""
+
+#~ msgid "Say which reminder to cancel."
+#~ msgstr ""
+
+#~ msgid "Cancelled."
+#~ msgstr ""
+
+#~ msgid "I did not find that reminder."
+#~ msgstr ""
+
+#~ msgid "Print"
+#~ msgstr ""
+
+#~ msgid "listening to the terminal"
+#~ msgstr ""
+
+#~ msgid "silent"
+#~ msgstr ""
+
+#~ msgid "you: "
+#~ msgstr ""
+
+#~ msgid "I do not know that order: {verb}."
+#~ msgstr ""
+
+#~ msgid "taken {id}: {what}"
+#~ msgstr ""
+
+#~ msgid "Could not branch the work."
+#~ msgstr ""
+
+#~ msgid "done {id}: {status} {what}"
+#~ msgstr ""
+
+#~ msgid "Look"
+#~ msgstr ""
+
+#~ msgid "Sees"
+#~ msgstr ""
+
+#~ msgid "eyes: looking around"
+#~ msgstr ""
+
+#~ msgid "checking the reminders"
+#~ msgstr ""
+
+#~ msgid "looking at the screen"
+#~ msgstr ""
+
+#~ msgid "setting a reminder"
+#~ msgstr ""
+
+#~ msgid "cancelling a reminder"
+#~ msgstr ""
+
+#~ msgid "Role"
+#~ msgstr ""
+
+#~ msgid "Ready"
+#~ msgstr ""
+
+#~ msgid "thinking — the brain answers with it"
+#~ msgstr ""
+
+#~ msgid "hearing — it recognises the voice's speech"
+#~ msgstr ""
+
+#~ msgid "first run"
+#~ msgstr ""
+
+#~ msgid "Next →"
+#~ msgstr ""
+
+#~ msgid "This computer is…"
+#~ msgstr ""
+
+#~ msgid "The brain is memory and conversation. There is one; the parts can be on different machines."
+#~ msgstr ""
+
+#~ msgid "https://my-brain.example"
+#~ msgstr ""
+
+#~ msgid "8 characters from the brain's page"
+#~ msgstr ""
+
+#~ msgid "The brain's address"
+#~ msgstr ""
+
+#~ msgid "The connection code — on the brain's page: ⚙ → Devices"
+#~ msgstr ""
+
+#~ msgid "The name the brain knows this computer by"
+#~ msgstr ""
+
+#~ msgid "Two computers may share a host name — give this one its own."
+#~ msgstr ""
+
+#~ msgid "connecting…"
+#~ msgstr ""
+
+#~ msgid "What heare hears, sees and acts with on this computer. They turn on and off at once — any time later too."
+#~ msgstr ""
+
+#~ msgid "This computer is only the brain: parts are usually not needed here, but they may be."
+#~ msgstr ""
+
+#~ msgid "The agent is opencode or Claude Code; the hands find it themselves, or say on their card what is missing."
+#~ msgstr ""
+
+#~ msgid "into Keychain"
+#~ msgstr ""
+
+#~ msgid "in Keychain"
+#~ msgstr ""
+
+#~ msgid "into the key store"
+#~ msgstr ""
+
+#~ msgid "in the store"
+#~ msgstr ""
+
+#~ msgid "heare's mind and hearing are cloud models. A key goes {into} this computer; I keep only one the provider accepted."
+#~ msgstr ""
+
+#~ msgid "This computer needs no keys: the brain is elsewhere, and the voice is off."
+#~ msgstr ""
+
+#~ msgid "✓ present (from the environment)"
+#~ msgstr ""
+
+#~ msgid "✓ present ({where})"
+#~ msgstr ""
+
+#~ msgid "where to get it"
+#~ msgstr ""
+
+#~ msgid "Replace"
+#~ msgstr ""
+
+#~ msgid "a new key, if needed"
+#~ msgstr ""
+
+#~ msgid "asking the provider…"
+#~ msgstr ""
+
+#~ msgid "later is fine too — without a key this part stays silent"
+#~ msgstr ""
+
+#~ msgid "What else"
+#~ msgstr ""
+
+#~ msgid "Almost done"
+#~ msgstr ""
+
+#~ msgid "the microphone is off — turn it on in System Settings → Privacy & Security → Microphone"
+#~ msgstr ""
+
+#~ msgid "the voice listens to you"
+#~ msgstr ""
+
+#~ msgid "heare comes up with the computer"
+#~ msgstr ""
+
+#~ msgid "Permissions"
+#~ msgstr ""
+
+#~ msgid "macOS asks for the microphone itself when the voice first listens"
+#~ msgstr ""
+
+#~ msgid "Access from outside"
+#~ msgstr ""
+
+#~ msgid " — your own domain, a phone from anywhere: soon"
+#~ msgstr ""
+
+#~ msgid "done — the parts connect to the brain"
+#~ msgstr ""
+
+#~ msgid "Start using it"
+#~ msgstr ""
+
+#~ msgid "the brain refused the key"
+#~ msgstr ""
+
+#~ msgid "the brain has no such route"
+#~ msgstr ""
+
+#~ msgid "the brain answered with an error"
+#~ msgstr ""
+
+#~ msgid "fell (code {code}) — {why}"
+#~ msgstr ""
+
+#~ msgid "fell (code {code})"
+#~ msgstr ""
+
+#~ msgid "could not start {command}: {why}"
+#~ msgstr ""
+
+#~ msgid "another keeper already runs on this computer (pid {pid}) — this one stops"
+#~ msgstr ""
+
+#~ msgid "this machine is paired again; its parts start"
+#~ msgstr ""
+
+#~ msgid "settings changed; the parts restart"
+#~ msgstr ""
+
+#~ msgid "All here"
+#~ msgstr ""
+
+#~ msgid "the brain and the parts on this computer"
+#~ msgstr ""
+
+#~ msgid "the brain is elsewhere; here are the parts"
+#~ msgstr ""
+
+#~ msgid "Only the brain"
+#~ msgstr ""
+
+#~ msgid "the parts connect from other machines"
+#~ msgstr ""
+
+#~ msgid "quick acts on the bodies: OLED, light, pins"
+#~ msgstr ""
+
+#~ msgid "only on a Mac"
+#~ msgstr ""
+
+#~ msgid "only on {where}"
+#~ msgstr ""
+
+#~ msgid "not installed on this machine"
+#~ msgstr ""
+
+#~ msgid "not switched on: {error}"
+#~ msgstr ""
+
+#~ msgid "the brain no longer knows this machine — pair it again"
+#~ msgstr ""
+
+#~ msgid "unknown environment"
+#~ msgstr ""
+
+#~ msgid "this machine is not connected to {name} yet — pair it with the brain's code"
+#~ msgstr ""
+
+#~ msgid "the code must be 8 characters"
+#~ msgstr ""
+
+#~ msgid "the brain did not connect: {error}"
+#~ msgstr ""
+
+#~ msgid "a machine with this name is already connected — forget it on the brain's page, or give this one another name"
+#~ msgstr ""
+
+#~ msgid "another page does not control this form"
+#~ msgstr ""
+
+#~ msgid "no such page"
+#~ msgstr ""
+
+#~ msgid "JSON is needed"
+#~ msgstr ""
+
+#~ msgid "no such action"
+#~ msgstr ""
+
+#~ msgid "could not read the request"
+#~ msgstr ""
+
+#~ msgid "unknown part"
+#~ msgstr ""
+
+#~ msgid "unknown role"
+#~ msgstr ""
+
+#~ msgid "the address must start with http:// or https://"
+#~ msgstr ""
+
+#~ msgid "an unknown or empty key"
+#~ msgstr ""
+
+#~ msgid "not saved: {error}"
+#~ msgstr ""
+
+#~ msgid "an unknown key"
+#~ msgstr ""
+
+#~ msgid "no such key in the environment"
+#~ msgstr ""
+
+#~ msgid "port {port} is taken — the settings page is unavailable: {error}"
+#~ msgstr ""
+
+#~ msgid "form: {address}"
+#~ msgstr ""
+
+#~ msgid "install.sh failed"
+#~ msgstr ""
+
+#~ msgid "the new version did not start"
+#~ msgstr ""
+
+#~ msgid "the new version did not install"
+#~ msgstr ""
+
+#~ msgid "the brain did not answer after the update"
+#~ msgstr ""
+
+#~ msgid "virtual board {name}"
+#~ msgstr ""
+
+#~ msgid "a virtual board's name; several are fine"
+#~ msgstr ""
+
+#~ msgid "a board that also has a temperature sensor"
+#~ msgstr ""
+
+#~ msgid "sources: looking at what is outside"
+#~ msgstr ""
+
+#~ msgid "City"
+#~ msgstr ""
+
+#~ msgid "Now"
+#~ msgstr ""
+
+#~ msgid "no connection to the weather, will try again"
+#~ msgstr ""
+
+#~ msgid "city not found"
+#~ msgstr ""
+
+#~ msgid "Sound"
+#~ msgstr ""
+
+#~ msgid "Answers"
+#~ msgstr ""
+
+#~ msgid "decides itself"
+#~ msgstr ""
+
+#~ msgid "only to its name"
+#~ msgstr ""
+
+#~ msgid "Keep recordings"
+#~ msgstr ""
+
+#~ msgid "hearing"
+#~ msgstr ""
+
+#~ msgid "paused"
+#~ msgstr ""
+
+#~ msgid "no recognition key: allow it on the page or add GROQ_API_KEY"
+#~ msgstr ""
+
+#~ msgid "I cannot hear — the microphone did not open. I need a restart."
+#~ msgstr ""
+
+#~ msgid "I cannot hear — the microphone gives only silence. Check the input level in Sound → Input, and heare in Privacy & Security → Microphone."
+#~ msgstr ""
+
+#~ msgid "I stopped hearing {s} seconds ago — the microphone seems gone. I need a restart."
 #~ msgstr ""
 

@@ -9,10 +9,8 @@ from datetime import date, datetime, time
 import pytest
 
 from heare import brain, sleep
-from heare.channels.voice.wake_phrases import wake_phrases
 from heare.config import Settings
 from heare.core import Message, i18n
-from heare.reactive.agent.prompt import persona
 from tests.heare.fakes import Page, Script
 
 
@@ -72,20 +70,6 @@ async def test_a_language_switch_changes_words_and_judge_without_a_restart(tmp_p
         await asyncio.gather(running, return_exceptions=True)
         subject.memory.close()
         i18n.choose(lambda: "en")
-
-
-def test_a_fresh_install_has_a_name_and_its_wake_phrases(tmp_path):
-    settings = _settings(tmp_path)
-
-    subject = brain.Brain(settings)
-    try:
-        assert persona.name(settings.identity_file) == "Дока"
-        assert "дока" in subject.core.names
-        phrases = wake_phrases(settings, name=persona.name(settings.identity_file))
-        assert "дока" in phrases
-        assert "heare" in phrases
-    finally:
-        subject.memory.close()
 
 
 async def test_a_bad_review_hour_does_not_kill_the_brain(tmp_path, monkeypatch, caplog):
