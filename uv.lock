@@ -12,13 +12,11 @@ resolution-markers = [
 [manifest]
 members = [
     "heare-brain",
-    "heare-cli-hands",
     "heare-core",
     "heare-gateway",
+    "heare-hands",
     "heare-hub",
     "heare-memory",
-    "heare-native-hands",
-    "heare-reach",
     "heare-workspace",
 ]
 
@@ -697,7 +695,6 @@ dependencies = [
     { name = "heare-core" },
     { name = "heare-hub" },
     { name = "heare-memory" },
-    { name = "heare-reach" },
     { name = "httpx" },
     { name = "keyring" },
     { name = "langchain-core" },
@@ -711,30 +708,12 @@ requires-dist = [
     { name = "heare-core", editable = "packages/heare-core" },
     { name = "heare-hub", editable = "packages/heare-hub" },
     { name = "heare-memory", editable = "packages/heare-memory" },
-    { name = "heare-reach", editable = "packages/heare-reach" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "keyring", specifier = ">=25.7.0" },
     { name = "langchain-core", specifier = ">=1.8.0" },
     { name = "langgraph", specifier = ">=1.2.0" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=3.1.0" },
     { name = "pydantic", specifier = ">=2.0.0" },
-]
-
-[[package]]
-name = "heare-cli-hands"
-version = "0.9.29"
-source = { editable = "packages/heare-cli-hands" }
-dependencies = [
-    { name = "heare-core" },
-    { name = "heare-reach" },
-    { name = "httpx" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "heare-core", editable = "packages/heare-core" },
-    { name = "heare-reach", editable = "packages/heare-reach" },
-    { name = "httpx", specifier = ">=0.27.0" },
 ]
 
 [[package]]
@@ -756,6 +735,21 @@ requires-dist = [
 name = "heare-gateway"
 version = "0.9.29"
 source = { editable = "packages/heare-gateway" }
+dependencies = [
+    { name = "heare-core" },
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "heare-core", editable = "packages/heare-core" },
+    { name = "httpx", specifier = ">=0.27.0" },
+]
+
+[[package]]
+name = "heare-hands"
+version = "0.9.29"
+source = { editable = "packages/heare-hands" }
 dependencies = [
     { name = "heare-core" },
     { name = "httpx" },
@@ -800,48 +794,16 @@ requires-dist = [
 ]
 
 [[package]]
-name = "heare-native-hands"
-version = "0.9.29"
-source = { editable = "packages/heare-native-hands" }
-dependencies = [
-    { name = "heare-core" },
-    { name = "httpx" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "heare-core", editable = "packages/heare-core" },
-    { name = "httpx", specifier = ">=0.27.0" },
-]
-
-[[package]]
-name = "heare-reach"
-version = "0.9.29"
-source = { editable = "packages/heare-reach" }
-dependencies = [
-    { name = "heare-core" },
-    { name = "httpx" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "heare-core", editable = "packages/heare-core" },
-    { name = "httpx", specifier = ">=0.27.0" },
-]
-
-[[package]]
 name = "heare-workspace"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "heare-brain" },
-    { name = "heare-cli-hands" },
     { name = "heare-core" },
     { name = "heare-gateway" },
+    { name = "heare-hands" },
     { name = "heare-hub" },
     { name = "heare-memory" },
-    { name = "heare-native-hands" },
-    { name = "heare-reach" },
 ]
 
 [package.dev-dependencies]
@@ -858,13 +820,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "heare-brain", editable = "packages/heare-brain" },
-    { name = "heare-cli-hands", editable = "packages/heare-cli-hands" },
     { name = "heare-core", editable = "packages/heare-core" },
     { name = "heare-gateway", editable = "packages/heare-gateway" },
+    { name = "heare-hands", editable = "packages/heare-hands" },
     { name = "heare-hub", editable = "packages/heare-hub" },
     { name = "heare-memory", editable = "packages/heare-memory" },
-    { name = "heare-native-hands", editable = "packages/heare-native-hands" },
-    { name = "heare-reach", editable = "packages/heare-reach" },
 ]
 
 [package.metadata.requires-dev]

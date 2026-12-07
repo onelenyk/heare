@@ -21,19 +21,17 @@ RUN pip install --no-cache-dir supervisor
 WORKDIR /src
 COPY packages/heare-core packages/heare-core
 COPY packages/heare-hub packages/heare-hub
-COPY packages/heare-reach packages/heare-reach
 COPY packages/heare-memory packages/heare-memory
 COPY packages/heare-brain packages/heare-brain
-COPY packages/heare-native-hands packages/heare-native-hands
+COPY packages/heare-hands packages/heare-hands
 COPY packages/heare-gateway packages/heare-gateway
 
 RUN pip install --no-cache-dir \
     ./packages/heare-core \
     ./packages/heare-hub \
-    ./packages/heare-reach \
     ./packages/heare-memory \
     ./packages/heare-brain \
-    ./packages/heare-native-hands \
+    ./packages/heare-hands \
     ./packages/heare-gateway
 
 COPY docker/supervisord.conf /etc/supervisord.conf

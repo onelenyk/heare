@@ -12,10 +12,10 @@
 
 - **руки** — два доповнювані контури на машині:
   - агентні CLI-руки (`heare-cli-hands`): виконавець `omp` через RPC по stdio
-    (`omp --mode rpc --approval-mode write`, [`reach/agents.py`](../../packages/heare-reach/heare/reach/agents.py),
-    [`cli_hands.py`](../../packages/heare-cli-hands/heare/cli_hands.py)): бере справу,
+    (`omp --mode rpc --approval-mode write`, [`reach/agents.py`](../../packages/heare-hands/heare/reach/agents.py),
+    [`cli_hands.py`](../../packages/heare-hands/heare/cli_hands.py)): бере справу,
     питає дозвіл на зміни, показує кроки й картку змін, зупиняє, повертає результат;
-  - нативні руки (`heare-native-hands`, [`native_hands.py`](../../packages/heare-native-hands/heare/native_hands.py)):
+  - нативні руки (`heare-native-hands`, [`native_hands.py`](../../packages/heare-hands/heare/native_hands.py)):
     прямі скіли хоста без вторинного LLM (`read_file`, `list_dir`, `grep`, `run`) і CLI
     `heare-bodies` (видалено на користь прямих `mcp__*` скілів).
 - **обстановка** — раніше `heare-eyes` (`surroundings/`, видалено на користь вужчого ядра).
@@ -30,13 +30,13 @@
 
 ## Архітектура та поточний стан
 
-- **`reach/runner.py`:** [`runner.py`](../../packages/heare-reach/heare/reach/runner.py) знаходить
+- **`reach/runner.py`:** [`runner.py`](../../packages/heare-hands/heare/reach/runner.py) знаходить
   бінарник `omp` через `resolve()` / `detect()` (на `PATH` і в типових теках, яких бракує
   в мінімальному `PATH` `launchd`), ізолює дім агента в `~/.heare/machine/omp/`
   (`agent_home` / `agent_env`), переносить лише `.gitconfig` і `.ssh` та фільтрує змінні
   середовища; `executor_cwd` — типова тека `~/heare-work`.
-- **Руки — окремі частини:** [`cli_hands.py`](../../packages/heare-cli-hands/heare/cli_hands.py),
-  [`native_hands.py`](../../packages/heare-native-hands/heare/native_hands.py):
+- **Руки — окремі частини:** [`cli_hands.py`](../../packages/heare-hands/heare/cli_hands.py),
+  [`native_hands.py`](../../packages/heare-hands/heare/native_hands.py):
   кожна реєструється через `part.live`, проходить схвалення і говорить із мозком через `/api/skills*` (`call`).
 - **Наглядач (`heare-keeper`):** раніше керував маніфестами `~/.heare/machine/parts/*/heare.json` (пакет видалено).
 - **Стійкість запуску:** частина при старті тримає життєвий цикл через `part.live` — **чекає

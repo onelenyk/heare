@@ -5,9 +5,7 @@ requires-python = ">=3.11"
 license = "LicenseRef-PolyForm-Shield-1.0.0"
 dependencies = [
     "heare-core",
-    "heare-reach",
-    "heare-cli-hands",
-    "heare-native-hands",
+    "heare-hands",
     "heare-brain",
     "heare-memory",
     "heare-gateway",
@@ -30,9 +28,7 @@ members = ["packages/*"]
 
 [tool.uv.sources]
 heare-core = { workspace = true }
-heare-reach = { workspace = true }
-heare-cli-hands = { workspace = true }
-heare-native-hands = { workspace = true }
+heare-hands = { workspace = true }
 heare-brain = { workspace = true }
 heare-memory = { workspace = true }
 heare-gateway = { workspace = true }

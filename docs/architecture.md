@@ -63,8 +63,7 @@
 | `heare-sources` | Необовʼязкові read-only джерела даних і зовнішні фіди (`feeds/`). |
 | `heare-chat` | Інтерактивний термінальний клієнт розмови. |
 | `heare-gateway` | Адаптери зовнішніх месенджерів (Telegram Bot API поверх `BrainBridge`). |
-| `heare-cli-hands` + `heare-reach` | Агентні CLI-руки (`omp`): транспорт, сесії, політика дозволів, відстеження `git diff`. |
-| `heare-native-hands` | Прямі нативні руки на машині без вторинного LLM (`read_file`, `list_dir`, `grep`, `run`) і міст скілів тіл (`heare-bodies`). |
+| `heare-hands` | Клієнтський пакет рук машини (`heare-cli-hands` + `heare-native-hands` + `heare/reach/*`): агентні CLI-руки (`omp`) та прямі нативні скіли (`read_file`, `list_dir`, `grep`, `run`). |
 | `heare-keeper` | Наглядач процесів на машині: читає маніфести `~/.heare/machine/parts/`, піднімає впалі частини, звітує мозку, оновлює клієнт. |
 | `heare-sim` | Віртуальні плати та симулятор для автономної перевірки маршрутизації й скілів (`make bench`). |
 
@@ -79,7 +78,7 @@
    - Повні схеми повідомлень і життєвий цикл — у [product/protocol.md](product/protocol.md).
 
 2. **`omp` stdio RPC та скіли частин (`MCP`-інструменти)**
-   - Агентні CLI-руки (`heare-cli-hands` / `heare-reach`) керують процесом `omp` через `stdin`/`stdout` JSON-кадри (`ready`, `prompt`, `message_update`, `extension_ui_request`, `host_tool_call`, `prompt_result`), без відкриття локальних портів. Деталі — у [product/omp.md](product/omp.md).
+   - Агентні CLI-руки (`heare-hands`: `heare-cli-hands` / `heare.reach`) керують процесом `omp` через `stdin`/`stdout` JSON-кадри (`ready`, `prompt`, `message_update`, `extension_ui_request`, `host_tool_call`, `prompt_result`), без відкриття локальних портів. Деталі — у [product/omp.md](product/omp.md).
    - Периферійні та нативні частини оголошують свої вміння через `skills` при стукові; двері маршрутизують виклики `/api/skills/call` у подію `call` потрібної частини, а нативні руки виставляють ці вміння як `mcp__<part>__<skill>` (читання одразу, зміни — через суддю).
 
 ---
