@@ -1135,6 +1135,27 @@ class Core:
         """Call off everything in flight. «Стоп» has to mean stop."""
         return sum(self.stop_task(task_id) for task_id in list(self._jobs))
 
+    def report_skill_task(self, pid: str, job_id: int | None, request: str, status: str,
+                          result: str = "", step: str = "") -> int:
+        task = self.state.tasks.get(job_id) if job_id is not None else None
+        if task is None:
+            task = Task(next(self._ids), request, pid, status="running", started=time.time())
+            self.state.tasks[task.id] = task
+        if status == "running":
+            task.step = step
+            self.state.emit("task", **task.view())
+        else:
+            task.status, task.result, task.ended = status, result, time.time()
+            self.state.emit("task", **task.view(), news=result)
+        return task.id
+
+    async def ask_skill_permission(self, pid: str, job_id: int, what: str, kind: str = "change",
+                                   detail: str = "") -> tuple[bool, str, str]:
+        return await self._ask(self.state.tasks.get(job_id) or Task(job_id or next(self._ids), what, pid), what, kind, detail)
+
+    async def ask_skill_question(self, pid: str, job_id: int, question: str) -> str:
+        return await self._question_of(self.state.tasks.get(job_id) or Task(job_id or next(self._ids), question, pid), question)
+
     # -- permission -------------------------------------------------------
 
     async def _ask(self, task: Task, what: str, kind: str,

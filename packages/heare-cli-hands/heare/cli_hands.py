@@ -23,8 +23,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from heare import layout, logs
-from heare import hand, keys, part
+from heare import keys, layout, logs, part
 from heare.config import Settings, machine_host
 from heare.reach import changes, omp, runner
 from heare.reach.agents import KNOWN as AGENTS, MODE, MODES, Agent
@@ -274,16 +273,6 @@ def _session_lines(found: list[dict]) -> str:
         for item in found)
 
 
-def _resume_from(job: hand.Job, settings: Settings, last: str) -> str:
-    """Which session the work goes on with: the one it names, the one the
-    card picked, or the last piece of work."""
-    if job.session:
-        return job.session
-    if not job.continues:
-        return ""
-    return str(getattr(settings, "executor_session", "") or "") or last
-
-
 def _recent_lines(found: list[dict]) -> str:
     """What the hands did lately, as a model reads it: title, when, and the
     id needed to go on with it."""
@@ -295,27 +284,104 @@ def _recent_lines(found: list[dict]) -> str:
     return "\n".join(lines)
 
 
-async def _verb(agent: Agent, job: hand.Job, desk: hand.Desk) -> str:
-    """An order the hands know by name: done here, without a model."""
-    if job.verb == "sessions":
-        found = await agent.recent()
-        if not found:
-            return "No work has been done in this folder yet."
-        return "Recent work, newest first:\n" + _recent_lines(found)
-    if job.verb == "plan":
-        return await agent.run(job.request, desk, plan=True)
-    return _("I do not know that order: {verb}.").format(verb=job.verb)
+INLINE_WAIT_S = 2.5
+
+_CLI_SKILLS = [
+    {
+        "name": "code",
+        "about": (
+            "Run an autonomous coding task with the CLI agent (files, code, tests, git, "
+            "multi-step work). Waits briefly; if longer, runs in background and reports."
+        ),
+        "effect": "change",
+        "within": 10.0,
+        "params": {
+            "type": "object",
+            "required": ["task"],
+            "properties": {
+                "task": {"type": "string", "description": "Clear, complete task description."},
+                "continues": {"type": "boolean", "description": "Continue the previous agent session."},
+                "plan": {"type": "boolean", "description": "Plan only without editing files."},
+            },
+        },
+    },
+    {
+        "name": "status",
+        "about": "Check current CLI agent task status, plan/todo progress, and token usage.",
+        "effect": "read",
+        "params": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "stop",
+        "about": "Stop the currently running CLI agent task.",
+        "effect": "harmless",
+        "params": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "recent",
+        "about": "List recent CLI agent sessions in this workspace.",
+        "effect": "read",
+        "params": {"type": "object", "properties": {}},
+    },
+]
 
 
-async def _shown_changes(agent: Agent, job: int, show) -> str:
+class _SkillDesk:
+    """Desk adapter for an autonomous CLI skill run over /api/skills/*."""
+
+    def __init__(self, wire: part.Wire, job_id: int, request: str,
+                 on_step, on_permit) -> None:
+        self._wire = wire
+        self._job_id = job_id
+        self.asked = request
+        self.follows = False
+        self.stopped = False
+        self._on_step = on_step
+        self._on_permit = on_permit
+
+    def step(self, text: str) -> None:
+        self._on_step(text)
+        if self._job_id:
+            asyncio.create_task(self._post_step(text))
+
+    async def _post_step(self, text: str) -> None:
+        try:
+            await self._wire.post("/api/skills/report", {
+                "job": self._job_id, "status": "running",
+                "request": self.asked, "step": text,
+            })
+        except Exception:  # noqa: BLE001 — progress step is best-effort
+            pass
+
+    async def permit(self, what: str, kind: str = "change", detail: str = "") -> bool:
+        answer = await self._wire.post("/api/skills/permit", {
+            "job": self._job_id, "what": what, "kind": kind, "detail": detail[:4000],
+        }, timeout=None)
+        if answer.status_code != 200:
+            return False
+        data = answer.json()
+        allowed = bool(data.get("allow"))
+        self._on_permit(kind, what, allowed, str(data.get("by") or "person"))
+        return allowed
+
+    async def ask(self, question: str) -> str:
+        answer = await self._wire.post("/api/skills/ask", {
+            "job": self._job_id, "question": question,
+        }, timeout=None)
+        if answer.status_code != 200:
+            return ""
+        return str(answer.json().get("answer") or "")
+
+
+async def _shown_changes(agent: Agent, show) -> str:
     """What the task changed: a card in the chat, and one sentence to say."""
     found = await agent.changes()
     if not found:
         return ""
     try:
-        await show(job, changes.card(found))
+        await show(changes.card(found))
     except Exception:  # noqa: BLE001 — a card is a nicety, not the work
-        logger.warning("the card of job %d was not shown", job)
+        logger.warning("the changes card was not shown")
     return changes.said(found)
 
 
@@ -405,27 +471,24 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
     _sweep(folder)
     held: dict = {}
 
-    async def show(job: int, body: dict) -> dict:
+    async def show(body: dict) -> dict:
         wire = held.get("wire")
         if wire is None:
             raise RuntimeError("not connected")
-        answer = await wire.post(f"/api/executor/{job}/show", body, timeout=SHOW_S)
+        answer = await wire.post("/api/skills/show", body, timeout=SHOW_S)
         if answer.status_code != 200:
             raise RuntimeError(answer.text[:200] or "the page did not take it")
         return answer.json()
 
-    current: dict = {"job": 0}
+    current: dict = {"job": 0, "task": None, "desk": None}
 
     async def show_card(request: dict) -> str:
         """The agent's ``heare_show`` call, as the door takes it."""
         body = _card_body(request)
         if not body:
             return "Failed: nothing to show."
-        job = int(current.get("job") or 0)
-        if not job:
-            return "Failed: no work to show into."
         try:
-            await show(job, body)
+            await show(body)
         except Exception as exc:  # noqa: BLE001
             logger.warning("the card was not shown: %r", exc)
             return f"Failed: {exc}"
@@ -436,7 +499,8 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
     # a wrong path can be put right, and they take no work meanwhile.
     name = agent.name if agent is not None else _kind(settings)
     about = agent.about if agent is not None else N_("no agent found — see ⚙")
-    forms = ["executor"] if agent is not None else []
+    forms: list[str] = []
+    skills_list = _CLI_SKILLS if agent is not None else []
     recent = await agent.recent() if agent is not None else []
     ui = [
         {"name": "taking", "kind": "toggle", "label": N_("Take work"),
@@ -511,7 +575,10 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
             values["login_key"] = ""
             held["wire"].report(values)
 
-    def on_control(event: dict) -> None:
+    def on_event(event: dict) -> None:
+        if event.get("kind") == "call":
+            asyncio.create_task(_handle_call(event))
+            return
         if event.get("kind") != "control" or "wire" not in held:
             return
         control, value = event.get("name"), event.get("value")
@@ -582,70 +649,137 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
                     values["usage"] = _price(**usage) or values["usage"]
                     wire.report(values)
 
-        def begin(job: hand.Job, desk: hand.Desk) -> None:
-            logs.say(_("taken {id}: {what}").format(id=job.id, what=job.request[:60]))
-            values["work"] = f"working: {job.request[:50]}"
-            wire.report(values)
-            screen.begin(job.request, new=not job.continues, asked=job.asked)
-            current["job"] = job.id
-
-        async def do(job: hand.Job, desk: hand.Desk) -> str:
-            if job.verb and job.verb != "fork":
-                return await _verb(agent, job, desk)
-            chosen = _resume_from(job, settings, resume)
-            if job.verb == "fork":
-                if not await agent.branch(chosen):
-                    return _("Could not branch the work.")
-                chosen = agent.last_session
-            try:
-                result = await agent.run(job.request, desk, resume=chosen)
-            except BaseException:
-                await _shown_changes(agent, job.id, show)
-                raise
-            said = await _shown_changes(agent, job.id, show)
-            return f"{result} {said}".strip() if said else result
-
-        def end(job: hand.Job, status: str, result: str) -> None:
+        async def _finish_code(wire: part.Wire, task_req: str, chosen: str,
+                               plan_only: bool, desk: _SkillDesk, job_id: int,
+                               inline_flag: dict[str, bool]) -> str:
             nonlocal resume, told
-            screen.end(status, result)
-            current["job"] = 0
-            told += 1
-            logs.say(_("done {id}: {status} {what}").format(
-                id=job.id, status=status, what=result[:60]))
-            if agent.last_session:
-                resume = agent.last_session
-                try:
-                    session_file.write_text(agent.last_session, encoding="utf-8")
-                except OSError:
-                    pass
-            if not restart.is_set():
-                values["work"] = N_("waiting")
-            wire.report(values)
-            asyncio.create_task(refresh_price())
+            status = "done"
+            try:
+                result = await agent.run(task_req, desk, resume=chosen, plan=plan_only)
+                said = await _shown_changes(agent, show)
+                out = f"{result} {said}".strip() if said else result
+            except asyncio.CancelledError:
+                status = "stopped"
+                out = "Stopped."
+                await _shown_changes(agent, show)
+                raise
+            except Exception as exc:
+                status = "failed"
+                out = f"Failed: {exc}"
+                await _shown_changes(agent, show)
+            finally:
+                screen.end(status, out if "out" in locals() else "")
+                current["job"] = 0
+                current["task"] = None
+                current["desk"] = None
+                told += 1
+                if agent is not None and agent.last_session:
+                    resume = agent.last_session
+                    try:
+                        session_file.write_text(agent.last_session, encoding="utf-8")
+                    except OSError:
+                        pass
+                if not restart.is_set():
+                    values["work"] = N_("waiting")
+                wire.report(values)
+                asyncio.create_task(refresh_price())
+                await asyncio.sleep(0)
+                if job_id and not inline_flag["done"]:
+                    try:
+                        await wire.post("/api/skills/report", {
+                            "job": job_id, "request": task_req,
+                            "status": status, "result": out if "out" in locals() else "",
+                        })
+                    except Exception:  # noqa: BLE001
+                        pass
+            return out
+
+        held["_handle_call"] = None
+
+        async def _handle_call(event: dict) -> None:
+            wire = held.get("wire")
+            if wire is None:
+                return
+            sname = str(event.get("name") or "")
+            args = event.get("args") if isinstance(event.get("args"), dict) else {}
+            ok, result = True, ""
+            try:
+                if agent is None:
+                    ok, result = False, "Failed: no CLI agent is configured."
+                elif sname == "status":
+                    result = f"state: {values.get('work')}\nusage: {values.get('usage')}\nplan:\n{values.get('plan') or '(none)'}"
+                elif sname == "recent":
+                    found = await agent.recent()
+                    result = ("Recent work, newest first:\n" + _recent_lines(found)) if found else "No recent sessions."
+                elif sname == "stop":
+                    running = current.get("task")
+                    desk_obj = current.get("desk")
+                    if running is not None and not running.done():
+                        if desk_obj is not None:
+                            desk_obj.stopped = True
+                        running.cancel()
+                        result = "Stopping active task."
+                    else:
+                        result = "No task is running."
+                elif sname == "code":
+                    if not values.get("taking"):
+                        ok, result = False, "CLI hands are paused (Take work is off)."
+                    elif current.get("task") is not None and not current["task"].done():
+                        ok, result = False, "CLI hands are already working on a task. Check status or stop it first."
+                    else:
+                        task_req = str(args.get("task") or "").strip()
+                        if not task_req:
+                            ok, result = False, "Failed: empty task."
+                        else:
+                            continues = args.get("continues") is True
+                            plan_only = args.get("plan") is True
+                            chosen = resume if (continues and resume) else (str(settings.executor_session or "").strip() if continues else "")
+                            rep = await wire.post("/api/skills/report", {"request": task_req, "status": "running"})
+                            job_id = int(rep.json().get("job") or 0) if rep.status_code == 200 else 0
+                            values["work"] = f"working: {task_req[:50]}"
+                            wire.report(values)
+                            screen.begin(task_req, new=not continues, asked=task_req)
+                            desk_obj = _SkillDesk(
+                                wire, job_id, task_req,
+                                on_step=lambda text: wire.report({**values, "work": f"working: {text[:45]}"}),
+                                on_permit=screen.permit,
+                            )
+                            inline_flag = {"done": False}
+                            bg = asyncio.create_task(_finish_code(wire, task_req, chosen, plan_only, desk_obj, job_id, inline_flag))
+                            current["job"] = job_id
+                            current["task"] = bg
+                            current["desk"] = desk_obj
+                            try:
+                                result = await asyncio.wait_for(asyncio.shield(bg), INLINE_WAIT_S)
+                                inline_flag["done"] = True
+                            except TimeoutError:
+                                result = f"Running in background (job #{job_id}). You can keep talking; I will report when it finishes."
+                else:
+                    ok, result = False, f"unknown skill: {sname}"
+            except Exception as exc:
+                ok, result = False, f"Failed: {exc}"
+            await wire.post(f"/api/skills/{event['id']}", {"ok": ok, "result": result})
+
+        held["_handle_call"] = _handle_call
 
         wiring = asyncio.create_task(refresh_card())
         try:
-            while True:
-                if restart.is_set():
-                    return RESTART
-                if agent is None or not values["taking"]:
-                    try:
-                        await asyncio.wait_for(restart.wait(), 1.0)
-                    except TimeoutError:
-                        pass
-                    continue
-                if not await hand.take(wire, do, on_permit=screen.permit,
-                                       on_begin=begin, on_end=end):
-                    await asyncio.sleep(hand.IDLE_S)
+            await restart.wait()
+            return RESTART
         finally:
             wiring.cancel()
             await asyncio.gather(wiring, return_exceptions=True)
 
+    async def _handle_call(event: dict) -> None:
+        fn = held.get("_handle_call")
+        if fn is not None:
+            await fn(event)
+
     try:
         return await part.live(
             {"channel": name, "forms": forms, "about": about,
-             "key": f"{name}@{host}", "host": host, "ui": ui},
-            work, on_event=on_control, hello=_("hands: {name}").format(name=name),
+             "key": f"{name}@{host}", "host": host, "skills": skills_list, "ui": ui},
+            work, on_event=on_event, hello=_("hands: {name}").format(name=name),
             settings=settings)
     finally:
         if agent is not None:

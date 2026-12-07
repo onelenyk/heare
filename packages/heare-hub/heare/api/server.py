@@ -432,6 +432,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
         ("POST", re.compile(r"^/api/keys/ask$")),
         ("POST", re.compile(r"^/api/executor/claim$")),
         ("POST", re.compile(r"^/api/executor/\d+/(step|permit|result|ask|show)$")),
+        ("POST", re.compile(r"^/api/skills/(report|show|permit|ask)$")),
     )
 
     PERMISSION = re.compile(r"^/api/permission/\d+$")
@@ -1449,6 +1450,45 @@ def build(core: Core, settings: Any, vitals: Any = None,
             raise web.HTTPNotFound(text="no such call")
         return web.json_response({"ok": True})
 
+    async def skill_report(request: web.Request) -> web.Response:
+        data = await body(request)
+        pid = str(request.get("part") or data.get("part") or "")
+        raw_job = data.get("job")
+        job_id = int(raw_job) if raw_job is not None else None
+        task_id = core.report_skill_task(
+            pid, job_id, str(data.get("request") or ""),
+            str(data.get("status") or "running"),
+            str(data.get("result") or ""), str(data.get("step") or ""),
+        )
+        return web.json_response({"ok": True, "job": task_id})
+
+    async def skill_show(request: web.Request) -> web.Response:
+        data = await body(request)
+        try:
+            shown = timeline.from_part(data)
+        except ValueError as exc:
+            raise web.HTTPBadRequest(text=str(exc)) from None
+        return web.json_response(shown)
+
+    async def skill_permit(request: web.Request) -> web.Response:
+        data = await body(request)
+        pid = str(request.get("part") or data.get("part") or "")
+        job_id = int(data.get("job") or 0)
+        allow, by, why = await core.ask_skill_permission(
+            pid, job_id, str(data.get("what") or ""),
+            str(data.get("kind") or "change"), str(data.get("detail") or "")[:4000],
+        )
+        return web.json_response({"allow": bool(allow), "by": by, "why": why})
+
+    async def skill_ask(request: web.Request) -> web.Response:
+        data = await body(request)
+        pid = str(request.get("part") or data.get("part") or "")
+        job_id = int(data.get("job") or 0)
+        answer_text = await core.ask_skill_question(
+            pid, job_id, str(data.get("question") or ""),
+        )
+        return web.json_response({"answer": answer_text})
+
     async def stop(request: web.Request) -> web.Response:
         return web.json_response({"tasks_stopped": await core.halt()})
 
@@ -1989,6 +2029,10 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.get("/api/sessions/{id}/files/{file}", session_file),
         web.get("/api/context", context),
         web.post("/api/skills/call", skill_call),
+        web.post("/api/skills/report", skill_report),
+        web.post("/api/skills/show", skill_show),
+        web.post("/api/skills/permit", skill_permit),
+        web.post("/api/skills/ask", skill_ask),
         web.post("/api/skills/{id:\\d+}", skill_answer),
         web.post("/api/stop", stop),
         web.get("/api/tasks", tasks),

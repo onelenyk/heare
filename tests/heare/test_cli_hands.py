@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from heare import cli_hands as hands, hand, keys
+from heare import cli_hands as hands, keys
 from heare.config import Settings
 
 
@@ -58,42 +58,36 @@ def test_a_card_the_agent_asks_for_is_html_or_a_link():
 
 
 async def test_a_card_is_shown_and_one_sentence_is_said():
-    shown: list[tuple[int, dict]] = []
+    shown: list[dict] = []
 
-    async def show(job: int, body: dict) -> dict:
-        shown.append((job, body))
+    async def show(body: dict) -> dict:
+        shown.append(body)
         return {}
 
-    said = await hands._shown_changes(_Changed(_DIFF), 7, show)
+    said = await hands._shown_changes(_Changed(_DIFF), show)
 
     assert said == "Змінив note.txt: +1 −1."
-    assert shown[0][0] == 7
-    assert shown[0][1]["kind"] == "html"
-    assert shown[0][1]["say"] == said
+    assert shown[0]["kind"] == "html"
+    assert shown[0]["say"] == said
 
 
 async def test_a_page_that_will_not_take_the_card_does_not_fail_the_work():
-    async def show(job: int, body: dict) -> dict:
+    async def show(body: dict) -> dict:
         raise RuntimeError("the page did not take it")
 
-    said = await hands._shown_changes(_Changed(_DIFF), 7, show)
+    said = await hands._shown_changes(_Changed(_DIFF), show)
     assert said == "Змінив note.txt: +1 −1."
 
 
 async def test_work_that_changed_nothing_says_nothing_about_changes():
-    called: list[int] = []
+    called: list[dict] = []
 
-    async def show(job: int, body: dict) -> dict:
-        called.append(job)
+    async def show(body: dict) -> dict:
+        called.append(body)
         return {}
 
-    assert await hands._shown_changes(_Changed([]), 7, show) == ""
+    assert await hands._shown_changes(_Changed([]), show) == ""
     assert called == []
-
-
-async def test_an_order_the_hands_do_not_know_says_so():
-    job = hand.Job(1, "щось", verb="dance")
-    assert await hands._verb(None, job, None) == "Не знаю такої команди: dance."
 
 
 def test_the_card_lists_the_agents_sessions_newest_first():
@@ -106,19 +100,6 @@ def test_the_card_lists_the_agents_sessions_newest_first():
     assert hands._session_lines(found) == (
         f"{clock.strftime('%d %b %H:%M', clock.localtime(stamp / 1000))}"
         " · Change b to B")
-
-
-def test_continue_means_the_session_the_card_picked():
-    picked = Settings(path=Path("/dev/null"), executor_session="ses_picked")
-
-    going_on = hand.Job(1, "ще", continues=True)
-    assert hands._resume_from(going_on, picked, "ses_last") == "ses_picked"
-    assert hands._resume_from(going_on, Settings(path=Path("/dev/null")),
-                              "ses_last") == "ses_last"
-    named = hand.Job(2, "ще", continues=True, session="ses_named")
-    assert hands._resume_from(named, picked, "ses_last") == "ses_named"
-    fresh = hand.Job(3, "нове", continues=False)
-    assert hands._resume_from(fresh, picked, "ses_last") == ""
 
 
 def test_the_card_offers_the_sessions_to_continue(tmp_path, monkeypatch):
@@ -151,33 +132,6 @@ def test_the_card_shows_the_work_folder(tmp_path, monkeypatch):
 
 def test_a_picked_session_is_a_setting_the_card_can_write():
     assert hands._setting("session", "ses_1") == ("executor_session", "ses_1")
-
-
-async def test_recent_work_is_a_list_a_model_can_read():
-    class Recent:
-        async def recent(self):
-            return [{"id": "ses_1", "title": "Change b to B",
-                     "time": {"updated": 1_794_760_000_000}}]
-
-    job = hand.Job(1, "що робилося", verb="sessions")
-    text = await hands._verb(Recent(), job, None)
-
-    assert text.startswith("Recent work, newest first:")
-    assert "Change b to B (ses_1, " in text
-
-
-async def test_a_plan_order_runs_the_turn_in_the_agent_that_only_looks():
-    class Planned:
-        plan = False
-
-        async def run(self, request, desk, *, resume="", plan=False):
-            self.plan = plan
-            return "Ось план."
-
-    agent = Planned()
-    job = hand.Job(1, "перейменувати теку", verb="plan")
-    assert await hands._verb(agent, job, None) == "Ось план."
-    assert agent.plan is True
 
 
 def _shim(folder: Path, name: str) -> Path:

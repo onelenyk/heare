@@ -202,3 +202,70 @@ async def test_e2e_mcp_read_file_and_run_with_approval(monkeypatch, tmp_path: Pa
         await asyncio.gather(hand_task, core_task, return_exceptions=True)
         await server.close()
         await chat.aclose()
+
+
+@pytest.mark.asyncio
+async def test_cli_hands_skills_and_report_routes(tmp_path: Path):
+    from heare import cli_hands, part
+    from heare.api import skills
+
+    checked = skills.checked(cli_hands._CLI_SKILLS)
+    assert [s["name"] for s in checked] == ["code", "status", "stop", "recent"]
+    assert checked[0]["effect"] == "change"
+
+    host = "e2e-cli"
+    (tmp_path / "parts.json").write_text(json.dumps([f"opencode@{host}"]), encoding="utf-8")
+    settings = Settings(
+        path=tmp_path / "config.toml",
+        api_token_file=tmp_path / "token",
+        screens_dir=tmp_path / "screens",
+        parts_file=tmp_path / "parts.json",
+        parts_dir=tmp_path / "parts",
+        part_tokens_file=tmp_path / "part_tokens.json",
+        pair_codes_file=tmp_path / "pair_codes.json",
+        memory_dir=tmp_path / "memory",
+        heard_dir=tmp_path / "heard",
+        backups_dir=tmp_path / "backups",
+    )
+    from tests.heare.fakes import open_room
+
+    room = await open_room()
+    app = build(room.core, settings)
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server()
+    base = f"http://127.0.0.1:{server.port}"
+    try:
+        token = (tmp_path / "token").read_text(encoding="utf-8").strip()
+        headers = {"X-Heare-Token": token}
+        async with httpx.AsyncClient(base_url=base, headers=headers, timeout=10.0) as client:
+            reg = await client.post("/api/parts", json={
+                "v": part.PROTOCOL, "channel": "opencode", "forms": [], "about": "cli",
+                "key": f"opencode@{host}", "host": host, "skills": cli_hands._CLI_SKILLS,
+            })
+            assert reg.status_code == 200 and reg.json()["approved"] is True
+            part_headers = {"X-Heare-Token": reg.json()["token"]}
+
+            rep1 = await client.post("/api/skills/report", headers=part_headers, json={
+                "request": "fix bug", "status": "running", "step": "reading",
+            })
+            assert rep1.status_code == 200
+            job_id = rep1.json()["job"]
+            assert room.core.state.tasks[job_id].step == "reading"
+
+            perm = await client.post("/api/skills/permit", headers=part_headers, json={
+                "job": job_id, "what": "ls", "kind": "read",
+            })
+            assert perm.status_code == 200 and perm.json()["allow"] is True
+
+            rep2 = await client.post("/api/skills/report", headers=part_headers, json={
+                "job": job_id, "request": "fix bug", "status": "done", "result": "All fixed.",
+            })
+            assert rep2.status_code == 200
+            assert room.core.state.tasks[job_id].status == "done"
+            assert any(
+                ev.kind == "task" and ev.data.get("news") == "All fixed."
+                for ev in room.core.state.journal
+            )
+    finally:
+        await server.close()
+        await room.close()
