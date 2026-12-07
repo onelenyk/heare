@@ -61,6 +61,9 @@ class Chat:
         """Switch active session thread id and reset per-session epoch state."""
         clean = (session_id or "default").strip() or "default"
         if clean != self._session_id:
+            prefix = f"{self._session_id}:"
+            for tid in [k for k in self._runtime._paused if k.startswith(prefix)]:
+                self._runtime._paused.pop(tid, None)
             self._session_id = clean
             self._session_epoch = 0
             self._handoff_summary = ""
@@ -172,7 +175,7 @@ class Chat:
                             "thread_id": ev.get("thread_id", thread_id),
                             "payload": ev.get("payload"),
                         }
-                    if kind == "delta":
+                    if kind in ("delta", "acted", "interrupt"):
                         started = True
                     yield ev
                 if correction_rule is not None:
@@ -204,9 +207,8 @@ class Chat:
             or f"{self._session_id}:{self._session_epoch}"
         )
         self._pending_interrupt = None
-        guard = StreamGuard(rules=self._stream_rules, channel=self._last_channel)
         async for ev in self._runtime.resume(
-            answer, thread_id=target_thread, guard=guard
+            answer, thread_id=target_thread, guard=None
         ):
             kind = ev.get("type")
             if kind == "_ttsr_retry":

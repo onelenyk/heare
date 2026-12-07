@@ -135,7 +135,7 @@ jobs:
       - name: The phone's version is the packages'
         working-directory: apps/mobile
         run: |
-          packages=$(sed -n 's/^version = "\(.*\)"/\1/p' ../../packages/heare-core/pyproject.toml | head -1)
+          packages=$(sed -n 's/^version = "\(.*\)"/\1/p' ../../packages/heare/pyproject.toml | head -1)
           phone=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' phone/build.gradle.kts | head -1)
           test "$phone" = "$packages" || { echo "phone $phone, packages $packages — make release writes both"; exit 1; }
 
@@ -196,7 +196,7 @@ jobs:
       - name: The tag is the packages' version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' packages/heare-core/pyproject.toml | head -1)
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' packages/heare/pyproject.toml | head -1)
           test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME, packages $version"; exit 1; }
 
       - name: Build

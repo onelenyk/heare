@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from heare.core.forms import Tools
@@ -101,7 +101,8 @@ class _PausedRun:
     verbs: list[dict[str, Any]]
     toolset: str | None
     assistant_text: str
-    tool_calls: list[dict[str, Any]]
+    internal_calls: list[dict[str, Any]]
+    external_calls: list[dict[str, Any]]
     pending_idx: int
     declined_ids: dict[str, str]
     tool_steps: int
@@ -110,7 +111,6 @@ class _PausedRun:
     handoff_summary: str
     pinned_invariants: list[str]
     acted: bool = False
-    approval_checks: list[tuple[int, str, str, dict[str, Any], str]] = field(default_factory=list)
 
 
 class AgentLoop:
@@ -193,7 +193,7 @@ class AgentLoop:
         is_urgent_voice: bool,
         is_background: bool,
     ) -> tuple[list[dict[str, Any]], str]:
-        if self._tools is not None and hasattr(self._tools, "reset_turn"):
+        if not is_background and self._tools is not None and hasattr(self._tools, "reset_turn"):
             self._tools.reset_turn()
 
         system_parts: list[str] = []
@@ -350,7 +350,8 @@ class AgentLoop:
                             verbs=verbs,
                             toolset=toolset,
                             assistant_text=assistant_text,
-                            tool_calls=tool_calls,
+                            internal_calls=internal_calls,
+                            external_calls=external_calls,
                             pending_idx=idx,
                             declined_ids=declined_ids,
                             tool_steps=tool_steps,
@@ -397,6 +398,23 @@ class AgentLoop:
 
             force_answer = step_force or (tool_steps >= self._max_tool_steps)
 
+        handoff = self._maybe_handoff(
+            wire_messages,
+            session_epoch=session_epoch,
+            handoff_summary=handoff_summary,
+            pinned_invariants=pinned_invariants,
+        )
+        if handoff is not None:
+            yield handoff
+
+    def _maybe_handoff(
+        self,
+        wire_messages: list[dict[str, Any]],
+        *,
+        session_epoch: int,
+        handoff_summary: str,
+        pinned_invariants: list[str],
+    ) -> dict[str, Any] | None:
         total_chars = sum(len(str(m.get("content") or "")) for m in wire_messages)
         if len(wire_messages) >= self._handoff_messages or total_chars > self._handoff_chars:
             summary = build_handoff_summary(
@@ -404,11 +422,12 @@ class AgentLoop:
                 existing_summary=handoff_summary,
                 pinned_invariants=pinned_invariants,
             )
-            yield {
+            return {
                 "type": "_handoff",
                 "session_epoch": session_epoch + 1,
                 "handoff_summary": summary,
             }
+        return None
 
     async def _execute_internal_batch(
         self,
@@ -517,6 +536,7 @@ class AgentLoop:
         guard: StreamGuard | None = None,
         ttsr_retried: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
+        self._paused.pop(thread_id, None)
         cfg = resolve_llm(self._settings, self._provider)
         toolset = "voice" if (is_urgent_voice or channel == "voice") else None
         wire_messages, new_summary = self._prepare_messages(
@@ -555,16 +575,8 @@ class AgentLoop:
         if paused is None:
             return
         verbs_map = self._verbs_map(paused.toolset)
-        internal_calls = [
-            tc
-            for tc in paused.tool_calls
-            if self._is_internal_tool(str(tc.get("name") or ""), verbs_map)
-        ]
-        external_calls = [
-            tc
-            for tc in paused.tool_calls
-            if not self._is_internal_tool(str(tc.get("name") or ""), verbs_map)
-        ]
+        internal_calls = paused.internal_calls
+        external_calls = paused.external_calls
         pending_tc = internal_calls[paused.pending_idx - 1]
         pending_id = str(pending_tc.get("id") or f"call_{paused.pending_idx}")
         if not _is_approved(answer):
@@ -611,8 +623,19 @@ class AgentLoop:
         tool_steps = paused.tool_steps + 1
 
         for call in external_calls:
-            yield call
+            yield {
+                **call,
+                "arguments": _parse_tool_args(call.get("arguments")),
+            }
         if external_calls:
+            handoff = self._maybe_handoff(
+                paused.wire_messages,
+                session_epoch=paused.session_epoch,
+                handoff_summary=paused.handoff_summary,
+                pinned_invariants=paused.pinned_invariants,
+            )
+            if handoff is not None:
+                yield handoff
             return
 
         async for ev in self._run_loop(
