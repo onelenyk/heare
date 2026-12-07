@@ -531,6 +531,7 @@ class AgentLoop:
         handoff_summary: str,
         pinned_invariants: list[str],
         channel: str = "",
+        toolset: str | None = None,
         is_urgent_voice: bool = False,
         is_background: bool = False,
         guard: StreamGuard | None = None,
@@ -538,7 +539,9 @@ class AgentLoop:
     ) -> AsyncIterator[dict[str, Any]]:
         self._paused.pop(thread_id, None)
         cfg = resolve_llm(self._settings, self._provider)
-        toolset = "voice" if (is_urgent_voice or channel == "voice") else None
+        resolved_toolset = toolset if toolset is not None else (
+            "voice" if (is_urgent_voice or channel == "voice") else None
+        )
         wire_messages, new_summary = self._prepare_messages(
             raw_messages,
             verbs,
@@ -553,7 +556,7 @@ class AgentLoop:
         async for ev in self._run_loop(
             wire_messages,
             verbs,
-            toolset=toolset,
+            toolset=resolved_toolset,
             thread_id=thread_id,
             session_id=session_id,
             session_epoch=session_epoch,

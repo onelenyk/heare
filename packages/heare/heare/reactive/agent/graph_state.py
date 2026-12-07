@@ -28,6 +28,7 @@ _DYNAMIC_MARKERS = (
 
 _DYNAMIC_PARAGRAPH_PREFIXES = (
     "[state]",
+    "[notes]",
     "[inner]",
     "It is ",
     "Right now, inside you:",

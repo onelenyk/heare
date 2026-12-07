@@ -49,7 +49,12 @@ filterwarnings = [
 
 [tool.mypy]
 python_version = "3.11"
-files = ["packages/heare/heare/memory", "packages/heare/heare/reactive/tools"]
+files = [
+    "packages/heare/heare/memory",
+    "packages/heare/heare/reactive/tools",
+    "packages/heare/heare/reactive/loops",
+    "packages/heare/heare/reactive/agent/loop.py",
+]
 ignore_missing_imports = true
 check_untyped_defs = true
 

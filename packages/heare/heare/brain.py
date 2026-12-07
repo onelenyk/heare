@@ -97,6 +97,7 @@ class Brain:
         self._build_reactive_loop(names)
         self._build_proactive_loop()
         self._attach_reactive_tools()
+        self._build_background_loops()
 
         self.features = build_features(self)
         self._runner: Any = None
@@ -138,6 +139,10 @@ class Brain:
             inner = self.engine.consume_inner_note()
             if inner:
                 extras.append(inner)
+            if hasattr(self, "loops"):
+                notes = self.loops.notes.render()
+                if notes:
+                    extras.append(notes)
             if extras:
                 return f"{base}\n\n" + "\n\n".join(extras)
             return base
@@ -208,8 +213,44 @@ class Brain:
             skills_dir=self._skills_dir,
             record_said=_record_said,
         )
+        self._toolbox = toolbox
         self.core.attach_tools(toolbox)
         self._chat.attach_tools(toolbox)
+
+    def _build_background_loops(self) -> None:
+        """Isolated parallel background loops (`LOOPS: tuple[LoopSpec, ...]`)."""
+        from heare.reactive.agent.loop import AgentLoop
+        from heare.reactive.loops import LoopRunner, LoopSpec
+
+        async def _execute_loop(spec: LoopSpec, messages: list[dict[str, Any]]) -> str:
+            worker = AgentLoop(
+                self.settings,
+                tools=self._toolbox,
+                max_tool_steps=spec.max_tool_steps,
+            )
+            verbs = [schema for schema, _fn in self._toolbox.verbs(toolset=spec.toolset).values()]
+            buf: list[str] = []
+            async for ev in worker.run(
+                messages,
+                verbs,
+                thread_id=f"loop:{spec.name}:{self._chat._session_id}",
+                session_id=self._chat._session_id,
+                session_epoch=0,
+                handoff_summary="",
+                pinned_invariants=[],
+                toolset=spec.toolset,
+                is_background=True,
+            ):
+                if ev.get("type") == "delta":
+                    buf.append(str(ev.get("text") or ""))
+            return "".join(buf)
+
+        self.loops = LoopRunner(
+            state=self.core.state,
+            execute=_execute_loop,
+            history=lambda limit: list(self.core.history[-limit:]),
+            session_id=lambda: self._chat._session_id,
+        )
 
     async def consolidate_once(self) -> ReviewReport:
         return await self.sleep.consolidate_once()
@@ -240,6 +281,7 @@ class Brain:
             await asyncio.gather(
                 self.core.run(), self.engine.run(), self.journal.run(self.core.state),
                 self.sleep.run_consolidate(), self.sleep.run_review(),
+                self.loops.run(),
             )
         finally:
             await self._chat.aclose()
