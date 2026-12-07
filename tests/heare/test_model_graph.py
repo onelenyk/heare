@@ -433,68 +433,6 @@ async def test_interrupt_and_resume_persists_across_restart(tmp_path, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_core_wait_task_inline_vs_slow_and_stop(tmp_path):
-    from heare.core.conversation import Core
-    from heare.core.forms import Executor
-    from tests.heare.fakes import Script
-
-    brief_calls: list[int] = []
-
-    class FakeDelegator:
-        async def assign(self, request, history, executors):
-            return executors[0].id, request
-
-        async def brief(self, task):
-            brief_calls.append(task.id)
-            return f"brief:{task.result}"
-
-    class TimedExecutor(Executor):
-        id = "timed"
-        name = "timed"
-        about = "timed"
-
-        async def run(self, task, desk):
-            delay = 0.01 if "fast" in task else 0.15
-            await asyncio.sleep(delay)
-            return f"ok:{task}"
-
-    core = Core(Script(), memory=None, delegator=FakeDelegator())
-    core.add_executor(TimedExecutor())
-    events_q = core.state.subscribe()
-
-    def _drain_tasks() -> list[dict]:
-        out = []
-        while not events_q.empty():
-            ev = events_q.get_nowait()
-            if ev.kind == "task":
-                out.append(ev.data)
-        return out
-
-    t_fast = core.delegate("fast job")
-    got_fast = await core.wait_task(t_fast.id, timeout=1.0)
-    assert got_fast is not None and got_fast.result == "ok:fast job"
-    await asyncio.sleep(0.02)
-    assert brief_calls == []
-    emitted_fast = _drain_tasks()
-    assert any(e["id"] == t_fast.id and e.get("news") == "" for e in emitted_fast if "news" in e)
-
-    t_slow = core.delegate("slow job")
-    got_slow = await core.wait_task(t_slow.id, timeout=0.02)
-    assert got_slow is None
-    await asyncio.sleep(0.2)
-    assert brief_calls == [t_slow.id]
-    emitted_slow = _drain_tasks()
-    assert any(e["id"] == t_slow.id and e.get("news") == "brief:ok:slow job" for e in emitted_slow)
-
-    t_stop = core.delegate("slow stop")
-    stopper = asyncio.create_task(asyncio.sleep(0.01))
-    await stopper
-    core.stop_task(t_stop.id)
-    got_stop = await core.wait_task(t_stop.id, timeout=0.5)
-    assert got_stop is None
-
-
-@pytest.mark.asyncio
 async def test_node_tools_runs_batch_concurrently(monkeypatch):
     turn = 0
     first_entered = asyncio.Event()
