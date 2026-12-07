@@ -4,12 +4,9 @@ version = "0.0.0"
 requires-python = ">=3.11"
 license = "LicenseRef-PolyForm-Shield-1.0.0"
 dependencies = [
-    "heare-core",
+    "heare",
     "heare-hands",
-    "heare-brain",
-    "heare-memory",
     "heare-gateway",
-    "heare-hub",
 ]
 
 [dependency-groups]
@@ -27,12 +24,9 @@ dev = [
 members = ["packages/*"]
 
 [tool.uv.sources]
-heare-core = { workspace = true }
+heare = { workspace = true }
 heare-hands = { workspace = true }
-heare-brain = { workspace = true }
-heare-memory = { workspace = true }
 heare-gateway = { workspace = true }
-heare-hub = { workspace = true }
 
 [tool.uv]
 package = false
@@ -55,7 +49,7 @@ filterwarnings = [
 
 [tool.mypy]
 python_version = "3.11"
-files = ["packages/heare-memory/heare/memory"]
+files = ["packages/heare/heare/memory", "packages/heare/heare/reactive/tools"]
 ignore_missing_imports = true
 check_untyped_defs = true
 

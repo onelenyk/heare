@@ -213,7 +213,7 @@ async def test_a_part_knocks_with_its_version_and_may_name_its_own(tmp_path):
                     settings=settings, client=client)
     await client.aclose()
 
-    assert knocks[0]["version"] == metadata.version("heare-core")
+    assert knocks[0]["version"] == metadata.version("heare")
     assert knocks[1]["version"] == "9.9.9"
 
 

@@ -1,0 +1,2569 @@
+msgid "The new heare did not start"
+msgstr ""
+
+#, python-brace-format
+msgid "heare {new} is not answering. Go back to {old}?"
+msgstr ""
+
+#, python-brace-format
+msgid "Go back to {v}"
+msgstr ""
+
+msgid "Keep the new one"
+msgstr ""
+
+msgid "Body · the brain is elsewhere"
+msgstr ""
+
+#, python-brace-format
+msgid "Body · the brain: {url}"
+msgstr ""
+
+msgid "The brain is waking up…"
+msgstr ""
+
+#, python-brace-format
+msgid "heare {v} is out — update…"
+msgstr ""
+
+#, python-brace-format
+msgid "downloading heare {v}… {done} of {total}"
+msgstr ""
+
+msgid "Open heare"
+msgstr ""
+
+msgid "Parts"
+msgstr ""
+
+msgid "the keeper has not answered yet"
+msgstr ""
+
+msgid "Environment"
+msgstr ""
+
+msgid "Prod"
+msgstr ""
+
+msgid "Dev"
+msgstr ""
+
+msgid "Settings…"
+msgstr ""
+
+msgid "Start at login"
+msgstr ""
+
+msgid "About heare"
+msgstr ""
+
+msgid "Remove heare…"
+msgstr ""
+
+msgid "Quit"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Some of heare could not be removed"
+msgstr ""
+
+msgid "Check for updates…"
+msgstr ""
+
+msgid "Hide heare"
+msgstr ""
+
+msgid "Hide others"
+msgstr ""
+
+msgid "Show all"
+msgstr ""
+
+msgid "Quit heare"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Undo"
+msgstr ""
+
+msgid "Redo"
+msgstr ""
+
+msgid "Cut"
+msgstr ""
+
+msgid "Copy"
+msgstr ""
+
+msgid "Paste"
+msgstr ""
+
+msgid "Select all"
+msgstr ""
+
+msgid "Window"
+msgstr ""
+
+msgid "Minimize"
+msgstr ""
+
+msgid "heare console"
+msgstr ""
+
+msgid "Help"
+msgstr ""
+
+msgid "Guide"
+msgstr ""
+
+msgid "Report a problem…"
+msgstr ""
+
+msgid "Open the data folder"
+msgstr ""
+
+msgid "Open the logs"
+msgstr ""
+
+msgid "A voice assistant for the Mac."
+msgstr ""
+
+msgid "could not download the new version"
+msgstr ""
+
+#, python-brace-format
+msgid "{sums} has no sum for {dmg}"
+msgstr ""
+
+msgid "the download does not match the release sum — not installing"
+msgstr ""
+
+msgid "the keys are removed"
+msgstr ""
+
+msgid "the keys could not be removed"
+msgstr ""
+
+#, python-brace-format
+msgid "starting with the Mac could not be turned off: {why}"
+msgstr ""
+
+msgid "starting with the Mac is off"
+msgstr ""
+
+#, python-brace-format
+msgid "the memory stays in {path}"
+msgstr ""
+
+#, python-brace-format
+msgid "the agent's files stay in {path}"
+msgstr ""
+
+#, python-brace-format
+msgid "in the Trash: {path}"
+msgstr ""
+
+#, python-brace-format
+msgid "could not remove {path}: {why}"
+msgstr ""
+
+msgid "Remove heare?"
+msgstr ""
+
+msgid "heare stops, the model keys leave Keychain, and the app goes to the Trash."
+msgstr ""
+
+msgid "«Keep the memory» — conversations, facts, settings and backups stay in ~/.heare: if you install heare again, it picks them up. «Erase all» — the memory goes to the Trash too."
+msgstr ""
+
+msgid "The files the agent made (~/heare-work) stay."
+msgstr ""
+
+msgid "Keep the memory"
+msgstr ""
+
+msgid "Erase all"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "the update is not where the brain was to put it"
+msgstr ""
+
+#, python-brace-format
+msgid "the folder {path} is not writable — install the new version from the dmg by hand"
+msgstr ""
+
+msgid "could not open the dmg"
+msgstr ""
+
+msgid "could not copy the new version"
+msgstr ""
+
+msgid "the dmg holds another version than the release"
+msgstr ""
+
+msgid "the new version's signature does not match"
+msgstr ""
+
+msgid "heare is waking up…"
+msgstr ""
+
+msgid "heare — settings"
+msgstr ""
+
+msgid "macOS needs your approval in System Settings → General → Login Items"
+msgstr ""
+
+msgid "macOS cannot find the login item"
+msgstr ""
+
+msgid "starting with the Mac did not turn on"
+msgstr ""
+
+msgid "starting with the Mac did not turn off"
+msgstr ""
+
+msgid "heare is still running — first «Quit» in its menu"
+msgstr ""
+
+msgid "heare"
+msgstr ""
+
+msgid "Tap to listen"
+msgstr ""
+
+msgid "What heare says"
+msgstr ""
+
+msgid "heare is here"
+msgstr ""
+
+msgid "Connected to the brain"
+msgstr ""
+
+msgid "Pair this phone with its brain."
+msgstr ""
+
+msgid "On the pult, take a pairing code and type it here."
+msgstr ""
+
+msgid "Brain address"
+msgstr ""
+
+msgid "Code"
+msgstr ""
+
+msgid "Pairing…"
+msgstr ""
+
+msgid "Pair"
+msgstr ""
+
+msgid "Unpair"
+msgstr ""
+
+msgid "Speaking…"
+msgstr ""
+
+msgid "Voice is waiting for its key"
+msgstr ""
+
+msgid "Voice"
+msgstr ""
+
+msgid "hears and answers"
+msgstr ""
+
+msgid "Hands"
+msgstr ""
+
+msgid "uses the screen"
+msgstr ""
+
+msgid "Eyes"
+msgstr ""
+
+msgid "sees notifications"
+msgstr ""
+
+msgid "On"
+msgstr ""
+
+msgid "Off"
+msgstr ""
+
+msgid "The brain can see and do everything here."
+msgstr ""
+
+msgid "So the brain can see and do"
+msgstr ""
+
+msgid "Hands need Accessibility to use the screen."
+msgstr ""
+
+msgid "Open"
+msgstr ""
+
+msgid "Eyes need Notification access to see what arrives."
+msgstr ""
+
+msgid "Voice waits for the recogniser's key on the pult."
+msgstr ""
+
+msgid "Listen hands-free"
+msgstr ""
+
+msgid "Recognising…"
+msgstr ""
+
+msgid "Listening to the room. Call me by name."
+msgstr ""
+
+msgid "Waiting for the brain…"
+msgstr ""
+
+msgid "Hands-free is on"
+msgstr ""
+
+msgid "Turn off hands-free"
+msgstr ""
+
+msgid "Say something…"
+msgstr ""
+
+msgid "Send"
+msgstr ""
+
+msgid "You"
+msgstr ""
+
+msgid "Nothing said yet."
+msgstr ""
+
+msgid "Speak, type, or turn on hands-free."
+msgstr ""
+
+msgid "Connected"
+msgstr ""
+
+msgid "Connecting…"
+msgstr ""
+
+msgid "No connection"
+msgstr ""
+
+msgid "Unpaired"
+msgstr ""
+
+msgid "Quiet"
+msgstr ""
+
+msgid "Hearing you"
+msgstr ""
+
+msgid "Speak"
+msgstr ""
+
+msgid "Listening… tap to finish"
+msgstr ""
+
+msgid "The code did not fit. Take a new one on the pult."
+msgstr ""
+
+#, python-brace-format
+msgid "The brain does not answer at {url}"
+msgstr ""
+
+#, python-brace-format
+msgid "Allow {name}{detail}?"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain is at {url}"
+msgstr ""
+
+msgid "unpair: name the machine, e.g. heare-brain unpair kitchen"
+msgstr ""
+
+msgid "restore: name the backup file"
+msgstr ""
+
+#, python-brace-format
+msgid "will not restore: {why}"
+msgstr ""
+
+#, python-brace-format
+msgid "the backup of {made} is ready; it takes its place when the brain starts next time — restart heare"
+msgstr ""
+
+#, python-brace-format
+msgid "restored from the backup {name}; what was there is in backups/{aside}"
+msgstr ""
+
+msgid "Memory"
+msgstr ""
+
+msgid "could not read it"
+msgstr ""
+
+msgid "error"
+msgstr ""
+
+msgid "off"
+msgstr ""
+
+msgid "not yet"
+msgstr ""
+
+#, python-brace-format
+msgid "last: {when}"
+msgstr ""
+
+msgid "on"
+msgstr ""
+
+msgid "hour"
+msgstr ""
+
+msgid "h"
+msgstr ""
+
+msgid "Review now"
+msgstr ""
+
+msgid "last"
+msgstr ""
+
+msgid "Already reviewed today."
+msgstr ""
+
+msgid "Daily review"
+msgstr ""
+
+msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
+msgstr ""
+
+#, python-brace-format
+msgid "last pass: {when}"
+msgstr ""
+
+msgid "Remember now"
+msgstr ""
+
+msgid "Remembering"
+msgstr ""
+
+msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
+msgstr ""
+
+msgid "heard"
+msgstr ""
+
+msgid "said"
+msgstr ""
+
+msgid "work"
+msgstr ""
+
+msgid "action"
+msgstr ""
+
+msgid "leave"
+msgstr ""
+
+msgid "leave closed"
+msgstr ""
+
+msgid "forgotten"
+msgstr ""
+
+msgid "profile"
+msgstr ""
+
+msgid "not checked — saved"
+msgstr ""
+
+msgid "no connection to the provider — check the internet"
+msgstr ""
+
+msgid "the key does not fit"
+msgstr ""
+
+#, python-brace-format
+msgid "the provider answered {code}"
+msgstr ""
+
+msgid "alive"
+msgstr ""
+
+#, python-brace-format
+msgid "Reminder: {what}"
+msgstr ""
+
+msgid "as asked"
+msgstr ""
+
+msgid "not sure"
+msgstr ""
+
+msgid "the judge did not answer"
+msgstr ""
+
+msgid "No plans are open."
+msgstr ""
+
+msgid "Merged."
+msgstr ""
+
+msgid "No such plan."
+msgstr ""
+
+msgid "Stopped."
+msgstr ""
+
+msgid "Nothing was running."
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Binary"
+msgstr ""
+
+msgid "empty — find it yourself"
+msgstr ""
+
+msgid "Folder"
+msgstr ""
+
+msgid "empty — ~/heare-work; a real project folder works too"
+msgstr ""
+
+msgid "Found"
+msgstr ""
+
+msgid "not found"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "empty — omp's own default"
+msgstr ""
+
+msgid "Sign-in"
+msgstr ""
+
+msgid "CLI login"
+msgstr ""
+
+msgid "Own token"
+msgstr ""
+
+msgid "the last one"
+msgstr ""
+
+msgid "Continue"
+msgstr ""
+
+msgid "pick a key"
+msgstr ""
+
+msgid "Key"
+msgstr ""
+
+msgid "Token"
+msgstr ""
+
+msgid "present (from the environment)"
+msgstr ""
+
+msgid "present (in Keychain)"
+msgstr ""
+
+msgid "pick one"
+msgstr ""
+
+msgid "Provider"
+msgstr ""
+
+msgid "Sign in"
+msgstr ""
+
+msgid "paste the key omp asks for"
+msgstr ""
+
+msgid "no provider signed in"
+msgstr ""
+
+msgid "Check"
+msgstr ""
+
+msgid "Checks"
+msgstr ""
+
+msgid "Careful — asks about every change"
+msgstr ""
+
+msgid "Normal — weighs itself whether to ask"
+msgstr ""
+
+msgid "Auto — asks nothing"
+msgstr ""
+
+#, python-brace-format
+msgid "unknown agent {kind}"
+msgstr ""
+
+#, python-brace-format
+msgid "no agent {kind}: {binary} not found — set the path in the settings"
+msgstr ""
+
+#, python-brace-format
+msgid "agent {kind} is not in the table"
+msgstr ""
+
+msgid "no agent found — see ⚙"
+msgstr ""
+
+msgid "Take work"
+msgstr ""
+
+msgid "Mode"
+msgstr ""
+
+msgid "Agent"
+msgstr ""
+
+msgid "State"
+msgstr ""
+
+msgid "waiting"
+msgstr ""
+
+msgid "not ready"
+msgstr ""
+
+msgid "Price"
+msgstr ""
+
+msgid "Plan"
+msgstr ""
+
+msgid "Agent's sessions"
+msgstr ""
+
+msgid "Terminal"
+msgstr ""
+
+msgid "no omp: set the path in the settings"
+msgstr ""
+
+msgid "paste the key"
+msgstr ""
+
+msgid "Signed in."
+msgstr ""
+
+msgid "Not signed in:"
+msgstr ""
+
+msgid "pick a provider first"
+msgstr ""
+
+msgid "signing in…"
+msgstr ""
+
+msgid "will apply the settings once free"
+msgstr ""
+
+#, python-brace-format
+msgid "hands: {name}"
+msgstr ""
+
+#, python-brace-format
+msgid "no agent: {binary} not found"
+msgstr ""
+
+#, python-brace-format
+msgid "agent's home: {where}"
+msgstr ""
+
+#, python-brace-format
+msgid "no key {name}; known: {known}"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} (not shown): "
+msgstr ""
+
+msgid "nothing entered — not saved"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} is saved on {host}. The hands take it when they start again: after any change in ⚙ or a restart."
+msgstr ""
+
+msgid "save the agent's token on this machine"
+msgstr ""
+
+msgid "sign the agent in to its own home"
+msgstr ""
+
+msgid "hands: new settings, starting again"
+msgstr ""
+
+#, python-brace-format
+msgid "({n} more times in {m} min)"
+msgstr ""
+
+#, python-brace-format
+msgid "no key ({file}) — waiting for the brain to make one"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain refused the key ({code}) — the machine may be paired with another brain"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain has no such route ({code}) — it may be another version"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain answered {code}"
+msgstr ""
+
+#, python-brace-format
+msgid "keys are not borrowed over plain http: {base}"
+msgstr ""
+
+msgid "waiting for the keys to be allowed on the page…"
+msgstr ""
+
+msgid "waiting to be approved on the page…"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain does not answer at {base} yet — waiting"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain does not answer at {base}: {why}"
+msgstr ""
+
+#, python-brace-format
+msgid "the brain did not approve: {why}"
+msgstr ""
+
+msgid "rejected"
+msgstr ""
+
+msgid "Something went wrong — I could not answer."
+msgstr ""
+
+msgid "Okay."
+msgstr ""
+
+msgid "Okay, I won't."
+msgstr ""
+
+msgid "I do not know that action."
+msgstr ""
+
+msgid "That did not work. Try again."
+msgstr ""
+
+msgid "The hands did not answer in time."
+msgstr ""
+
+#, python-brace-format
+msgid "{who} wants to: {what}. I ask because {why}. Allow?"
+msgstr ""
+
+#, python-brace-format
+msgid "{who} asks leave to make changes for this work. It starts with: {what}. Allow?"
+msgstr ""
+
+#, python-brace-format
+msgid "Still waiting: {who} asks leave. Allow?"
+msgstr ""
+
+#, python-brace-format
+msgid "{who} asks: {what}"
+msgstr ""
+
+msgid "Deliver"
+msgstr ""
+
+msgid "The brain is not connected yet."
+msgstr ""
+
+msgid "Could not read brain state."
+msgstr ""
+
+#, python-brace-format
+msgid "Brain: {name} | phase: {phase} | running tasks: {count}"
+msgstr ""
+
+#, python-brace-format
+msgid "Working: {verb}…"
+msgstr ""
+
+#, python-brace-format
+msgid "Permission required: {what}"
+msgstr ""
+
+msgid "Allow"
+msgstr ""
+
+msgid "Deny"
+msgstr ""
+
+msgid "Your input is needed."
+msgstr ""
+
+#, python-brace-format
+msgid "Access denied. Your Telegram ID: {id}"
+msgstr ""
+
+msgid "Access denied."
+msgstr ""
+
+msgid "Allowed."
+msgstr ""
+
+msgid "Denied."
+msgstr ""
+
+msgid "Could not send decision."
+msgstr ""
+
+msgid "Session switched."
+msgstr ""
+
+msgid "Failed to switch session."
+msgstr ""
+
+#, python-brace-format
+msgid "Switched to session {id}."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Connected to {name}.\n"
+"Commands: /status, /stop, /new, /sessions, /help"
+msgstr ""
+
+msgid "Nothing is running."
+msgstr ""
+
+msgid "Started a new session."
+msgstr ""
+
+msgid "Could not create a session."
+msgstr ""
+
+msgid "No sessions yet."
+msgstr ""
+
+msgid "Choose a session:"
+msgstr ""
+
+msgid "this is not a heare backup: no description inside"
+msgstr ""
+
+msgid "the backup's description is damaged"
+msgstr ""
+
+msgid "the backup is from a newer heare — update heare first"
+msgstr ""
+
+#, python-brace-format
+msgid "a foreign path in the backup: {name}"
+msgstr ""
+
+msgid "the backup lacks files or has extra ones"
+msgstr ""
+
+#, python-brace-format
+msgid "a file in the backup is damaged: {name}"
+msgstr ""
+
+msgid "the file is damaged or not a zip"
+msgstr ""
+
+#, python-brace-format
+msgid "{minutes} min, once. ⚙ → Devices on the brain's page."
+msgstr ""
+
+msgid "heare: entry code"
+msgstr ""
+
+msgid "Chats"
+msgstr ""
+
+msgid "New"
+msgstr ""
+
+msgid "All conversations"
+msgstr ""
+
+msgid "microphone"
+msgstr ""
+
+msgid "sound"
+msgstr ""
+
+msgid "stop"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Stop everything?"
+msgstr ""
+
+msgid "Yes"
+msgstr ""
+
+msgid "No"
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "close"
+msgstr ""
+
+msgid "you"
+msgstr ""
+
+msgid "it"
+msgstr ""
+
+msgid "Machines"
+msgstr ""
+
+msgid "no part is connected"
+msgstr ""
+
+msgid "Body"
+msgstr ""
+
+msgid "Sessions"
+msgstr ""
+
+msgid "Details"
+msgstr ""
+
+msgid "attach a file"
+msgstr ""
+
+msgid "speak and hear"
+msgstr ""
+
+msgid "Write…"
+msgstr ""
+
+msgid "send"
+msgstr ""
+
+msgid "Rename"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "＋ New conversation"
+msgstr ""
+
+msgid "Language"
+msgstr ""
+
+msgid "what you hear and see"
+msgstr ""
+
+msgid "Model for the conversation"
+msgstr ""
+
+msgid "provider"
+msgstr ""
+
+msgid "model"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "or a model id"
+msgstr ""
+
+msgid "Keys"
+msgstr ""
+
+msgid "your own key"
+msgstr ""
+
+msgid "value"
+msgstr ""
+
+msgid "paste the token"
+msgstr ""
+
+msgid "Values are never shown — only where a key comes from."
+msgstr ""
+
+msgid "Telegram"
+msgstr ""
+
+msgid "enable Telegram gateway"
+msgstr ""
+
+msgid "allowed Telegram IDs"
+msgstr ""
+
+msgid "e.g. 123456789"
+msgstr ""
+
+msgid "Set TELEGRAM_BOT_TOKEN under Keys above."
+msgstr ""
+
+msgid "Devices"
+msgstr ""
+
+msgid "A new browser or phone: take a code here and enter it there."
+msgstr ""
+
+msgid "Connect a device"
+msgstr ""
+
+msgid "one-time, lives 5 minutes"
+msgstr ""
+
+msgid "Facts"
+msgstr ""
+
+msgid "Reminders"
+msgstr ""
+
+msgid "Journal"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Hearing"
+msgstr ""
+
+msgid "Profile"
+msgstr ""
+
+msgid "Sources"
+msgstr ""
+
+msgid "Backups"
+msgstr ""
+
+msgid "what to recall?"
+msgstr ""
+
+msgid "what to recall"
+msgstr ""
+
+msgid "Search for it"
+msgstr ""
+
+msgid "Owner"
+msgstr ""
+
+msgid "e.g. Olena, speak informally"
+msgstr ""
+
+msgid "Open threads"
+msgstr ""
+
+msgid "what is in the works now"
+msgstr ""
+
+msgid "Goals"
+msgstr ""
+
+msgid "what you want this month"
+msgstr ""
+
+msgid "A backup is one file: conversations, journal, facts, profile, reminders, settings. Model keys and this Mac's bonds are not in it: on a new Mac you enter them again."
+msgstr ""
+
+msgid "with sound (Hearing recordings)"
+msgstr ""
+
+msgid "Make a backup"
+msgstr ""
+
+msgid "Bring a backup…"
+msgstr ""
+
+msgid "Connect this browser"
+msgstr ""
+
+msgid "A page already connected shows the code: ⚙ → Devices. Or in the terminal: heare-brain code"
+msgstr ""
+
+msgid "8 characters"
+msgstr ""
+
+msgid "Connect"
+msgstr ""
+
+msgid "No code yet? Ask the brain to send one to Telegram."
+msgstr ""
+
+msgid "Send a code to Telegram"
+msgstr ""
+
+msgid "browser"
+msgstr ""
+
+msgid "too many tries — wait a minute"
+msgstr ""
+
+msgid "the code is wrong or expired — take a new one: heare-brain code"
+msgstr ""
+
+msgid "the brain does not answer"
+msgstr ""
+
+msgid "the code is in Telegram — it lives five minutes"
+msgstr ""
+
+msgid "a code was just sent — wait a minute"
+msgstr ""
+
+msgid "no Telegram chat is set up — use heare-brain code in the terminal"
+msgstr ""
+
+msgid "listening to you"
+msgstr ""
+
+msgid "thinking"
+msgstr ""
+
+msgid "speaking"
+msgstr ""
+
+msgid "by voice"
+msgstr ""
+
+msgid "by text"
+msgstr ""
+
+msgid "was busy"
+msgstr ""
+
+msgid "chose not to answer"
+msgstr ""
+
+msgid "something is playing, and no one called it"
+msgstr ""
+
+msgid "now"
+msgstr ""
+
+#, python-brace-format
+msgid "{m} min"
+msgstr ""
+
+msgid "Nothing here yet"
+msgstr ""
+
+msgid "Say something, or ask for a screen."
+msgstr ""
+
+msgid "Message unavailable"
+msgstr ""
+
+msgid "Unpin"
+msgstr ""
+
+msgid "Wait for the reply to end."
+msgstr ""
+
+msgid "another conversation"
+msgstr ""
+
+msgid "unpinned"
+msgstr ""
+
+msgid "Message"
+msgstr ""
+
+msgid "pinned"
+msgstr ""
+
+msgid "Pin"
+msgstr ""
+
+msgid "could not pin"
+msgstr ""
+
+msgid "Weather"
+msgstr ""
+
+msgid "Table"
+msgstr ""
+
+msgid "3D"
+msgstr ""
+
+msgid "Photo"
+msgstr ""
+
+msgid "Audio"
+msgstr ""
+
+msgid "Video"
+msgstr ""
+
+msgid "Link"
+msgstr ""
+
+msgid "Card"
+msgstr ""
+
+msgid "Pinned"
+msgstr ""
+
+msgid "This message is not loaded."
+msgstr ""
+
+msgid "Go to the message"
+msgstr ""
+
+msgid "Pin a message — it appears here when you scroll past it."
+msgstr ""
+
+msgid "App"
+msgstr ""
+
+msgid "play"
+msgstr ""
+
+msgid "full width"
+msgstr ""
+
+msgid "a little game"
+msgstr ""
+
+msgid "mouse control"
+msgstr ""
+
+msgid "pause off screen"
+msgstr ""
+
+msgid "state kept"
+msgstr ""
+
+msgid "HANDS ASK FOR PERMISSION"
+msgstr ""
+
+msgid "Not now"
+msgstr ""
+
+msgid "full screen"
+msgstr ""
+
+msgid "Page"
+msgstr ""
+
+msgid "Chat"
+msgstr ""
+
+msgid "Doka"
+msgstr ""
+
+msgid "narrow"
+msgstr ""
+
+msgid "Allowed"
+msgstr ""
+
+msgid "This is a mock"
+msgstr ""
+
+msgid "Burshtyn"
+msgstr ""
+
+msgid "cloudy · feels like −2°"
+msgstr ""
+
+msgid "wind"
+msgstr ""
+
+msgid "km/h"
+msgstr ""
+
+msgid "humidity"
+msgstr ""
+
+msgid "pressure"
+msgstr ""
+
+msgid "mm"
+msgstr ""
+
+#, python-brace-format
+msgid "updated {time} · source: weather"
+msgstr ""
+
+msgid "Was"
+msgstr ""
+
+msgid "Became"
+msgstr ""
+
+msgid "A separate board"
+msgstr ""
+
+msgid "A chat and a pinned dock"
+msgstr ""
+
+msgid "A canvas grid"
+msgstr ""
+
+msgid "Artifacts as messages"
+msgstr ""
+
+msgid "Part cards and chips"
+msgstr ""
+
+msgid "One carousel of the body"
+msgstr ""
+
+msgid "The Context tab"
+msgstr ""
+
+msgid "Details in the system column"
+msgstr ""
+
+msgid "microphone · level 3 of 5"
+msgstr ""
+
+msgid "listening"
+msgstr ""
+
+#, python-brace-format
+msgid "{h} h"
+msgstr ""
+
+msgid "14:55 the brain rejected the key (403)"
+msgstr ""
+
+msgid "Microphone"
+msgstr ""
+
+msgid "Hear the answer"
+msgstr ""
+
+msgid "Volume"
+msgstr ""
+
+#, python-brace-format
+msgid "updated {for} ago"
+msgstr ""
+
+msgid "2 windows"
+msgstr ""
+
+msgid "See the screen"
+msgstr ""
+
+msgid "See around"
+msgstr ""
+
+msgid "Refresh now"
+msgstr ""
+
+msgid "tests · step 2 of 4"
+msgstr ""
+
+msgid "steps"
+msgstr ""
+
+msgid "1 task"
+msgstr ""
+
+msgid "Allow actions"
+msgstr ""
+
+msgid "Tests without asking"
+msgstr ""
+
+msgid "Run the tests"
+msgstr ""
+
+msgid "2 tabs · 1 phone"
+msgstr ""
+
+msgid "this window"
+msgstr ""
+
+msgid "This window"
+msgstr ""
+
+msgid "Disconnect this window"
+msgstr ""
+
+msgid "New window"
+msgstr ""
+
+msgid "weather"
+msgstr ""
+
+msgid "Exchange rates"
+msgstr ""
+
+msgid "Refresh the sources"
+msgstr ""
+
+msgid "this Mac"
+msgstr ""
+
+msgid "the brain rejected this machine's key (403) — it may be paired with another brain"
+msgstr ""
+
+msgid "What is the weather in Burshtyn? And remind me about the meeting."
+msgstr ""
+
+msgid "It is +1° in Burshtyn, feels like −2°. Wind 6 km/h. Here is the card — pinned, so it stays at hand."
+msgstr ""
+
+msgid "The meeting is at 13:30 — the dentist. I will remind you 25 minutes before."
+msgstr ""
+
+msgid "Show me what the new screen looks like."
+msgstr ""
+
+msgid "Here is the mock. This is not a board any more — a chat, a pinned dock and the body beside it."
+msgstr ""
+
+msgid "The new screen"
+msgstr ""
+
+msgid "Mock · 11 November"
+msgstr ""
+
+msgid "hands · building the mock · step 2 of 3"
+msgstr ""
+
+msgid "And a short audio — how it sounds."
+msgstr ""
+
+msgid "Demo"
+msgstr ""
+
+#, python-brace-format
+msgid "{s} s"
+msgstr ""
+
+msgid "And a short video — how it moves."
+msgstr ""
+
+msgid "Cube"
+msgstr ""
+
+msgid "And a small 3D game. Such things live in the chat too — in a sandbox, paused off screen."
+msgstr ""
+
+msgid "heare design system"
+msgstr ""
+
+msgid "A link to the design system — so it is not all in my head."
+msgstr ""
+
+msgid "What changes"
+msgstr ""
+
+msgid "And the table: what goes away from the old screen."
+msgstr ""
+
+msgid "hands ask for permission"
+msgstr ""
+
+msgid "Run make test in this checkout?"
+msgstr ""
+
+msgid "Today"
+msgstr ""
+
+msgid "3 November"
+msgstr ""
+
+msgid "Show me the photo from the Carpathians."
+msgstr ""
+
+msgid "Here. It was cold, but beautiful."
+msgstr ""
+
+msgid "Carpathians"
+msgstr ""
+
+msgid "October · 3 November"
+msgstr ""
+
+msgid "1 November"
+msgstr ""
+
+msgid "Remind me about the doctor."
+msgstr ""
+
+msgid "Thursday, 6 November, at 10:00. Noted."
+msgstr ""
+
+msgid "3D game"
+msgstr ""
+
+msgid "cube · pause off screen"
+msgstr ""
+
+msgid "quiet"
+msgstr ""
+
+msgid "you are here"
+msgstr ""
+
+#, python-brace-format
+msgid "replies: {n}"
+msgstr ""
+
+msgid "looking in memory"
+msgstr ""
+
+msgid "searching past sessions"
+msgstr ""
+
+msgid "updating memory"
+msgstr ""
+
+msgid "reading local skills"
+msgstr ""
+
+msgid "searching the web"
+msgstr ""
+
+msgid "reading a web page"
+msgstr ""
+
+msgid "looking at a part"
+msgstr ""
+
+msgid "scheduling a wakeup"
+msgstr ""
+
+msgid "Earlier"
+msgstr ""
+
+msgid "New session"
+msgstr ""
+
+msgid "Sure?"
+msgstr ""
+
+msgid "no key for any model"
+msgstr ""
+
+#, python-brace-format
+msgid "{wanted} is chosen, but it has no key"
+msgstr ""
+
+msgid "no agents found"
+msgstr ""
+
+#, python-brace-format
+msgid "playing: {what}"
+msgstr ""
+
+msgid "not here"
+msgstr ""
+
+msgid "just started"
+msgstr ""
+
+#, python-brace-format
+msgid "{h} h {m} min"
+msgstr ""
+
+#, python-brace-format
+msgid "commit {c}"
+msgstr ""
+
+#, python-brace-format
+msgid "downloading heare {v}…"
+msgstr ""
+
+msgid "backing up memory before the update…"
+msgstr ""
+
+#, python-brace-format
+msgid "installing heare {v} — it will restart now"
+msgstr ""
+
+#, python-brace-format
+msgid "updated from {old} to {new}"
+msgstr ""
+
+#, python-brace-format
+msgid "updated to {new}"
+msgstr ""
+
+msgid "asked to update"
+msgstr ""
+
+#, python-brace-format
+msgid "updating… {pct}%"
+msgstr ""
+
+msgid "updating…"
+msgstr ""
+
+#, python-brace-format
+msgid "could not update: {why}"
+msgstr ""
+
+msgid "the brain"
+msgstr ""
+
+#, python-brace-format
+msgid "{host} is on {v}"
+msgstr ""
+
+msgid "Update"
+msgstr ""
+
+#, python-brace-format
+msgid "heare {v} is out"
+msgstr ""
+
+#, python-brace-format
+msgid "you have {v}"
+msgstr ""
+
+msgid "the update could not start"
+msgstr ""
+
+msgid "release page"
+msgstr ""
+
+msgid "The update failed"
+msgstr ""
+
+msgid "Check again"
+msgstr ""
+
+#, python-brace-format
+msgid "{last} s · median {mid} s"
+msgstr ""
+
+msgid "On my mind"
+msgstr ""
+
+#, python-brace-format
+msgid "{who} wants to: {what}"
+msgstr ""
+
+#, python-brace-format
+msgid "I ask because {why}"
+msgstr ""
+
+msgid "HANDS"
+msgstr ""
+
+msgid "Answer…"
+msgstr ""
+
+msgid "working"
+msgstr ""
+
+msgid "done"
+msgstr ""
+
+msgid "failed"
+msgstr ""
+
+msgid "stopped"
+msgstr ""
+
+msgid "unfinished"
+msgstr ""
+
+msgid "a reminder"
+msgstr ""
+
+msgid "say now"
+msgstr ""
+
+msgid "not now"
+msgstr ""
+
+msgid "input"
+msgstr ""
+
+msgid "output"
+msgstr ""
+
+msgid "executor"
+msgstr ""
+
+msgid "CLI hands"
+msgstr ""
+
+msgid "Native hands"
+msgstr ""
+
+msgid "listens and speaks"
+msgstr ""
+
+msgid "what is in front, whether you are here, whether something plays"
+msgstr ""
+
+msgid "the weather and more: what is around now"
+msgstr ""
+
+msgid "an agent acts in the system: code, files, commands"
+msgstr ""
+
+msgid "local files and shell commands"
+msgstr ""
+
+msgid "a page in the browser"
+msgstr ""
+
+msgid "a conversation in the terminal"
+msgstr ""
+
+msgid "connected"
+msgstr ""
+
+msgid "not connected"
+msgstr ""
+
+msgid "timed out"
+msgstr ""
+
+#, python-brace-format
+msgid "page · {host}"
+msgstr ""
+
+msgid "Refuse"
+msgstr ""
+
+msgid " · this"
+msgstr ""
+
+msgid "Approve"
+msgstr ""
+
+msgid "Reject"
+msgstr ""
+
+msgid "Disconnect"
+msgstr ""
+
+msgid "this page will ask for a code"
+msgstr ""
+
+msgid "the window will ask for a code"
+msgstr ""
+
+msgid "take this window's key away"
+msgstr ""
+
+msgid "Forget"
+msgstr ""
+
+msgid "just now"
+msgstr ""
+
+#, python-brace-format
+msgid "{d} d"
+msgstr ""
+
+#, python-brace-format
+msgid "up {for}"
+msgstr ""
+
+#, python-brace-format
+msgid "restarts: {n}"
+msgstr ""
+
+msgid "no restarts"
+msgstr ""
+
+#, python-brace-format
+msgid "the part is v{part}, the brain v{brain}"
+msgstr ""
+
+msgid "hide settings"
+msgstr ""
+
+msgid "settings"
+msgstr ""
+
+msgid "starting"
+msgstr ""
+
+msgid "stopping"
+msgstr ""
+
+#, python-brace-format
+msgid "settings · {part}"
+msgstr ""
+
+msgid "hears the whole conversation"
+msgstr ""
+
+msgid "can give leave with a button"
+msgstr ""
+
+msgid "failure"
+msgstr ""
+
+msgid "Other"
+msgstr ""
+
+msgid "Built-in · in the brain"
+msgstr ""
+
+msgid "journal, facts, profile"
+msgstr ""
+
+msgid "served by the brain"
+msgstr ""
+
+msgid "no part is connected now"
+msgstr ""
+
+#, python-brace-format
+msgid "part {n}"
+msgstr ""
+
+msgid "system"
+msgstr ""
+
+msgid "persona"
+msgstr ""
+
+msgid "laws"
+msgstr ""
+
+msgid "memory"
+msgstr ""
+
+msgid "the canvas"
+msgstr ""
+
+msgid "the conversation"
+msgstr ""
+
+msgid "Person"
+msgstr ""
+
+msgid "Assistant"
+msgstr ""
+
+msgid "Context"
+msgstr ""
+
+msgid "tokens"
+msgstr ""
+
+msgid "System prompt"
+msgstr ""
+
+msgid "Conversation"
+msgstr ""
+
+msgid "verbs"
+msgstr ""
+
+msgid "What is in the prompt"
+msgstr ""
+
+msgid "No turn yet."
+msgstr ""
+
+msgid "This run"
+msgstr ""
+
+msgid "Session"
+msgstr ""
+
+#, python-brace-format
+msgid "turns: {n}"
+msgstr ""
+
+msgid "Replies"
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "Version"
+msgstr ""
+
+msgid "around"
+msgstr ""
+
+msgid "reply"
+msgstr ""
+
+#, python-brace-format
+msgid "parts: {n}"
+msgstr ""
+
+msgid "No tasks yet."
+msgstr ""
+
+msgid "Hear the reply"
+msgstr ""
+
+msgid "from the old memory"
+msgstr ""
+
+msgid "from words"
+msgstr ""
+
+msgid "you confirmed"
+msgstr ""
+
+msgid "you said"
+msgstr ""
+
+msgid "the review's conclusion"
+msgstr ""
+
+msgid "from a tool"
+msgstr ""
+
+msgid "overdue"
+msgstr ""
+
+msgid "in less than a minute"
+msgstr ""
+
+#, python-brace-format
+msgid "in {m} min"
+msgstr ""
+
+#, python-brace-format
+msgid "in {h} h"
+msgstr ""
+
+#, python-brace-format
+msgid "in {d} d"
+msgstr ""
+
+msgid "awaiting a decision"
+msgstr ""
+
+msgid "facts"
+msgstr ""
+
+msgid "reminders"
+msgstr ""
+
+msgid "review"
+msgstr ""
+
+msgid "consolidated"
+msgstr ""
+
+msgid "failed — try again"
+msgstr ""
+
+#, python-brace-format
+msgid "confidence {p}%"
+msgstr ""
+
+msgid "Confirm"
+msgstr ""
+
+msgid "Forget for sure?"
+msgstr ""
+
+msgid "Awaiting a decision"
+msgstr ""
+
+msgid "nothing awaits a decision."
+msgstr ""
+
+msgid "Settled facts"
+msgstr ""
+
+msgid "no settled facts yet."
+msgstr ""
+
+msgid "nothing to remind."
+msgstr ""
+
+msgid "say «remind me…», and it will appear here."
+msgstr ""
+
+msgid "reading the journal…"
+msgstr ""
+
+msgid "the journal is empty."
+msgstr ""
+
+msgid "It will be neither in the journal nor in search"
+msgstr ""
+
+msgid "could not read the journal."
+msgstr ""
+
+msgid "Try again"
+msgstr ""
+
+msgid "to the assistant"
+msgstr ""
+
+msgid "background"
+msgstr ""
+
+msgid "listen"
+msgstr ""
+
+msgid "dropped as made up"
+msgstr ""
+
+msgid "nothing recognised"
+msgstr ""
+
+msgid "It was me"
+msgstr ""
+
+msgid "Right"
+msgstr ""
+
+msgid "said to the assistant, and recognised so"
+msgstr ""
+
+msgid "Correct"
+msgstr ""
+
+msgid "what was really said"
+msgstr ""
+
+msgid "what you really said"
+msgstr ""
+
+msgid "write what was said"
+msgstr ""
+
+msgid "Background"
+msgstr ""
+
+msgid "not to the assistant: TV, other people, silence"
+msgstr ""
+
+msgid "reading the recordings…"
+msgstr ""
+
+msgid "What I heard"
+msgstr ""
+
+#, python-brace-format
+msgid "marked {done} of {all}"
+msgstr ""
+
+msgid "Listen and mark: «Right» — said to me and heard so; «Correct» — what it really was; «Background» — not to me. The marks stay with the recording, so I can learn what to listen for."
+msgstr ""
+
+msgid "no recordings yet — they appear as soon as I hear something."
+msgstr ""
+
+msgid "could not read the recordings."
+msgstr ""
+
+msgid "damaged"
+msgstr ""
+
+msgid "without sound"
+msgstr ""
+
+#, python-brace-format
+msgid "{mb} MB"
+msgstr ""
+
+msgid "Download"
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+msgid "the current memory is set aside in backups/before-restore-…"
+msgstr ""
+
+msgid "Sure? I will set the current aside"
+msgstr ""
+
+msgid "reading the backups…"
+msgstr ""
+
+msgid "no backups yet — make the first with the button above."
+msgstr ""
+
+#, python-brace-format
+msgid "kept in {folder}"
+msgstr ""
+
+#, python-brace-format
+msgid "Restored {at} from the backup of {made}. What was there before is in backups/{aside}."
+msgstr ""
+
+msgid "could not read the backups."
+msgstr ""
+
+msgid "making a backup…"
+msgstr ""
+
+#, python-brace-format
+msgid "done: {mb} MB"
+msgstr ""
+
+msgid "could not make a backup"
+msgstr ""
+
+#, python-brace-format
+msgid "checking {file}…"
+msgstr ""
+
+msgid "the backup is brought in — it is in the list"
+msgstr ""
+
+#, python-brace-format
+msgid "not taken: {why}"
+msgstr ""
+
+msgid "the file does not fit"
+msgstr ""
+
+msgid "putting the backup in place — the brain restarts…"
+msgstr ""
+
+msgid "the brain did not come back within a minute — look at the app"
+msgstr ""
+
+msgid "restored"
+msgstr ""
+
+#, python-brace-format
+msgid "not restored: {why}"
+msgstr ""
+
+msgid "write what to recall."
+msgstr ""
+
+msgid "searching…"
+msgstr ""
+
+msgid "I recall nothing."
+msgstr ""
+
+msgid "the search failed"
+msgstr ""
+
+msgid "Notes Claude Code keeps about you and your projects."
+msgstr ""
+
+msgid "Engram's records of your work with coding agents."
+msgstr ""
+
+msgid "Observations claude-mem made during coding sessions."
+msgstr ""
+
+msgid "Who you are"
+msgstr ""
+
+msgid "Notes about you: role, habits, preferences."
+msgstr ""
+
+msgid "How you like to work"
+msgstr ""
+
+msgid "What you asked agents to do differently."
+msgstr ""
+
+msgid "Your decisions"
+msgstr ""
+
+msgid "Choices you made and why."
+msgstr ""
+
+#, python-brace-format
+msgid "Importing: {done} of {total} notes"
+msgstr ""
+
+msgid "Importing: getting started"
+msgstr ""
+
+msgid "You can close this. It keeps going, and what it finds will wait under Facts."
+msgstr ""
+
+#, python-brace-format
+msgid "Importing {name}: {done} of {total}"
+msgstr ""
+
+#, python-brace-format
+msgid "Removes them from heare, even the ones you confirmed. {name} itself stays as it is."
+msgstr ""
+
+msgid "Remove from heare"
+msgstr ""
+
+msgid "Press again to remove"
+msgstr ""
+
+#, python-brace-format
+msgid "Other tools keep notes too. Importing reads their notes and sends them to your model, {model}. Nothing is saved until you confirm it under Facts. The tools' own notes never change."
+msgstr ""
+
+msgid "the current model"
+msgstr ""
+
+msgid "not on this machine"
+msgstr ""
+
+#, python-brace-format
+msgid "{n} records"
+msgstr ""
+
+msgid "Nothing to import: no notes here are about you."
+msgstr ""
+
+#, python-brace-format
+msgid "It stopped: {why}"
+msgstr ""
+
+#, python-brace-format
+msgid "Read {read}, found {added}"
+msgstr ""
+
+msgid "memory is unavailable now"
+msgstr ""
+
+msgid "saved"
+msgstr ""
+
+msgid "no microphone"
+msgstr ""
+
+msgid "could not learn where the keys come from"
+msgstr ""
+
+msgid "in the environment"
+msgstr ""
+
+msgid "none"
+msgstr ""
+
+msgid "Use the one from the environment"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} is taken from the environment. It counts from the next reply."
+msgstr ""
+
+msgid "Could not take the key from the environment."
+msgstr ""
+
+msgid "— default —"
+msgstr ""
+
+msgid "the list did not come — type the id."
+msgstr ""
+
+msgid "Saved."
+msgstr ""
+
+#, python-brace-format
+msgid "Not saved: {why}"
+msgstr ""
+
+msgid "Saved. It counts from the next reply."
+msgstr ""
+
+#, python-brace-format
+msgid "{name} is saved. It counts from the next reply."
+msgstr ""
+
+msgid "wait a couple of seconds and try again"
+msgstr ""
+
+msgid "could not get a code"
+msgstr ""
+
+msgid "Copied"
+msgstr ""
+
+msgid "brain"
+msgstr ""
+
+msgid "online"
+msgstr ""
+
+msgid "away"
+msgstr ""
+
+msgid "rename"
+msgstr ""
+
+msgid "forget"
+msgstr ""
+
+msgid "forget this machine? its parts stop being trusted"
+msgstr ""
+
+msgid "load"
+msgstr ""
+
+msgid "disk"
+msgstr ""
+
+msgid "last seen"
+msgstr ""
+
+msgid "a part did not start"
+msgstr ""
+
+msgid "re-pair"
+msgstr ""
+
+msgid "turn off"
+msgstr ""
+
+msgid "turn on"
+msgstr ""
+
+#, python-brace-format
+msgid "failure: {why}"
+msgstr ""
+
+#, python-brace-format
+msgid "heard «{text}» — {why}"
+msgstr ""
+
+msgid "no name, not answering"
+msgstr ""
+
+#, python-brace-format
+msgid "cannot: {what} ({why})"
+msgstr ""
+
+msgid "no connection to heare"
+msgstr ""
+
+#, python-brace-format
+msgid "{n} piece"
+msgid_plural "{n} pieces"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{n} fact"
+msgid_plural "{n} facts"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{n} day of journal"
+msgid_plural "{n} days of journal"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{n} recording"
+msgid_plural "{n} recordings"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{n} reminder"
+msgid_plural "{n} reminders"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "Import {n} note"
+msgid_plural "Import {n} notes"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{n} fact came from here"
+msgid_plural "{n} facts came from here"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "All imported: {n} note read."
+msgid_plural "All imported: {n} notes read."
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{n} part"
+msgid_plural "{n} parts"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Nothing to show."
+msgstr ""
+
+msgid "It is on the page."
+msgstr ""
+
+msgid "That link cannot be shown."
+msgstr ""
+
+msgid "That file is not in this conversation."
+msgstr ""
+
+msgid "Which page?"
+msgstr ""
+
+msgid "That page is not under ~/heare-work."
+msgstr ""
+
+msgid "I cannot find that page."
+msgstr ""
+
+msgid "Only an HTML page can be shown."
+msgstr ""
+
+msgid "I cannot read that page."
+msgstr ""
+
+msgid "The page is empty."
+msgstr ""
+
+msgid "That page is too big to show."
+msgstr ""
+
+msgid "could not ask about a new version"
+msgstr ""
+
+msgid "there is no new version — check first"
+msgstr ""
+
+msgid "this brain was not started by the app — install the new version from the release page"
+msgstr ""
+
+#, python-brace-format
+msgid "the release has no {dmg} or {sums}"
+msgstr ""
+
+msgid "the app could not install the new version"
+msgstr ""
+
+msgid "you were saying"
+msgstr ""
+
+msgid "(empty profile)"
+msgstr ""
+
+msgid "Say which fact."
+msgstr ""
+
+msgid "Confirmed."
+msgstr ""
+
+msgid "Not found."
+msgstr ""
+
+msgid "Rejected."
+msgstr ""
+
+#, python-brace-format
+msgid "Forgot {n}."
+msgstr ""
+
+msgid "Work"
+msgstr ""
+
+msgid "change the file"
+msgstr ""
+
+msgid "delete"
+msgstr ""
+
+msgid "move"
+msgstr ""
+
+msgid "run the command"
+msgstr ""
+
+#, python-brace-format
+msgid "Changed {name}: +{added} −{removed}."
+msgstr ""
+
+#, python-brace-format
+msgid "Changed: +{added} −{removed}."
+msgstr ""
+
+msgid "Changes"
+msgstr ""
+
+#, python-brace-format
+msgid "… and {count} more"
+msgstr ""
+
+#, python-brace-format
+msgid "agent: {said}"
+msgstr ""
+
+msgid "⋯ working"
+msgstr ""
+
+msgid "──── new work ────"
+msgstr ""
+
+msgid "the judge weighs: "
+msgstr ""
+
+msgid "waiting for leave: "
+msgstr ""
+
+#, python-brace-format
+msgid "  ✓ by itself: {why}"
+msgstr ""
+
+#, python-brace-format
+msgid " (asking, because {why})"
+msgstr ""
+
+#, python-brace-format
+msgid "  ? allow: {what}{reason} → {answer}"
+msgstr ""
+
+msgid "yes"
+msgstr ""
+
+msgid "no"
+msgstr ""
+
+msgid "■ stopped"
+msgstr ""
+
+#, python-brace-format
+msgid "  … {n} more lines"
+msgstr ""
+

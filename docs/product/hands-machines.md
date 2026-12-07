@@ -9,13 +9,13 @@
 **Хвороба була одна: мозок ототожнював руку з каналом.** Канал — це *вид* частин («як звати такий рід по дроту»), не конкретна рука. Раніше виконавчий шлях брав канал за ідентичність:
 
 - `core.executors` — `dict` із ключем-каналом
-  ([conversation.py](../../packages/heare-core/heare/core/conversation.py));
+  ([conversation.py](../../packages/heare/heare/core/conversation.py));
 - `Task.executor` — рядок-канал
-  ([forms.py](../../packages/heare-core/heare/core/forms.py));
+  ([forms.py](../../packages/heare/heare/core/forms.py));
 - `RemoteExecutor` не знав машини
   (раніше `remote.py`);
 - `on_executor(channel, about)` — «One executor per channel»
-  ([server.py](../../packages/heare-hub/heare/api/server.py));
+  ([server.py](../../packages/heare/heare/api/server.py));
 - `machine_may_claim` прямо відмовляв другій машині на каналі;
 - `registry.by_channel` вибирав одну частину з кількох;
 - `forget` прибирав виконавця за каналом — і вбивав близнюка.

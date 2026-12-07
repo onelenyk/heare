@@ -112,7 +112,7 @@ def test_nothing_new_imports_the_old_app():
 
 def test_the_core_imports_only_itself_and_the_standard_library():
     guilty = []
-    for path in (ROOT / "heare-core" / "heare" / "core").rglob("*.py"):
+    for path in (ROOT / "heare" / "heare" / "core").rglob("*.py"):
         for module in _imports(path):
             top = module.split(".")[0]
             if module.startswith("heare.core") or top in sys.stdlib_module_names:
@@ -141,6 +141,6 @@ def test_a_part_imports_only_the_core_and_itself():
 def test_the_core_stays_small():
     lines = sum(
         len(p.read_text(encoding="utf-8").splitlines())
-        for p in (ROOT / "heare-core" / "heare" / "core").rglob("*.py")
+        for p in (ROOT / "heare" / "heare" / "core").rglob("*.py")
     )
     assert lines <= CORE_LINES, f"the core is {lines} lines"

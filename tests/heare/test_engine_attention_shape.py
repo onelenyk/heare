@@ -17,7 +17,7 @@ from heare.proactive.attention import Attention
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGES = ROOT / "packages"
-ENGINE = PACKAGES / "heare-brain" / "heare" / "proactive"
+ENGINE = PACKAGES / "heare" / "heare" / "proactive"
 ATTENTION = ENGINE / "attention.py"
 
 # Room to finish a thought, not to grow a wing. Raised deliberately, with a

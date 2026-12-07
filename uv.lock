@@ -11,12 +11,9 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "heare-brain",
-    "heare-core",
+    "heare",
     "heare-gateway",
     "heare-hands",
-    "heare-hub",
-    "heare-memory",
     "heare-workspace",
 ]
 
@@ -688,13 +685,12 @@ wheels = [
 ]
 
 [[package]]
-name = "heare-brain"
+name = "heare"
 version = "0.9.29"
-source = { editable = "packages/heare-brain" }
+source = { editable = "packages/heare" }
 dependencies = [
-    { name = "heare-core" },
-    { name = "heare-hub" },
-    { name = "heare-memory" },
+    { name = "aiohttp" },
+    { name = "aiosqlite" },
     { name = "httpx" },
     { name = "keyring" },
     { name = "langchain-core" },
@@ -705,9 +701,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "heare-core", editable = "packages/heare-core" },
-    { name = "heare-hub", editable = "packages/heare-hub" },
-    { name = "heare-memory", editable = "packages/heare-memory" },
+    { name = "aiohttp", specifier = ">=3.13.5" },
+    { name = "aiosqlite", specifier = ">=0.20.0" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "keyring", specifier = ">=25.7.0" },
     { name = "langchain-core", specifier = ">=1.8.0" },
@@ -717,32 +712,17 @@ requires-dist = [
 ]
 
 [[package]]
-name = "heare-core"
-version = "0.9.29"
-source = { editable = "packages/heare-core" }
-dependencies = [
-    { name = "httpx" },
-    { name = "keyring" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.27.0" },
-    { name = "keyring", specifier = ">=25.7.0" },
-]
-
-[[package]]
 name = "heare-gateway"
 version = "0.9.29"
 source = { editable = "packages/heare-gateway" }
 dependencies = [
-    { name = "heare-core" },
+    { name = "heare" },
     { name = "httpx" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "heare-core", editable = "packages/heare-core" },
+    { name = "heare", editable = "packages/heare" },
     { name = "httpx", specifier = ">=0.27.0" },
 ]
 
@@ -751,46 +731,14 @@ name = "heare-hands"
 version = "0.9.29"
 source = { editable = "packages/heare-hands" }
 dependencies = [
-    { name = "heare-core" },
+    { name = "heare" },
     { name = "httpx" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "heare-core", editable = "packages/heare-core" },
+    { name = "heare", editable = "packages/heare" },
     { name = "httpx", specifier = ">=0.27.0" },
-]
-
-[[package]]
-name = "heare-hub"
-version = "0.9.29"
-source = { editable = "packages/heare-hub" }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "heare-core" },
-    { name = "httpx" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aiohttp", specifier = ">=3.13.5" },
-    { name = "heare-core", editable = "packages/heare-core" },
-    { name = "httpx", specifier = ">=0.27.0" },
-]
-
-[[package]]
-name = "heare-memory"
-version = "0.9.29"
-source = { editable = "packages/heare-memory" }
-dependencies = [
-    { name = "aiosqlite" },
-    { name = "heare-core" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aiosqlite", specifier = ">=0.20.0" },
-    { name = "heare-core", editable = "packages/heare-core" },
 ]
 
 [[package]]
@@ -798,12 +746,9 @@ name = "heare-workspace"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "heare-brain" },
-    { name = "heare-core" },
+    { name = "heare" },
     { name = "heare-gateway" },
     { name = "heare-hands" },
-    { name = "heare-hub" },
-    { name = "heare-memory" },
 ]
 
 [package.dev-dependencies]
@@ -819,12 +764,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "heare-brain", editable = "packages/heare-brain" },
-    { name = "heare-core", editable = "packages/heare-core" },
+    { name = "heare", editable = "packages/heare" },
     { name = "heare-gateway", editable = "packages/heare-gateway" },
     { name = "heare-hands", editable = "packages/heare-hands" },
-    { name = "heare-hub", editable = "packages/heare-hub" },
-    { name = "heare-memory", editable = "packages/heare-memory" },
 ]
 
 [package.metadata.requires-dev]

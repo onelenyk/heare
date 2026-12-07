@@ -34,7 +34,7 @@ def test_one_version_is_written_everywhere_it_is_carried(tmp_path):
     phone = (repo / "apps/mobile/phone/build.gradle.kts").read_text(encoding="utf-8")
     assert 'versionName = "7.8.9"' in phone and "versionCode = 70809" in phone
     # A dependency's lower bound is not the package's version.
-    brain = (repo / "packages/heare-brain/pyproject.toml").read_text(encoding="utf-8")
+    brain = (repo / "packages/heare/pyproject.toml").read_text(encoding="utf-8")
     assert "httpx>=" in brain
 
 

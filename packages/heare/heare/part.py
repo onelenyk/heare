@@ -68,7 +68,7 @@ def installed() -> str | None:
     its about, and that wins.
     """
     try:
-        return metadata.version("heare-core")
+        return metadata.version("heare")
     except metadata.PackageNotFoundError:
         return None
 
@@ -102,7 +102,7 @@ def fingerprint(package: str = "") -> str:
     digest = hashlib.sha256()
     files: list[tuple[str, Path]] = []
     try:
-        for name in ("heare-core", package):
+        for name in ("heare", package):
             if name:
                 found = metadata.distribution(name)
                 files += [(str(f), Path(str(found.locate_file(f))))

@@ -266,7 +266,7 @@ def running() -> dict:
     tree the code itself lives in, never one a virtualenv happens to sit in.
     """
     try:
-        version: str | None = metadata.version("heare-brain")
+        version: str | None = metadata.version("heare")
     except metadata.PackageNotFoundError:
         version = None
     here = Path(__file__).resolve()

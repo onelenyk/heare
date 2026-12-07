@@ -1709,7 +1709,7 @@ async def test_the_brain_says_its_version_and_a_part_s_is_kept(tmp_path):
         "key": "voice@mac", "host": "mac", "version": "0.0.9"}, headers=auth)
 
     state = await (await client.get("/api/state", headers=auth)).json()
-    assert state["running"]["version"] == metadata.version("heare-brain")
+    assert state["running"]["version"] == metadata.version("heare")
     assert "commit" in state["running"]
     assert state["bodies"]["voice@mac"]["version"] == "0.0.9"
     await _close(room, client)

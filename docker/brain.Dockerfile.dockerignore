@@ -1,6 +1,4 @@
 # Only what the image builds from; the rest of the checkout stays out.
 *
-!packages/heare-core
-!packages/heare-memory
-!packages/heare-brain
+!packages/heare
 **/__pycache__

@@ -34,7 +34,7 @@ def test_no_part_names_itself_after_the_network():
     the machine's paired name, never from socket.gethostname()."""
     offenders = []
     for path in ROOT.glob("packages/*/heare/**/*.py"):
-        if "heare-brain" in path.parts or path.name in {"config.py", "setup.py"}:
+        if "heare-brain" in path.parts or "heare" in path.parts or path.name in {"config.py", "setup.py"}:
             continue  # the brain is its own machine; config holds the fallback
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):

@@ -37,24 +37,26 @@
 
 ### Ядро, двері, когнітивне ядро й памʼять
 
-- **`heare-core`** — чиста мова домену й кімнати розмови (`Message`, `Port`, `Input`, `Output`, `Model`, `Memory`, `Tools`, `Executor`, `Core`, `State`).
-  - Модуль `heare.core` імпортує **лише себе та стандартну бібліотеку** (жодних HTTP-клієнтів чи SDK моделей).
-  - Спільні листки `LEAVES` (`keys`, `laws`, `providers`, `hand`, `words`, `wire`, `logs`, `tokens`) і середовище життя частин (`part.live`, `config`, `layout`, `lifeline`, `pairing`) виносять утиліти з ядра без розростання `Core`.
+### Сервер мозку (`packages/heare` — єдиний пакет `heare`)
 
-- **`heare-hub`** — двері мозку (`heare/api/`):
+- **`heare.core` (`core/`)** — чиста мова домену й кімнати розмови (`Message`, `Port`, `Input`, `Output`, `Model`, `Memory`, `Tools`, `Executor`, `Core`, `State`).
+  - Модуль `heare.core` імпортує **лише себе та стандартну бібліотеку** (жодних HTTP-клієнтів чи SDK моделей).
+  - Спільні листки `LEAVES` (`keys`, `laws`, `providers`, `words`, `wire`, `logs`, `tokens`) і середовище життя частин (`part.live`, `config`, `layout`, `lifeline`, `pairing`) виносять утиліти з ядра без розростання `Core`.
+
+- **`heare.api` (`api/`)** — двері мозку:
   - HTTP-ендпоїнти, потік подій SSE (`/api/events`), реєстр частин і довіри (`registry.py`), автентифікація та видача тимчасових ключів частинам (`auth.py`, `grants.py`), пульт і стрічка (`page.html`, `timeline.py`), маршрутизація скілів (`skills.py`), керування машинами й парами (`machines.py`, `pair.py`), резервні копії (`backup.py`).
   - Не містить бізнес-логіки розмови чи промптів.
 
-- **`heare-brain`** — складання мозку (`brain.py`, `providers.py`, `mind.py`, `features.py`) і два когнітивні контури плюс сон:
-  - **`reactive/`:** тонкий LangGraph-агент (`agent/` із 4 вузлами: `prepare -> model -> (tools -> model | finalize) -> END`, чекпоінтер `AsyncSqliteSaver`, стрімінг токенів із першого речення, `ttsr.py`, `judge.py`), каталог інструментів `Toolbox` (`tools/`: `memory`, `session_search`, `skills`, `schedule_wakeup`, `delegate`/`Router`, `web`) та системний контекст (`prompt/`: `persona.py`, `body.py`). Модуль `heare.reactive.agent` ізольований від `proactive`, `tools`, `memory`, `prompt` і `api` — залежності передаються ззовні.
+- **Когнітивні контури (`brain.py`, `providers.py`, `mind.py`, `features.py`, `sleep.py`):**
+  - **`reactive/`:** тонкий LangGraph-агент (`agent/` із 4 вузлами: `prepare -> model -> (tools -> model | finalize) -> END`, чекпоінтер `AsyncSqliteSaver`, стрімінг токенів із першого речення, `ttsr.py`, `judge.py`), каталог самоописних інструментів `Toolbox` (`tools/*.py` із `ToolSpec`: `memory`, `session_search`, `skills`, `schedule_wakeup`, `web`, `pin`, `plans`, `send_message`) та системний контекст (`prompt/`: `persona.py`, `body.py`). Модуль `heare.reactive.agent` ізольований від `proactive`, `tools`, `memory`, `prompt` і `api` — залежності передаються ззовні.
   - **`proactive/`:** робоча памʼять потягів і відкритих тем `Attention` (`attention.py`), двофазний пульс `Engine` (`engine.py`), детермінований шлюз `MergeGate` із першим полем вердикту `SILENT`/`SIGNAL` та захистом `epoch`/`cause_event_id` (`gate.py`), ризик-суддя `Critic` (`critic.py`), наміри й нагадування (`intent.py`, `store.py`).
   - **`sleep.py`:** фонова консолідація діалогів, щоденний огляд памʼяті та рефлексія.
 
-- **`heare-memory`** — єдине SQLite-сховище `~/.heare/memory/heare.db` (`Book`, `Profile`, `Journal`, `SQLiteFacts`, FTS5-пошук, міграції, `heare-memory` CLI). Схема каталогу `~/.heare/` (`layout.py`) розмежовує дані власника (`memory/`, `settings/` — потрапляють у бекап) і локальну привʼязку хоста (`machine/`).
+- **`heare.memory` (`memory/`)** — єдине SQLite-сховище `~/.heare/memory/heare.db` (`Book`, `Profile`, `Journal`, `SQLiteFacts`, FTS5-пошук, міграції, `heare-memory` CLI). Схема каталогу `~/.heare/` (`layout.py`) розмежовує дані власника (`memory/`, `settings/` — потрапляють у бекап) і локальну привʼязку хоста (`machine/`).
 
 ### Незалежні частини й краї
 
-Кожна частина імпортує лише `heare-core` і саму себе, підключається до `heare-hub` по мережі й ніколи не імпортує іншу частину:
+Кожна зовнішня частина імпортує лише базовий пакет `heare` і саму себе, підключається до `heare.api` по мережі й ніколи не імпортує іншу частину:
 
 | Пакет | Призначення |
 |---|---|

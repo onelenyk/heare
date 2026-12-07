@@ -19,18 +19,12 @@ RUN apt-get update \
 RUN pip install --no-cache-dir supervisor
 
 WORKDIR /src
-COPY packages/heare-core packages/heare-core
-COPY packages/heare-hub packages/heare-hub
-COPY packages/heare-memory packages/heare-memory
-COPY packages/heare-brain packages/heare-brain
+COPY packages/heare packages/heare
 COPY packages/heare-hands packages/heare-hands
 COPY packages/heare-gateway packages/heare-gateway
 
 RUN pip install --no-cache-dir \
-    ./packages/heare-core \
-    ./packages/heare-hub \
-    ./packages/heare-memory \
-    ./packages/heare-brain \
+    ./packages/heare \
     ./packages/heare-hands \
     ./packages/heare-gateway
 

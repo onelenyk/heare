@@ -12,9 +12,9 @@
 brain assembly → Features registry → door /api/features → page
 ```
 
-- `Feature` живе в [`heare-brain/heare/features.py`](../../packages/heare-brain/heare/features.py) — це assembly-модуль,
+- `Feature` живе в [`heare-brain/heare/features.py`](../../packages/heare/heare/features.py) — це assembly-модуль,
   тому він може знати памʼять, `Sleep` і `Brain`.
-- Двері ([`server.py`](../../packages/heare-hub/heare/api/server.py)) **не імпортують**
+- Двері ([`server.py`](../../packages/heare/heare/api/server.py)) **не імпортують**
   `heare.features`. Мозок передає готовий реєстр у `build(..., features=...)`, як уже передає `mind`.
 - Ядро про фічі не знає. `heare.core` лишається мовою розмови.
 - Фіча не малює HTML і не знає про DOM.
@@ -106,7 +106,7 @@ POST /api/features/{id}/act
 
 Перш ніж давати кнопку, перевір, що вона не бреше:
 
-- `review_once()` і `consolidate_once()` у [`sleep.py`](../../packages/heare-brain/heare/sleep.py) — спільні для планувальника й
+- `review_once()` і `consolidate_once()` у [`sleep.py`](../../packages/heare/heare/sleep.py) — спільні для планувальника й
   сторінки, під `asyncio.Lock`; інакше два кліки або планувальник і клік
   роблять одну роботу двічі.
 - Ручний огляд **позначає** день (`mark_reviewed`) лише після успіху.
@@ -117,7 +117,7 @@ POST /api/features/{id}/act
   старту: рестарт удень не запускає платний прохід. Хто хоче зараз —
   «Оглянути зараз».
 - `Engine` нині знімає `quiet_*` і денний ліміт (`unsolicited_per_day`) при старті
-  ([`brain.py`](../../packages/heare-brain/heare/brain.py)), а `context_tokens` використовується
+  ([`brain.py`](../../packages/heare/heare/brain.py)), а `context_tokens` використовується
   лише як ліміт-орієнтир у `/api/context` (компакцією керує LangGraph). Поки `Engine` не
   читає параметри поведінки живо, UI для них не робимо: це була б кнопка-обманка.
 
@@ -130,7 +130,7 @@ POST /api/features/{id}/act
   кнопка **«Забути»** біля почутого й сказаного (`POST /api/mind/journal/forget {"ids": [...]}` → `Book.forget`,
   тож запис зникає і з журналу, і з пошуку).
 - **Ще не реалізовано:**
-  1. **Export у текстовий файл** — `Journal.export` є в [`journal.py`](../../packages/heare-memory/heare/memory/journal.py),
+  1. **Export у текстовий файл** — `Journal.export` є в [`journal.py`](../../packages/heare/heare/memory/journal.py),
      але маршруту, CLI й кнопки наразі немає (для перенесення діє цілісний zip-бекап `heare-brain backup` / `restore`).
   2. **Поведінка** — налаштування `quiet_*` і денного ліміту в UI можливі лише після переведення `Engine` на живе перечитування.
 

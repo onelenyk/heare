@@ -138,7 +138,7 @@ e2e-dist:
 
 # The person's lines: find what is marked with _(), merge into each
 # language's catalog, compile. i18n-check fails when a uk line is missing.
-LOCALE := packages/heare-core/heare/core/locale
+LOCALE := packages/heare/heare/core/locale
 i18n:
 	PYTHONPATH=scripts uv run pybabel extract -F babel.cfg -o $(LOCALE)/heare.pot --no-location --no-wrap --omit-header -k _ -k N_ .
 	@for l in uk en; do \

@@ -46,9 +46,9 @@
   демо `?demo=1`; адаптивна мобільна верстка. Дозволи, запитання, запущені руки
   й утримані наміри — картками в `#hold` у стрічці (з лічильником на обличчі).
   Деталі реалізації — в [page-redesign/implementation.md](../archive/history/page-redesign/implementation.md).
-- [`server.py`](../../packages/heare-hub/heare/api/server.py) віддає сторінку й API;
-  [`page.html`](../../packages/heare-hub/heare/api/page.html) та
-  [`page.js`](../../packages/heare-hub/heare/api/page.js) показують стан, стрічку й керування.
+- [`server.py`](../../packages/heare/heare/api/server.py) віддає сторінку й API;
+  [`page.html`](../../packages/heare/heare/api/page.html) та
+  [`page.js`](../../packages/heare/heare/api/page.js) показують стан, стрічку й керування.
   Сторінка читає **потік** (`GET /api/events`, SSE), опитує стан і **реєструється**
   як частина каналу `web`.
 - **Кілька сторінок одночасно:** кожне спарене вікно — окрема частина під своїм
@@ -71,7 +71,7 @@
 ## Канвас: повідомлення в стрічці
 
 Окремої дошки немає: блоки канвасу — це повідомлення `kind: "html"`
-([`timeline.py`](../../packages/heare-hub/heare/api/timeline.py)), якими мозок і сторінка оперують безпосередньо в активній сесії (`/api/sessions*`).
+([`timeline.py`](../../packages/heare/heare/api/timeline.py)), якими мозок і сторінка оперують безпосередньо в активній сесії (`/api/sessions*`).
 Ручне редагування SVG (✎) — запис **вмісту** через двері, не контрол частини.
 Живе втілення артефакта одне: у стрічці, а превʼю піна показує його, не
 створюючи другої копії.

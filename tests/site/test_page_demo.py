@@ -23,13 +23,13 @@ playwright = pytest.importorskip("playwright.sync_api")
 sync_playwright = playwright.sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-API = ROOT / "packages/heare-hub/heare/api"
+API = ROOT / "packages/heare/heare/api"
 PAGE = API / "page.html"
 CSS = API / "page.css"
 JS = API / "page.js"
 EVIDENCE = ROOT / ".sisyphus" / "evidence"
 
-for package in ("heare-core", "heare-brain"):
+for package in ("heare",):
     sys.path.insert(0, str(ROOT / "packages" / package))
 
 WORDS_JS = """

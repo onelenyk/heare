@@ -54,7 +54,7 @@ def test_an_update_of_one_part_does_not_touch_anothers_fingerprint(tmp_path, mon
 
     from heare import part
 
-    for name in ("core", "voice", "hands"):
+    for name in ("heare", "voice", "hands"):
         (tmp_path / f"{name}.py").write_text(name)
 
     class Found:
@@ -71,5 +71,5 @@ def test_an_update_of_one_part_does_not_touch_anothers_fingerprint(tmp_path, mon
     (tmp_path / "voice.py").write_text("new")
     assert part.fingerprint("heare-hands") == hands
     assert part.fingerprint("heare-voice") != voice
-    (tmp_path / "core.py").write_text("new")
+    (tmp_path / "heare.py").write_text("new")
     assert part.fingerprint("heare-hands") != hands

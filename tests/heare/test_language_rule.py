@@ -24,7 +24,7 @@ from heare.words import catalog
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGES = ROOT / "packages"
-PO = PACKAGES / "heare-core/heare/core/locale/uk/LC_MESSAGES/heare.po"
+PO = PACKAGES / "heare/heare/core/locale/uk/LC_MESSAGES/heare.po"
 CYRILLIC = re.compile("[А-Яа-яЁёІіЇїЄєҐґʼ]")
 # «…» quotes the person's own speech: an example of what they say is data,
 # in their language, wherever it stands.
@@ -35,18 +35,18 @@ PLACE = re.compile(r"\{(\w+)\}")
 # says it in English and lets the catalog translate.
 MAY_SPEAK = {
     # Understanding the person: a dictionary per language, never a translation.
-    "heare-brain/heare/reactive/agent/language/uk.py": "words of the person's language",
-    "heare-brain/heare/reactive/agent/language/promises.py": "how the person's language promises",
-    "heare-memory/heare/memory/when.py": "dates as the person says them",
-    "heare-memory/heare/memory/fts.py": "how the person's words decline, for search",
-    "heare-brain/heare/reactive/agent/prompt/persona.py": "the default name, a word the person says",
+    "heare/heare/reactive/agent/language/uk.py": "words of the person's language",
+    "heare/heare/reactive/agent/language/promises.py": "how the person's language promises",
+    "heare/heare/memory/when.py": "dates as the person says them",
+    "heare/heare/memory/fts.py": "how the person's words decline, for search",
+    "heare/heare/reactive/agent/prompt/persona.py": "the default name, a word the person says",
     # Examples of the owner's words and of the answer in their language.
-    "heare-brain/heare/reactive/agent/judge.py": "examples of the owner's words",
-    "heare-memory/heare/memory/review.py": "examples of the owner's words",
+    "heare/heare/reactive/agent/judge.py": "examples of the owner's words",
+    "heare/heare/memory/review.py": "examples of the owner's words",
     # Data, as it is.
-    "heare-memory/heare/memory/persist.py": "the mark old rows still carry",
+    "heare/heare/memory/persist.py": "the mark old rows still carry",
     # Not yet: the recall answer is built with when.py's Ukrainian dates.
-    "heare-memory/heare/memory/search.py": "the Ukrainian fallback of recall's answer",
+    "heare/heare/memory/search.py": "the Ukrainian fallback of recall's answer",
 }
 
 
@@ -90,8 +90,8 @@ def test_everything_allowed_to_speak_still_exists():
 # below are not translations: a language's own name, and an old line the
 # terminal still prints.
 PAGES = [
-    PACKAGES / "heare-hub/heare/api/page.html",
-    PACKAGES / "heare-hub/heare/api/page.js",
+    PACKAGES / "heare/heare/api/page.html",
+    PACKAGES / "heare/heare/api/page.js",
     *sorted((ROOT / "apps/mac/Sources").rglob("*.swift")),
     *sorted(p for p in (ROOT / "apps/mobile").rglob("*.kt")
             if ("/src/main" in str(p) or "/src/commonMain" in str(p))
