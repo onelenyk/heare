@@ -14,19 +14,28 @@ from pathlib import Path
 import pytest
 
 API = Path(__file__).resolve().parents[2] / "packages/heare/heare/api"
+FEATURES_DIR = Path(__file__).resolve().parents[2] / "packages/heare/heare/features"
 PAGE = (API / "page.html").read_text(encoding="utf-8")
-SCRIPT = (API / "page.js").read_text(encoding="utf-8")
+JS_FILES = [
+    API / "page.js",
+    *sorted((API / "ui").glob("*.js")),
+    *sorted(FEATURES_DIR.glob("*.js")),
+]
+SCRIPT = "\n".join(path.read_text(encoding="utf-8") for path in JS_FILES)
 STYLE = (API / "page.css").read_text(encoding="utf-8")
 # The kinds of control protocol.md §5 promises a part can declare.
 KINDS = ("toggle", "slider", "choice", "label", "button", "log", "text", "terminal")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_the_script_parses(tmp_path):
-    script = tmp_path / "page.js"
-    script.write_text(SCRIPT, encoding="utf-8")
-    checked = subprocess.run(["node", "--check", str(script)],
-                             capture_output=True, text=True)
+@pytest.mark.parametrize("js_file", JS_FILES, ids=lambda p: p.name)
+def test_the_script_parses(js_file: Path):
+    checked = subprocess.run(
+        ["node", "--input-type=module", "--check"],
+        input=js_file.read_text(encoding="utf-8"),
+        capture_output=True,
+        text=True,
+    )
     assert checked.returncode == 0, checked.stderr
 
 
@@ -144,8 +153,8 @@ def test_after_a_restore_the_reloaded_page_opens_on_the_backups():
     owner should land where they were, seeing what happened."""
     assert 'sessionStorage.setItem("heare-restoring", "1")' in SCRIPT
     assert 'if (restoring) { mindOpenDrawer(); mindShow("backups"); }' in SCRIPT
-    # 25 October: run before `const shut` was defined, it threw in silence.
-    assert SCRIPT.index("const shut = ") < SCRIPT.index("if (restoring)")
+    assert "export function shut()" in SCRIPT
+    assert SCRIPT.index("initSettings();") < SCRIPT.index("if (restoring)")
 
 
 def test_the_page_offers_a_newer_heare_and_says_how_it_goes():
@@ -187,14 +196,14 @@ def test_a_machine_switch_says_what_it_is_doing():
     assert ".pcard.stopping" in STYLE
     assert 'sw.checked = wish' in machine
     assert "function pollMachines(" in SCRIPT
-    assert "A checkbox is not typing" in SCRIPT
+    assert '!["checkbox", "radio", "button", "submit", "reset"].includes(now.type)' in SCRIPT
     assert "#bodies .spin" in STYLE
 
 
 def test_the_body_counts_one_page_not_every_window():
     """Only this page is a slide; every other browser window is a chip, or
     the carousel's total moves under the hand when a tab comes or goes."""
-    assert 'pid.startsWith("window@") && pid !== webPid' in SCRIPT
+    assert 'pid.startsWith("window@") && pid !== deps.getWebPid()' in SCRIPT
     assert 'const live = b => map[b] && ["approved", "pending"].includes(map[b].state);' in SCRIPT
     assert "b.channel === part.channel && live(pid)" in SCRIPT
 

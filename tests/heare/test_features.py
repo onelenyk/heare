@@ -235,3 +235,55 @@ async def test_a_failed_review_is_kept_as_a_note(tmp_path):
     await task
 
     assert features.list()["features"][0]["note"] == "model is down"
+
+
+def test_feature_exposes_valid_ui_and_css_assets_and_rejects_traversal():
+    _, emit = _recorder()
+    features = Features(emit)
+
+    async def noop(name: str, value: object) -> None: ...
+
+    features.add(Feature(
+        id="voice",
+        title="Голос",
+        about="Тест.",
+        group="voice",
+        order=10,
+        read=lambda: {"state": "ready", "controls": []},
+        write=noop,
+        ui="voice.js",
+        css="voice.css",
+    ))
+
+    item = features.list()["features"][0]
+    assert item["ui"] == "/features-ui/voice.js"
+    assert item["css"] == "/features-ui/voice.css"
+
+    with pytest.raises(ValueError):
+        Feature(
+            id="bad_ui", title="Bad", about="", group="voice", order=1,
+            read=lambda: {}, write=noop, ui="../evil.js",
+        )
+    with pytest.raises(ValueError):
+        Feature(
+            id="bad_css", title="Bad", about="", group="voice", order=1,
+            read=lambda: {}, write=noop, css="voice.js",
+        )
+
+
+def test_build_features_discovers_modules_from_a_package(tmp_path, monkeypatch):
+    pkg_dir = tmp_path / "custom_feats"
+    pkg_dir.mkdir()
+    (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+    (pkg_dir / "alpha.py").write_text(
+        "from heare.features import Feature\n"
+        "def build(brain, features):\n"
+        "    async def write(n, v): ...\n"
+        "    return Feature(id='alpha', title='Alpha', about='', group='test', "
+        "order=1, read=lambda: {'state': 'ready', 'controls': []}, write=write)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    brain = _Brain(tmp_path)
+    features = build_features(brain, package="custom_feats")
+    assert features.has("alpha")

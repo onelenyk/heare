@@ -92,8 +92,9 @@ def _part(path: Path) -> str:
 
 
 def _is_assembly(path: Path) -> bool:
-    """A body at the top of a distribution — it wires parts together."""
-    return len(path.relative_to(ROOT).with_suffix("").parts) == 3
+    """A body at the top of a distribution (or feature modules) — it wires parts together."""
+    parts = path.relative_to(ROOT).with_suffix("").parts
+    return len(parts) == 3 or (len(parts) >= 4 and parts[2] == "features")
 
 
 def _files() -> list[Path]:

@@ -1,0 +1,404 @@
+import { $, LOCALE, api, el, tr } from "./core.js";
+
+let deps = {
+  getSession: () => "",
+  isPinned: () => false,
+  dockRender: () => {},
+  loadPins: () => {},
+  previewHide: () => {},
+  PIN_TICO: {},
+  turn: () => Promise.resolve(),
+};
+
+export function configureChat(next) {
+  deps = {...deps, ...next};
+}
+
+export const NOW = {idle: tr("waiting"), hearing: tr("listening to you"), thinking: tr("thinking"), speaking: tr("speaking")};
+const VIA = {voice: tr("by voice"), text: tr("by text"), screen: ""};
+export const WHY = {busy: tr("was busy"), "chose silence": tr("chose not to answer"), playing: tr("something is playing, and no one called it")};
+export let writing = null;
+export function setWriting(v) { writing = v; }
+export function clearPending() { pending = []; showPending(); }
+const activity = {what: "", at: 0};
+export function noteActivity(what) {
+  if (!what) return;
+  activity.what = String(what);
+  activity.at = Date.now();
+  drawLast();
+}
+export function drawLast() {
+  const el = $("lasttext");
+  if (!el) return;
+  if (!activity.what) {
+    el.textContent = tr("last") + " · " + ($("up") ? $("up").textContent : "");
+    return;
+  }
+  const mins = Math.max(0, Math.round((Date.now() - activity.at) / 60000));
+  const when = mins < 1 ? tr("now") : tr("{m} min", {m: mins});
+  el.textContent = tr("last") + " · " + activity.what + " · " + when;
+}
+let aloud = localStorage.getItem("heare.aloud") === "1", webPid = null;
+const speeds = [];
+const stepLog = new Map();   // task id -> {request, steps: [{executor, step}, …]}
+
+/* ── the conversation ── */
+export function feedAppend(node) {
+  const empty = $("flow").querySelector(".feed-empty");
+  if (empty) empty.remove();
+  const hold = $("hold");
+  if (hold && hold.parentNode === $("flow")) $("flow").insertBefore(node, hold);
+  else $("flow").append(node);
+  feedToEnd();
+  return node;
+}
+export function feedToEnd() { const f = $("feed"); if (f) f.scrollTop = f.scrollHeight; }
+export function feedClear() {
+  const hold = $("hold");
+  $("flow").replaceChildren();
+  if (hold) $("flow").append(hold);
+}
+export function feedEmpty() {
+  const box = el("div", "feed-empty");
+  const face = el("div", "emptyface");
+  if ($("face")) face.innerHTML = $("face").outerHTML.replace(' id="face"', "").replace('class="face', 'class="face');
+  const svg = face.querySelector("svg");
+  if (svg) svg.setAttribute("class", $("face") ? ($("face").getAttribute("class") || "face") : "face");
+  box.append(face, el("b", "", tr("Nothing here yet")), el("span", "", tr("Say something, or ask for a screen.")));
+  feedAppend(box);
+}
+let pinState = { trail: [], shelf: [], all: [] };
+export const clock = at => {
+  if (!at) return "";
+  try { return new Date(at * 1000).toLocaleTimeString(LOCALE, {hour: "2-digit", minute: "2-digit"}); }
+  catch { return ""; }
+};
+export const escapeHtml = text => String(text ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+export function onMessage(e) {
+  if (e.session_id !== deps.getSession()) return;
+  if (e.op === "add" && e.message) {
+    const hasTrace = (e.message.trace && e.message.trace.length) || e.message.thinking || (e.message.steps && e.message.steps.length);
+    if (hasTrace && liveStack) {
+      liveStack.remove();
+      liveStack = null;
+    } else {
+      finishTrace();
+    }
+    if (writing) { writing.remove(); writing = null; }
+    feedAppend(chipped(turnMsg(e.message), e.message.text, e.session_id, e.message.files || []));
+    return;
+  }
+  const node = e.id ? $("flow").querySelector(`[data-mid="${e.id}"]`) : null;
+  if (!node) return;
+  if (e.op === "withdraw" || (e.patch && e.patch.status === "withdrawn")) { node.remove(); return; }
+  if (e.patch && "width" in e.patch) node.classList.toggle("wide", e.patch.width === "w");
+}
+export function turnMsg(t) {
+  return msgEl({
+    id: t.id, session_id: t.session_id, who: t.role === "user" ? "me" : "it",
+    time: clock(t.at), kind: t.kind, artifact: t.artifact, text: t.text,
+    channel: t.channel || "", thinking: t.thinking || "", steps: t.steps || [], trace: t.trace || [],
+    html: t.kind === "html" && t.html ? t.html : `<p>${escapeHtml(t.text)}</p>`,
+    wide: t.width === "w",
+  });
+}
+
+/* What a message is, drawn by its kind: a card, a link, a file — the
+   sketch's shapes, so a reply reads the same in the demo and in life. */
+const PIN_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-.8 5.1 3.3 3.2V13H6.5v-1.7l3.3-3.2L9 3Z"/><path d="M12 13v8"/></svg>`;
+const LABELS = {
+  weather: () => tr("Weather"), table: () => tr("Table"), game: () => tr("3D"),
+  card: () => tr("Card"), canvas: () => tr("Card"), app: () => tr("App"),
+};
+const labelOf = a => (LABELS[a.label] ? LABELS[a.label]() : (a.label ? String(a.label) : tr("Card")));
+function artHead(label, title) {
+  return `<div class="art-head"><span>${escapeHtml(label)}</span>${title ? `<b>${escapeHtml(title)}</b>` : ""}</div>`;
+}
+function fileUrl(m) {
+  const a = m.artifact || {};
+  if (m.src) return m.src;
+  return m.session_id && a.file
+    ? `/api/sessions/${encodeURIComponent(m.session_id)}/files/${encodeURIComponent(a.file)}`
+    : "";
+}
+function waveBars() {
+  return Array.from({length: 64}, (_, i) => {
+    const h = 5 + Math.round(Math.abs(Math.sin(i * .71)) * 17 + Math.abs(Math.cos(i * .29)) * 6);
+    return `<i style="--h:${h}px;--d:${(i % 9) * .05}s"></i>`;
+  }).join("");
+}
+function audioCard(m, file) {
+  const a = m.artifact || {};
+  return `<div class="artifact audio">${artHead(tr("Audio"), m.title || a.title || a.name || "")}` +
+    `<div class="art-body"><div class="aud"><button type="button" class="pcircle" data-audio aria-label="${tr("play")}">▶</button>` +
+    `<div class="audmain"><div class="audtop"><b>${escapeHtml(m.title || a.title || a.name || tr("Audio"))}</b><small data-dur>—</small></div>` +
+    `<div class="wave">${waveBars()}</div><div class="prog"><i></i></div></div>` +
+    `<audio class="afile" preload="metadata" src="${escapeHtml(file)}"></audio></div></div></div>`;
+}
+function videoCard(m, file) {
+  const a = m.artifact || {};
+  return `<div class="artifact vid">${artHead(tr("Video"), m.title || a.title || a.name || "")}` +
+    `<div class="poster">${m.poster ? `<img class="vfilm" src="${escapeHtml(m.poster)}" alt="">` : `<video preload="metadata" playsinline src="${escapeHtml(file)}"></video>`}` +
+    `<button type="button" class="pcircle" data-video aria-label="${tr("play")}">▶</button>` +
+    `<span class="vlabel">${escapeHtml(m.vlabel || a.name || m.title || "")}</span><span class="vtime" data-dur>${escapeHtml(m.vtime || "—")}</span>` +
+    `<div class="vprog"><i></i></div></div></div>`;
+}
+function linkCard(a) {
+  const title = a.title || a.url || "";
+  const host = a.host || (() => { try { return new URL(a.url).hostname; } catch { return ""; } })();
+  return `<div class="artifact">${artHead(tr("Link"))}` +
+    `<a class="linkcard" href="${escapeHtml(a.url || "#")}" target="_blank" rel="noopener noreferrer">` +
+    `<span class="licon">${escapeHtml(((/[0-9]/.test((host || "").trim()[0] || "") ? (title || "?").trim()[0] : (host || "").trim()[0]) || "?").toLowerCase())}</span>` +
+    `<span class="lmain"><span class="ltitle">${escapeHtml(title)}</span><span class="lurl">${escapeHtml(host)}</span></span>` +
+    `<span class="larr">↗</span></a></div>`;
+}
+function imageCard(m, file) {
+  const a = m.artifact || {};
+  return `<figure class="artifact photo">${artHead(tr("Photo"), m.title || a.title || a.name || "")}` +
+    `<div class="ph"><img src="${escapeHtml(file)}" alt="${escapeHtml(a.name || "")}" loading="lazy"></div>` +
+    `${a.line || m.caption ? `<figcaption class="cap">${escapeHtml(a.line || m.caption || "")}</figcaption>` : ""}</figure>`;
+}
+function gameCard(m) {
+  return `<div class="artifact game"><div class="art-head"><span>${tr("3D")}</span><b>${escapeHtml(m.title || tr("3D"))}</b>` +
+    `<span class="spacer"></span><button type="button" class="widebtn" data-wide title="${tr("full width")}" aria-label="${tr("full width")}">⤢</button></div>` +
+    `<div class="stage"><canvas></canvas><div class="gameover"><span class="glabel">${tr("a little game")}</span>` +
+    `<button type="button" class="pcircle" data-play aria-label="${tr("play")}">▶</button>` +
+    `<span class="glabel">${tr("mouse control")}</span></div></div>` +
+    `<div class="gfoot"><i class="gdot"></i><span>WebGL · ${tr("pause off screen")}</span><span class="gright">${tr("state kept")}</span></div></div>`;
+}
+export function renderContent(m) {
+  const a = m.artifact || {};
+  const file = fileUrl(m);
+  const lead = m.lead ? `<div class="say">${m.lead}</div>` : "";
+  if (m.kind === "step") return `<div class="step"><i class="sdot"></i>${escapeHtml(m.text)}</div>`;
+  if (m.kind === "ask") {
+    return `<div class="ask"><div class="atitle"><i></i>${escapeHtml(m.title || tr("HANDS ASK FOR PERMISSION"))}</div>` +
+      `<p>${m.text}</p><div class="acts"><button type="button" class="btn primary" data-ask="yes">${tr("Allow")}</button>` +
+      `<button type="button" class="btn" data-ask="no">${tr("Not now")}</button></div></div>`;
+  }
+  if (m.kind === "link" && a.url) return lead + linkCard(a);
+  if (m.kind === "image" && file) return lead + imageCard(m, file);
+  if (m.kind === "audio" && file) return lead + audioCard(m, file);
+  if (m.kind === "video" && file) return lead + videoCard(m, file);
+  if (m.kind === "game") return lead + gameCard(m);
+  if (m.kind === "html") {
+    let html = m.html || "";
+    let title = m.title || a.title || "";
+    const found = html.match(/^\s*<h([23])[^>]*>([\s\S]*?)<\/h\1>\s*/i);
+    if (found) {
+      if (!title) title = found[2].replace(/<[^>]+>/g, "").trim();
+      html = html.slice(found[0].length);
+    }
+    const live = /<script[\s>]|<style[\s>]/i.test(html);
+    const inner = live
+      ? `<div class="art-body livebody"><iframe class="liveframe" sandbox="allow-scripts" title="${escapeHtml(title)}" ` +
+        `srcdoc="${escapeHtml(framed(html, "m-" + String(m.id || "live").replace(/[^a-z0-9_-]+/gi, "-")))}"></iframe></div>`
+      : `<div class="art-body">${html}</div>`;
+    const head = live
+      ? `<div class="art-head"><span>${escapeHtml(labelOf(a))}</span><b>${escapeHtml(title)}</b><span class="spacer"></span>` +
+        `<button type="button" class="widebtn" data-live-full title="${tr("full screen")}" aria-label="${tr("full screen")}">⤢</button></div>`
+      : artHead(labelOf(a), title);
+    return lead + `<div class="artifact">${head}${inner}</div>`;
+  }
+  if (m.who === "me") return `<div class="bubble">${escapeHtml(m.text || "")}</div>`;
+  return `<div class="say">${m.html || `<p>${escapeHtml(m.text || "")}</p>`}</div>`;
+}
+function pinButton(m) {
+  const b = el("button", "pinbtn" + (deps.isPinned(m.id) ? " on" : ""));
+  b.type = "button"; b.title = tr("Pin"); b.setAttribute("aria-label", tr("Pin"));
+  b.innerHTML = PIN_SVG;
+  b.onclick = () => togglePin(m.id);
+  return b;
+}
+function sourceLabel(ch) {
+  if (!ch) return "";
+  if (ch === "voice") return "🎙 " + tr("Voice");
+  if (ch === "screen" || ch === "web") return "🌐 " + tr("Page");
+  if (ch === "text" || ch === "chat") return "⌨️ " + tr("Chat");
+  if (ch === "telegram") return "✈️ Telegram";
+  return PART_LABEL[ch] || ch;
+}
+function thinkSummaryEl(text) {
+  const sum = el("summary", "");
+  sum.append(el("span", "think-lbl", tr("thinking")));
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (clean) {
+    const cut = clean.length > 56 ? clean.slice(0, 56).trimEnd() + "…" : clean;
+    sum.append(el("span", "think-preview", cut));
+  }
+  return sum;
+}
+function toolRowEl(s, pending = false) {
+  const row = el("div", "tool-row");
+  const a = s.arguments || {};
+  const words = a.query || a.text || a.task || a.url || a.target || (a.part && a.skill ? `${a.part}.${a.skill}` : "") || "";
+  const argText = words ? quoted(words).trim() : "";
+  row.append(
+    el("span", "tool-ico", "⚙"),
+    el("span", "tool-name", s.name || ""),
+    el("span", "tool-arg", argText),
+    el("span", "tool-ok", pending ? "…" : "✓"),
+  );
+  return row;
+}
+export function msgEl(m) {
+  const wrap = el("div", "msg " + (m.who === "me" ? "me" : "it") + (m.wide ? " wide" : "") + (deps.isPinned(m.id) ? " pinned" : ""));
+  wrap.dataset.mid = m.id;
+  if (m.kind === "step") { wrap.innerHTML = renderContent(m); return wrap; }
+  const meta = el("div", "meta");
+  if (m.who !== "me") {
+    const avatar = el("span", "avatar");
+    avatar.innerHTML = $("face").outerHTML.replace(' id="face"', "").replace('class="face', 'class="face');
+    const svg = avatar.querySelector("svg");
+    if (svg) svg.setAttribute("class", "face");
+    meta.append(avatar);
+  }
+  meta.append(el("b", "", m.who === "me" ? tr("you") : tr("Doka")));
+  const src = sourceLabel(m.channel);
+  if (src) {
+    const tag = el("span", "src-tag", src);
+    tag.dataset.ch = m.channel;
+    meta.append(tag);
+  }
+  meta.append(el("time", "", m.time || ""));
+  meta.append(el("span", "pinstate", tr("pinned")));
+  if (m.id && m.kind !== "ask") meta.append(pinButton(m));
+  if (m.wide) {
+    const w = el("button", "widebtn", "⤢"); w.type = "button"; w.title = tr("full width");
+    w.onclick = () => { wrap.classList.toggle("wide"); dockMeasure(); };
+    meta.append(w);
+  }
+  const content = el("div", "content");
+  const hasTrace = Array.isArray(m.trace) && m.trace.length > 0;
+  const hasSteps = Array.isArray(m.steps) && m.steps.length > 0;
+  if (hasTrace || m.thinking || hasSteps) {
+    const stack = el("div", "o2-stack");
+    if (hasTrace) {
+      for (const item of m.trace) {
+        if (item.kind === "thinking" && item.text) {
+          const det = el("details", "think-pill");
+          det.append(thinkSummaryEl(item.text), el("pre", "think-pre", item.text.trim()));
+          stack.append(det);
+        } else if (item.kind === "tool") {
+          stack.append(toolRowEl(item, false));
+        }
+      }
+    } else {
+      if (m.thinking) {
+        const det = el("details", "think-pill");
+        det.append(thinkSummaryEl(m.thinking), el("pre", "think-pre", m.thinking));
+        stack.append(det);
+      }
+      if (hasSteps) {
+        for (const s of m.steps) stack.append(toolRowEl(s, false));
+      }
+    }
+    content.append(stack);
+  }
+  const body = el("div", "");
+  body.innerHTML = renderContent(m);
+  while (body.firstChild) content.append(body.firstChild);
+  wrap.append(meta, content);
+  return wrap;
+}
+
+
+
+/* The players are the sketch's; the media behind them is the real one. */
+let liveStack = null;
+export function ensureStack() {
+  if (!liveStack) liveStack = feedAppend(el("div", "o2-stack live"));
+  return liveStack;
+}
+export function appendThinking(text) {
+  if (!text) return;
+  const stack = ensureStack();
+  let det = stack.lastElementChild;
+  if (!det || !det.classList.contains("think-pill")) {
+    stack.querySelectorAll(".think-pill").forEach(d => { d.open = false; });
+    det = el("details", "think-pill");
+    det.open = true;
+    det.append(thinkSummaryEl(""), el("pre", "think-pre", ""));
+    stack.append(det);
+  }
+  const pre = det.querySelector(".think-pre");
+  if (pre) {
+    pre.textContent += text;
+    const oldSum = det.querySelector("summary");
+    if (oldSum) oldSum.replaceWith(thinkSummaryEl(pre.textContent));
+  }
+  feedToEnd();
+}
+export function finishTrace() {
+  if (!liveStack) return;
+  liveStack.classList.remove("live");
+  liveStack.querySelectorAll(".think-pill").forEach(d => { d.open = false; });
+  liveStack.querySelectorAll(".tool-ok").forEach(el => { el.textContent = "✓"; });
+  liveStack = null;
+}
+export function line(text, who, via) {
+  const e = el("div", "line " + who, text);
+  if (VIA[via]) e.append(el("span", "via", VIA[via]));
+  return feedAppend(e);
+}
+export const aside = text => feedAppend(el("div", "aside", text));
+const LOOK = {
+  recall: tr("looking in memory"),
+  session_search: tr("searching past sessions"),
+  memory: tr("updating memory"),
+  skills: tr("reading local skills"),
+  web_search: tr("searching the web"),
+  web_fetch: tr("reading a web page"),
+  read_body: tr("looking at a part"),
+  schedule_wakeup: tr("scheduling a wakeup"),
+};
+const quoted = text => {
+  const t = String(text ?? "").trim();
+  if (!t) return "";
+  const cut = t.length > 40 ? t.slice(0, 40).trimEnd() + "…" : t;
+  return ` «${cut}»`;
+};
+export const step = e => {
+  const stack = ensureStack();
+  stack.querySelectorAll(".think-pill").forEach(d => { d.open = false; });
+  stack.querySelectorAll(".tool-ok").forEach(el => { el.textContent = "✓"; });
+  stack.append(toolRowEl(e, true));
+  feedToEnd();
+};
+
+export let pending = [];
+export function getPending() { return pending; }
+const LINK = /https?:\/\/[^\s«»"<>]+/g;
+const ICONS = {image: "▣", text: "▤", file: "▢"};
+export function fileChip(owner, f) {
+  const chip = el("a", "chip");
+  chip.href = `/api/sessions/${owner}/files/${f.id}`; chip.target = "_blank"; chip.rel = "noopener";
+  chip.append(el("span", "", `${ICONS[f.kind] || ICONS.file} ${f.name}`));
+  return chip;
+}
+export function linkChip(url) {
+  const chip = el("a", "chip"); let host = url;
+  try { host = new URL(url).hostname; } catch { /* shown as written */ }
+  chip.href = url; chip.target = "_blank"; chip.rel = "noopener noreferrer";
+  chip.append(el("span", "", `↗ ${host}`));
+  return chip;
+}
+export function chipped(node, text, owner, files) {
+  const links = (text.match(LINK) || []).filter(u => { try { return ["http:", "https:"].includes(new URL(u).protocol); } catch { return false; } });
+  if (!links.length && !(files || []).length) return node;
+  const row = el("div", "chips");
+  (files || []).forEach(f => row.append(fileChip(owner, f)));
+  links.forEach(u => row.append(linkChip(u)));
+  node.append(row);
+  return node;
+}
+export function showPending() {
+  $("chips").replaceChildren(...pending.map(f => {
+    const chip = fileChip(deps.getSession(), f), off = el("button", "", "✕");
+    off.type = "button";
+    off.onclick = e => { e.preventDefault(); pending = pending.filter(p => p !== f); showPending(); };
+    chip.append(off);
+    return chip;
+  }));
+}
+

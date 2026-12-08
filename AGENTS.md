@@ -32,7 +32,8 @@ HARD RULES:
   - **New model tool** → one file in `packages/heare/heare/reactive/tools/<name>.py` exporting `TOOLS: tuple[ToolSpec, ...]` (`spec.py`); `Toolbox` auto-discovers it.
   - **New machine/host capability** → a skill in `packages/heare-hands` via `part.live(..., skills=[...])` (auto-exposed as `mcp__<part>__<skill>`).
   - **New proactive drive** → a row in `packages/heare/heare/proactive/attention.py`, not a module. `attention.py` does not speak, does not know the store, and hands the model one sentence; only `proactive/` imports it (`tests/heare/test_engine_attention_shape.py`).
-  - **New UI toggle or service action** → `packages/heare/heare/features.py` (`/api/features`), not custom routes in `api/server.py`.
+  - **New UI toggle, service action, or custom feature UI** → one file in `packages/heare/heare/features/<name>.py` exporting `build(brain, features)` (plus optional co-located `<name>.js` / `<name>.css` via `ui=` / `css=` on `Feature`); `build_features` auto-discovers it and `api/ui/features.js` mounts it without touching `Core`, `api/server.py`, or `page.js`.
+  - **Page UI modules** → domain ES modules live under `packages/heare/heare/api/ui/*.js` sharing `ui/core.js` (`api`, `tr`, `on`/`emit`) and `ui/controls.js`; keep `page.js` as thin bootstrap.
 - Import style: `from heare.core.conversation import Core` — always
   absolute, always the `heare.` prefix.
 

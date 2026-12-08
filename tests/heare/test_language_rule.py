@@ -92,6 +92,8 @@ def test_everything_allowed_to_speak_still_exists():
 PAGES = [
     PACKAGES / "heare/heare/api/page.html",
     PACKAGES / "heare/heare/api/page.js",
+    *sorted((PACKAGES / "heare/heare/api/ui").glob("*.js")),
+    *sorted((PACKAGES / "heare/heare/features").glob("*.js")),
     *sorted((ROOT / "apps/mac/Sources").rglob("*.swift")),
     *sorted(p for p in (ROOT / "apps/mobile").rglob("*.kt")
             if ("/src/main" in str(p) or "/src/commonMain" in str(p))

@@ -12,12 +12,14 @@
 brain assembly → Features registry → door /api/features → page
 ```
 
-- `Feature` живе в [`heare-brain/heare/features.py`](../../packages/heare/heare/features.py) — це assembly-модуль,
-  тому він може знати памʼять, `Sleep` і `Brain`.
+- `Feature` живе в пакеті [`heare/features/`](../../packages/heare/heare/features/__init__.py) — це assembly-пакет,
+  тому він може знати памʼять, `Sleep` і `Brain`. Кожен модуль у пакеті
+  реєструє фічу через `build(brain, features)`, а `build_features` підхоплює їх автоматично.
 - Двері ([`server.py`](../../packages/heare/heare/api/server.py)) **не імпортують**
   `heare.features`. Мозок передає готовий реєстр у `build(..., features=...)`, як уже передає `mind`.
 - Ядро про фічі не знає. `heare.core` лишається мовою розмови.
-- Фіча не малює HTML і не знає про DOM.
+- Фіча не малює HTML на сервері і не знає про DOM. За потреби вона може вказати
+  поруч із собою опційні `ui="<name>.js"` і `css="<name>.css"` (віддаються через `/features-ui/*`), які [`ui/features.js`](../../packages/heare/heare/api/ui/features.js) безпечно монтує в картку фічі (`mount` / `update` / `unmount`).
 
 ## Контракт
 
@@ -30,6 +32,8 @@ class Feature:
     order: int
     read: Callable[[], dict[str, object]]
     write: Callable[[str, object], Awaitable[None]]
+    ui: str | None = None
+    css: str | None = None
 ```
 
 `read()` повертає:

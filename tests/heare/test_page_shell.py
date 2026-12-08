@@ -12,7 +12,10 @@ from pathlib import Path
 API = Path(__file__).resolve().parents[2] / "packages/heare/heare/api"
 PAGE = (API / "page.html").read_text(encoding="utf-8")
 STYLE = (API / "page.css").read_text(encoding="utf-8")
-SCRIPT = (API / "page.js").read_text(encoding="utf-8")
+SCRIPT = "\n".join(
+    p.read_text(encoding="utf-8")
+    for p in [API / "page.js", *sorted((API / "ui").glob("*.js"))]
+)
 
 
 def test_the_shell_has_its_frame_and_bubbles():
@@ -44,4 +47,4 @@ def test_the_demo_is_a_flag_not_a_second_page():
     assert feed.count('id: "demo/') == 15
     assert SCRIPT.count('mid: "demo/') == 3 and SCRIPT.count('mid: "nov') == 1
     assert "if (!DEMO) {" in SCRIPT and "loadSessions().catch(() => {});" in SCRIPT
-    assert "demo();" in SCRIPT
+    assert "demo(" in SCRIPT

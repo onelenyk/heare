@@ -59,6 +59,8 @@ PINS_KEY = web.AppKey("pins", PinStore)
 PAGE = Path(__file__).with_name("page.html")
 PAGE_CSS = PAGE.with_name("page.css")
 PAGE_JS = PAGE.with_name("page.js")
+UI_DIR = PAGE.with_name("ui").resolve()
+FEATURES_DIR = Path(__file__).resolve().parent.parent / "features"
 FONTS = Path(__file__).with_name("fonts")
 
 # How often a quiet stream is written to. A closed page is only noticed when
@@ -1355,6 +1357,26 @@ def build(core: Core, settings: Any, vitals: Any = None,
     async def page_js(request: web.Request) -> web.FileResponse:
         return web.FileResponse(PAGE_JS, headers={"Cache-Control": "no-store"})
 
+    async def ui_js(request: web.Request) -> web.FileResponse:
+        path = (UI_DIR / request.match_info["name"]).resolve()
+        if not path.is_relative_to(UI_DIR) or not path.is_file():
+            raise web.HTTPNotFound(text="no such ui module")
+        return web.FileResponse(path, headers={
+            "Content-Type": "application/javascript; charset=utf-8",
+            "Cache-Control": "no-store",
+        })
+
+    async def feature_ui_asset(request: web.Request) -> web.FileResponse:
+        path = (FEATURES_DIR / request.match_info["name"]).resolve()
+        if not path.is_relative_to(FEATURES_DIR) or not path.is_file():
+            raise web.HTTPNotFound(text="no such feature asset")
+        ctype = ("text/css; charset=utf-8" if path.suffix == ".css"
+                 else "application/javascript; charset=utf-8")
+        return web.FileResponse(path, headers={
+            "Content-Type": ctype,
+            "Cache-Control": "no-store",
+        })
+
     async def font(request: web.Request) -> web.FileResponse:
         path = FONTS / f"{request.match_info['name']}.woff2"
         if not path.is_file():
@@ -1391,6 +1413,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.get("/", page),
         web.get("/page.css", page_css),
         web.get("/page.js", page_js),
+        web.get("/ui/{name:[a-z0-9_-]+\\.js}", ui_js),
+        web.get("/features-ui/{name:[a-z0-9_-]+\\.(?:js|css)}", feature_ui_asset),
         web.get("/fonts/{name:[a-z-]+}.woff2", font),
         web.post("/api/pair", pair),
         web.post("/api/pair-code", pair_code),

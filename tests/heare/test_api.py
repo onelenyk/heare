@@ -521,7 +521,14 @@ async def test_the_page_brings_its_own_script_and_style(tmp_path):
     assert css.status == 200 and css.content_type == "text/css"
     js = await client.get("/page.js")
     assert js.status == 200 and js.content_type in ("text/javascript", "application/javascript")
-    assert "const LOCALE" in await js.text()
+    assert "./ui/core.js" in await js.text()
+    core_js = await client.get("/ui/core.js")
+    assert core_js.status == 200 and "export const LOCALE" in await core_js.text()
+    assert (await client.get("/ui/demo.js")).status == 200
+    assert (await client.get("/ui/nope.js")).status == 404
+    assert (await client.get("/ui/..%2Fpage.js")).status == 404
+    assert (await client.get("/features-ui/nope.js")).status == 404
+    assert (await client.get("/features-ui/..%2F__init__.py")).status == 404
     assert "@font-face" in await css.text()
     await _close(room, client)
 

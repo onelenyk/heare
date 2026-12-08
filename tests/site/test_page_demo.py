@@ -63,6 +63,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send(CSS.read_bytes(), "text/css; charset=utf-8")
         elif path == "/page.js":
             self._send(JS.read_bytes(), "text/javascript; charset=utf-8")
+        elif path.startswith("/ui/"):
+            name = path.removeprefix("/ui/")
+            target = (API / "ui" / name).resolve()
+            if not target.is_relative_to((API / "ui").resolve()) or not target.is_file():
+                self.send_error(404)
+            else:
+                self._send(target.read_bytes(), "text/javascript; charset=utf-8")
         else:
             self.send_error(404)
 

@@ -47,8 +47,11 @@
   й утримані наміри — картками в `#hold` у стрічці (з лічильником на обличчі).
   Деталі реалізації — в [page-redesign/implementation.md](../archive/history/page-redesign/implementation.md).
 - [`server.py`](../../packages/heare/heare/api/server.py) віддає сторінку й API;
-  [`page.html`](../../packages/heare/heare/api/page.html) та
-  [`page.js`](../../packages/heare/heare/api/page.js) показують стан, стрічку й керування.
+  [`page.html`](../../packages/heare/heare/api/page.html), bootstrap
+  [`page.js`](../../packages/heare/heare/api/page.js) і доменні ES-модулі під
+  `packages/heare/heare/api/ui/` (`core.js`, `controls.js`, `features.js`, `chat.js`,
+  `pins.js`, `mind.js`, `machines.js`, `parts.js`, `sessions.js`, `settings.js`,
+  `panel.js`, `context.js`, `media.js`, `demo.js`) показують стан, стрічку й керування.
   Сторінка читає **потік** (`GET /api/events`, SSE), опитує стан і **реєструється**
   як частина каналу `web`.
 - **Кілька сторінок одночасно:** кожне спарене вікно — окрема частина під своїм
