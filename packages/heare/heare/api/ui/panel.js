@@ -59,6 +59,10 @@ let deps = {
   line: () => el("div"),
   aside: () => {},
   feedToEnd: () => {},
+  setVoicePhase: () => {},
+  startAgentSubtitles: () => {},
+  syncAgentSubtitleChar: () => {},
+  finishAgentSubtitles: () => {},
 };
 
 export function configurePanel(next) {
@@ -74,6 +78,8 @@ export function getAloud() { return aloud; }
 export function show() {
   const off = voice && !voice.mic && !voice.speaker;
   const mood = off ? "off" : phase;
+  deps.setVoicePhase(off ? "idle" : phase);
+  if ($("mob-face")) $("mob-face").setAttribute("class", "face " + mood);
   const said = off ? tr("quiet")
     : phase === "thinking" ? tr("thinking")
     : phase === "speaking" ? tr("speaking")
@@ -450,10 +456,6 @@ export const turn = (part, name, value) => DEMO
       show(); deps.drawTopbar();
     })
   : api("controls", {method: "POST", body: {part, name, value}}).catch(() => {});
-export const confirming = on => { $("stop").hidden = on; $("confirm").hidden = !on; };
-$("stop").onclick = () => confirming(true);
-$("stop-no").onclick = () => confirming(false);
-$("stop-yes").onclick = () => api("stop", {method: "POST"}).then(() => { confirming(false); deps.aside(tr("stopped")); });
 
 /* ── talking to it, and hearing it back ── */
 const speech = window.speechSynthesis;
@@ -461,39 +463,30 @@ const speech = window.speechSynthesis;
    aloud: two pages with "Чути" on were two voices reading one answer. */
 export const ask = text => { askedHere = true; const files = deps.getPending().map(f => f.id); deps.clearPending(); return api("message", {method: "POST", body: {text, files}}); };
 export const speak = (text, channel) => {
-  if (!aloud || !text || !speech || (channel !== "screen" && channel !== "web")) return;
+  if (!text) return;
+  deps.startAgentSubtitles(text, true);
+  if (!aloud || !speech || (deps.usesVoiceOut && deps.usesVoiceOut())
+      || (channel !== "screen" && channel !== "web")) return;
   speech.cancel();
   const said = new SpeechSynthesisUtterance(text);
   said.lang = LOCALE;
+  said.onboundary = ev => {
+    if (typeof ev.charIndex === "number") deps.syncAgentSubtitleChar(ev.charIndex);
+  };
+  said.onend = said.onerror = () => { deps.finishAgentSubtitles(); };
   speech.speak(said);
 };
 export const setAloud = on => {
   aloud = !!on;
   localStorage.setItem("heare.aloud", aloud ? "1" : "0");
-    if (!aloud && speech) speech.cancel();
+  if (!aloud) {
+    if (speech) speech.cancel();
+    deps.finishAgentSubtitles();
+  }
   if (webPid) api("input", {method: "POST", body: {
     kind: "state", channel: "web", values: {aloud}}}).catch(() => {});
   deps.drawTopbar();
 };
-
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const hear = $("hear");
-if (!Recognition) hear.hidden = true;
-else {
-  const rec = new Recognition();
-  rec.lang = LOCALE; rec.interimResults = false; rec.continuous = false;
-  let listening = false;
-  rec.onresult = e => {
-    const text = [...e.results].map(r => r[0].transcript).join(" ").trim();
-    if (text) { askedHere = true; api("input", {method: "POST", body: {kind: "heard", channel: "screen", text, addressed: true}}); }
-  };
-  rec.onend = rec.onerror = () => { listening = false; hear.classList.remove("on"); };
-  hear.onclick = () => {
-    if (listening) { rec.stop(); return; }
-    if (speech) speech.cancel();
-    try { rec.start(); listening = true; hear.classList.add("on"); } catch (e) {}
-  };
-}
 
 
 // Back from a restore: the brain restarted and the page with it. Here, at

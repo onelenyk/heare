@@ -183,15 +183,16 @@ def test_a_machine_switch_says_what_it_is_doing():
     # A closed app is not a part that is turning on: the row says the machine
     # is away, not that the voice is starting (17 November 2026).
     assert ': !online ? tr("away")' in machine
-    assert 'const starting = online && wish === true && !connected;' in machine
-    assert 'const stopping = online && wish === false && (connected || part.on);' in machine
+    assert 'const canMove = Boolean(machine.reported) && online;' in machine
+    assert 'const starting = canMove && part.desired === true && !connected && !bad && !cannot;' in machine
+    assert 'const stopping = canMove && wish === false && (connected || part.on);' in machine
     assert 'state.prepend(el("i", "spin"))' in machine
     assert "function withTransitions" in SCRIPT
     assert "body.stopping = want === false;" in SCRIPT
     assert "all[`starting@${machine.name}-${part.name}`]" in SCRIPT
     # Only a machine that is here can be starting a part: a closed app left
     # the voice card on «вмикається…» for a day (17 November 2026).
-    assert 'if (machine.state !== "online") continue;' in SCRIPT
+    assert 'if (machine.state !== "online" || !machine.reported) continue;' in SCRIPT
     assert 'b.starting ? tr("starting") : b.stopping ? tr("stopping")' in SCRIPT
     assert ".pcard.stopping" in STYLE
     assert 'sw.checked = wish' in machine
@@ -220,15 +221,14 @@ def test_a_part_shows_its_error_and_the_reason():
 
 
 def test_the_chat_selector_is_in_the_bar():
-    """The chat's name and its list live on the main screen, not only in
-    the system's sessions sheet."""
+    """The chat's name and its list live on the main screen (sidebar 2-line
+    cards on desktop, dialog trigger in mobile bar)."""
     assert 'id="chatbtn"' in PAGE
-    assert 'id="chatmenu"' in PAGE
-    assert 'id="chatrows"' in PAGE
-    assert "function openChatMenu" in SCRIPT
-    assert "function drawChatRows" in SCRIPT
+    assert 'id="sessionrows"' in PAGE
+    assert 'id="sessions-dialog-rows"' in PAGE
+    assert "function drawSessionRows" in SCRIPT
     assert "setChatTitle();" in SCRIPT
-    assert ".chatbtn" in STYLE and ".chatmenu" in STYLE
+    assert ".chatbtn" in STYLE and ".conv-2line" in STYLE
 
 
 def test_the_empty_room_has_the_same_breathing_face():

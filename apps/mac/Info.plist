@@ -30,6 +30,8 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>heare слухає тебе через мікрофон, щоб відповідати голосом.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>heare розпізнає твою мову, щоб відповідати на неї.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

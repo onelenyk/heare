@@ -333,9 +333,10 @@ export function demo(ctx) {
     activity: {what: "make test", at: Date.now() - 120000},
   });
   $("name").textContent = tr("Doka");
-  $("sessionpick").replaceChildren(el("option", "", tr("Today")));
-  $("sessionpick").value = "demo";
-  $("sesslabel").textContent = tr("Today");
+  if ($("sessionpick")) {
+    $("sessionpick").replaceChildren(el("option", "", tr("Today")));
+    $("sessionpick").value = "demo";
+  }
   ctx.setChatTitle();
   ctx.drawChatRows();
   $("modelchip").textContent = "deepseek";
@@ -360,11 +361,12 @@ export function demoSession(id, ctx) {
   const found = DEMO_SESSIONS[id];
   if (!found) return;
   ctx.setSession(id);
-  $("sessionpick").replaceChildren(...Object.entries(DEMO_SESSIONS).map(([k, s]) => {
-    const o = el("option", "", s.title()); o.value = k; return o;
-  }));
-  $("sessionpick").value = id;
-  $("sesslabel").textContent = found.title();
+  if ($("sessionpick")) {
+    $("sessionpick").replaceChildren(...Object.entries(DEMO_SESSIONS).map(([k, s]) => {
+      const o = el("option", "", s.title()); o.value = k; return o;
+    }));
+    $("sessionpick").value = id;
+  }
   ctx.feedClear();
   found.messages.forEach(m => ctx.feedAppend(ctx.msgEl(m)));
   ctx.feedToEnd();

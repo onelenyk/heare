@@ -211,14 +211,8 @@ def state() -> dict | None:
 
 
 def wanted_parts() -> dict[str, str]:
-    """The parts the keeper runs here: their channel, by folder name."""
-    found = {}
-    for manifest in sorted((MACHINE / "parts").glob("*/heare.json")):
-        try:
-            found[manifest.parent.name] = json.loads(manifest.read_text(encoding="utf-8"))["channel"]
-        except (OSError, ValueError, KeyError):
-            continue
-    return found
+    """The parts running here: their channel, by folder name."""
+    return {"native-hands": "native-hands", "cli-hands": "omp", "voice": "voice"}
 
 
 def wait(before: str) -> bool:

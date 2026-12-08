@@ -259,9 +259,19 @@ enum Login {
 final class HeareWindow: PageWindow {
     private static let cookie = "heare_session"
     private var pairing = false
+    private let speech = SpeechBridge()
 
     init() {
-        super.init(title: "heare", size: NSSize(width: 1100, height: 780), remembered: "heare.page")
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.add(speech, name: "heareMic")
+        super.init(title: "heare", size: NSSize(width: 1100, height: 780),
+                   remembered: "heare.page", configuration: configuration)
+        speech.web = web
+    }
+
+    override func windowWillClose(_ notification: Notification) {
+        speech.stop()
+        super.windowWillClose(notification)
     }
 
     func show(_ config: Config) {

@@ -1,8 +1,8 @@
 import { $, LOCALE, api, el, on, tr, trn } from "./core.js";
 
 let deps = {
-  rightShut: () => {},
-  shut: () => {},
+  openMemory: () => {},
+  closeSheet: () => {},
 };
 
 export function configureMind(next) {
@@ -62,6 +62,7 @@ function mindPaintSummary(d) {
   const c = (d && d.counts) || {};
   $("mind-pending").textContent = c.pending != null ? c.pending : "—";
   $("mind-pending").className = c.pending ? "warn" : "";
+  if ($("mind-pend-dot")) $("mind-pend-dot").hidden = !c.pending;
   $("mind-confirmed").textContent = c.confirmed != null ? c.confirmed : "—";
   $("mind-reminders").textContent = c.reminders != null ? c.reminders : "—";
   $("mind-review").textContent = d ? mindReview(d.review && d.review.last) : "—";
@@ -609,31 +610,26 @@ export function mindLoad(force) {
     $("mind-status").className = "mind-status bad";
   });
 }
-export function mindClose() {
-  const was = mindOpen;
-  mindOpen = false;
-  clearInterval(mindTimer);
-  mindTimer = null;
-  if (was) $("membtn").focus();
-  $("mind").classList.remove("on");
-  $("mind").setAttribute("aria-hidden", "true");
-  
-}
-export function mindOpenDrawer() {
-  deps.rightShut();
+export function onOpenMemory() {
   mindOpen = true;
-  $("mind").classList.add("on");
-  $("mind").setAttribute("aria-hidden", "false");
-  $("veil").classList.add("on");
-  
   mindLoad();
   clearInterval(mindTimer);
   mindTimer = setInterval(() => { if (mindOpen) mindLoad(); }, 15000);
-  setTimeout(() => $("mind-close").focus(), 30);
+}
+export function onCloseMemory() {
+  mindOpen = false;
+  clearInterval(mindTimer);
+  mindTimer = null;
+}
+export function mindClose() {
+  onCloseMemory();
+  deps.closeSheet();
+}
+export function mindOpenDrawer() {
+  deps.openMemory();
 }
 export function initMind() {
   $("membtn").onclick = () => mindOpenDrawer();
-  $("mind-close").onclick = () => deps.shut();
   $("mind-search-form").onsubmit = mindSearchSubmit;
   for (const t of MIND_TABS) {
     $("mind-tab-" + t).onclick = () => mindShow(t);

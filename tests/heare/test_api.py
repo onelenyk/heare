@@ -983,6 +983,7 @@ LOCAL_ONLY = frozenset({
     ("POST", "/api/sessions"),
     ("POST", "/api/sessions/{id}/open"),
     ("POST", "/api/sessions/{id}/rename"),
+    ("POST", "/api/sessions/{id}/meta"),
     ("DELETE", "/api/sessions/{id}"),
     ("GET", "/api/sessions/{id}/turns"),
     ("GET", "/api/pins"),

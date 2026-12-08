@@ -101,18 +101,30 @@ class Sessions:
         self._index["items"][session]["title"] = title[:TITLE_CHARS]
         self._save()
 
+    def update(self, session: str, *, pinned: bool | None = None,
+               archived: bool | None = None, project: str | None = None) -> None:
+        item = self._index["items"][session]
+        if pinned is not None:
+            item["pinned"] = bool(pinned)
+        if archived is not None:
+            item["archived"] = bool(archived)
+        if project is not None:
+            item["project"] = project[:32]
+        self._save()
+
     def delete(self, session: str) -> None:
         """Gone with its files. The memory's copy of the talk stays: forgetting
         is a separate act with its own door."""
         del self._index["items"][session]
         shutil.rmtree(self.root / session, ignore_errors=True)
         if self._index["active"] == session:
-            rest = self.listed()
+            rest = [s for s in self.listed() if not s.get("archived")] or self.listed()
             self._index["active"] = rest[0]["id"] if rest else ""
         self._save()
 
     def listed(self) -> list[dict]:
-        return sorted(self._index["items"].values(), key=lambda s: -s["updated"])
+        return sorted(self._index["items"].values(),
+                      key=lambda s: (not bool(s.get("pinned")), -s["updated"]))
 
     def add(self, session: str, role: str, text: str, files: list[dict] | None = None,
             unread: bool = False, *, kind: str = "text", html: str = "",

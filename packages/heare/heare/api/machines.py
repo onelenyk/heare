@@ -272,7 +272,8 @@ def _blank(pid: str, host: str) -> dict:
 
 def _from_report(row: dict, now: float) -> dict:
     seen = float(row.get("seen") or 0.0)
-    state = "online" if seen and now - seen <= AWAY_AFTER_S else "away"
+    fresh = bool(seen and now - seen <= AWAY_AFTER_S)
+    state = "online" if fresh else "away"
     return {
         "pid": row["pid"],
         "name": row["pid"].split("@", 1)[-1],
@@ -288,10 +289,10 @@ def _from_report(row: dict, now: float) -> dict:
         "disk_total": row.get("disk_total"),
         "mem_free": row.get("mem_free"),
         "mem_total": row.get("mem_total"),
-        "reported": True,
+        "reported": fresh,
         "desired": dict(row.get("desired") or {}),
         "parts": [
-            {**part, "online": False, "pids": [], "reported": True}
+            {**part, "online": False, "pids": [], "reported": fresh}
             for part in row.get("parts") or []
         ],
     }

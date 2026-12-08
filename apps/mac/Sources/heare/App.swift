@@ -9,7 +9,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static let showPage = Notification.Name((Bundle.main.bundleIdentifier ?? "heare") + ".show-page")
 
     private var config = Config.read()
-    private let keeper = Child(name: "keeper", arguments: ["-m", "heare.keeper"])
+    private let keeper = Child(name: "keeper", arguments: ["-m", "heare.hands"])
+    private let voice = Child(name: "voice", arguments: ["-m", "heare.voice"])
     private let brain = Child(name: "brain", arguments: ["-m", "heare.brain"])
     private var item: NSStatusItem!
     private var face: MenuBarFace!
@@ -90,6 +91,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // a system dialog is on screen.
         Self.noteMicrophone("at launch")
         keeper.start()
+        voice.start()
         if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
             AVCaptureDevice.requestAccess(for: .audio) { _ in
                 Self.noteMicrophone("after asking")
@@ -116,7 +118,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         Local.call(config.setupBase.appendingPathComponent("machine")) { [weak self] answer in
             self?.machine = answer.status == 200 ? answer.json as? [String: Any] : nil
-            self?.keeperOk = answer.status == 200
+            self?.keeperOk = answer.status == 200 || (self?.keeper.running ?? false)
             self?.draw()
             self?.checkHealth()
         }
@@ -313,23 +315,37 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let parts = NSMenuItem(title: tr("Parts"), action: nil, keyEquivalent: "")
         let list = NSMenu()
         let known = machine?["parts"] as? [[String: Any]] ?? []
-        if known.isEmpty {
+        let bodies = (state?["bodies"] as? [String: [String: Any]] ?? [:])
+            .filter { ($0.value["channel"] as? String) != "web" }
+        if !known.isEmpty {
+            for part in known {
+                guard let name = part["name"] as? String else { continue }
+                let label = tr(part["label"] as? String ?? name)
+                let why = part["why_not"] as? String
+                let entry = NSMenuItem(title: why.map { "\(label) — \($0)" } ?? label,
+                                       action: why == nil ? #selector(toggle(_:)) : nil, keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = part
+                entry.state = part["on"] as? Bool == true ? .on : .off
+                entry.toolTip = (part["what"] as? String).map { tr($0) }
+                entry.isEnabled = why == nil
+                list.addItem(entry)
+            }
+        } else if !bodies.isEmpty {
+            for pid in bodies.keys.sorted() {
+                guard let info = bodies[pid] else { continue }
+                let label = info["name"] as? String ?? info["channel"] as? String ?? pid
+                let st = info["state"] as? String ?? ""
+                let entry = NSMenuItem(title: label, action: #selector(openHeare), keyEquivalent: "")
+                entry.target = self
+                entry.state = st == "approved" ? .on : .off
+                entry.toolTip = info["about"] as? String
+                list.addItem(entry)
+            }
+        } else {
             let none = NSMenuItem(title: tr("the keeper has not answered yet"), action: nil, keyEquivalent: "")
             none.isEnabled = false
             list.addItem(none)
-        }
-        for part in known {
-            guard let name = part["name"] as? String else { continue }
-            let label = tr(part["label"] as? String ?? name)
-            let why = part["why_not"] as? String
-            let entry = NSMenuItem(title: why.map { "\(label) — \($0)" } ?? label,
-                                   action: why == nil ? #selector(toggle(_:)) : nil, keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = part
-            entry.state = part["on"] as? Bool == true ? .on : .off
-            entry.toolTip = (part["what"] as? String).map { tr($0) }
-            entry.isEnabled = why == nil
-            list.addItem(entry)
         }
         parts.submenu = list
         menu.addItem(parts)
@@ -442,10 +458,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // five seconds; it gets a little more than that before SIGKILL.
         let grace: TimeInterval = 8
         keeper.stop(grace: grace)
+        voice.stop(grace: grace)
         brain.stop(grace: grace)
-        DispatchQueue.global().async { [keeper, brain] in
+        DispatchQueue.global().async { [keeper, voice, brain] in
             let end = Date().addingTimeInterval(grace + 1)
-            while (keeper.running || brain.running) && Date() < end { usleep(100_000) }
+            while (keeper.running || voice.running || brain.running) && Date() < end { usleep(100_000) }
             // While termination waits, the main run loop runs only in the
             // modal-panel mode, where the main dispatch queue is not drained.
             self.performSelector(onMainThread: #selector(self.leave), with: nil, waitUntilDone: false,

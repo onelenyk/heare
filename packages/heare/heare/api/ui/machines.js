@@ -207,8 +207,9 @@ function machineRow(machine, part, entries) {
   const bad = part.state === "unwell";
   const connected = entries.some(([, b]) => b.state === "approved");
   const online = machine.state === "online";
-  const starting = online && wish === true && !connected;
-  const stopping = online && wish === false && (connected || part.on);
+  const canMove = Boolean(machine.reported) && online;
+  const starting = canMove && part.desired === true && !connected && !bad && !cannot;
+  const stopping = canMove && wish === false && (connected || part.on);
   const working = starting || stopping;
   if (pending || working) row.classList.add("pending");
   row.append(el("span", "mdot" + (pending || working || bad || cannot ? " warn" : part.on ? " on" : "")));

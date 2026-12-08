@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-07 21:28+0200\n"
+"POT-Creation-Date: 2026-12-08 23:38+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -422,61 +422,9 @@ msgstr "копію від {made} підготовлено; вона стане �
 msgid "restored from the backup {name}; what was there is in backups/{aside}"
 msgstr "відновлено з копії {name}; що було — у backups/{aside}"
 
-msgid "Memory"
-msgstr "Пам'ять"
-
-msgid "could not read it"
-msgstr "не вдалося прочитати"
-
-msgid "error"
-msgstr "Помилка"
-
-msgid "off"
-msgstr "вимкнено"
-
-msgid "not yet"
-msgstr "ще не було"
-
 #, python-brace-format
-msgid "last: {when}"
-msgstr "останній: {when}"
-
-msgid "on"
-msgstr "увімкнено"
-
-msgid "hour"
-msgstr "година"
-
-msgid "h"
-msgstr "год"
-
-msgid "Review now"
-msgstr "Оглянути зараз"
-
-msgid "last"
-msgstr "останнє"
-
-msgid "Already reviewed today."
-msgstr "Сьогодні вже переглянуто."
-
-msgid "Daily review"
-msgstr "Щоденний огляд"
-
-msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
-msgstr "Раз на добу перечитує вчорашню розмову і запамʼятовує пропущене."
-
-#, python-brace-format
-msgid "last pass: {when}"
-msgstr "останній прохід: {when}"
-
-msgid "Remember now"
-msgstr "Запамʼятати зараз"
-
-msgid "Remembering"
-msgstr "Запамʼятовування"
-
-msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
-msgstr "Кожні 5 хвилин читає нове сказане і запамʼятовує факти про тебе."
+msgid "({n} more times in {m} min)"
+msgstr "(ще {n} раз за {m} хв)"
 
 msgid "heard"
 msgstr "почуто"
@@ -501,246 +449,6 @@ msgstr "забуто"
 
 msgid "profile"
 msgstr "профіль"
-
-msgid "not checked — saved"
-msgstr "не перевіряю — збережено"
-
-msgid "no connection to the provider — check the internet"
-msgstr "немає зв'язку з провайдером — перевір інтернет"
-
-msgid "the key does not fit"
-msgstr "ключ не підходить"
-
-#, python-brace-format
-msgid "the provider answered {code}"
-msgstr "провайдер відповів {code}"
-
-msgid "alive"
-msgstr "живий"
-
-#, python-brace-format
-msgid "Reminder: {what}"
-msgstr "Нагадування: {what}"
-
-msgid "as asked"
-msgstr "як просили"
-
-msgid "not sure"
-msgstr "не впевнений"
-
-msgid "the judge did not answer"
-msgstr "суддя не відповів"
-
-msgid "No plans are open."
-msgstr "Немає відкритих справ."
-
-msgid "Merged."
-msgstr "Злито."
-
-msgid "No such plan."
-msgstr "Немає такої справи."
-
-msgid "Stopped."
-msgstr "Зупинив."
-
-msgid "Nothing was running."
-msgstr "Нічого не було запущено."
-
-msgid "Type"
-msgstr "Тип"
-
-msgid "Binary"
-msgstr "Бінарник"
-
-msgid "empty — find it yourself"
-msgstr "порожньо — шукати самому"
-
-msgid "Folder"
-msgstr "Тека"
-
-msgid "empty — ~/heare-work; a real project folder works too"
-msgstr "порожньо — ~/heare-work; можна й теку справжнього проєкту"
-
-msgid "Found"
-msgstr "Знайдено"
-
-msgid "not found"
-msgstr "не знайдено"
-
-msgid "Home"
-msgstr "Дім"
-
-msgid "Model"
-msgstr "Модель"
-
-msgid "empty — omp's own default"
-msgstr "порожньо — власний вибір omp"
-
-msgid "Sign-in"
-msgstr "Вхід"
-
-msgid "CLI login"
-msgstr "Логін CLI"
-
-msgid "Own token"
-msgstr "Свій токен"
-
-msgid "the last one"
-msgstr "остання"
-
-msgid "Continue"
-msgstr "Продовжити"
-
-msgid "pick a key"
-msgstr "обери ключ"
-
-msgid "Key"
-msgstr "Ключ"
-
-msgid "Token"
-msgstr "Токен"
-
-msgid "present (from the environment)"
-msgstr "є (з оточення)"
-
-msgid "present (in Keychain)"
-msgstr "є (у Keychain)"
-
-msgid "pick one"
-msgstr "оберіть"
-
-msgid "Provider"
-msgstr "Провайдер"
-
-msgid "Sign in"
-msgstr "Увійти"
-
-msgid "paste the key omp asks for"
-msgstr "вставте ключ, який просить omp"
-
-msgid "no provider signed in"
-msgstr "немає входу до провайдера"
-
-msgid "Check"
-msgstr "Перевірити"
-
-msgid "Checks"
-msgstr "Перевірка"
-
-msgid "Careful — asks about every change"
-msgstr "Обережно — питає про кожну зміну"
-
-msgid "Normal — weighs itself whether to ask"
-msgstr "Звичайно — сам зважує, чи питати"
-
-msgid "Auto — asks nothing"
-msgstr "Авто — не питає нічого"
-
-#, python-brace-format
-msgid "unknown agent {kind}"
-msgstr "невідомий агент {kind}"
-
-#, python-brace-format
-msgid "no agent {kind}: {binary} not found — set the path in the settings"
-msgstr "агента {kind} немає: {binary} не знайдено — задай шлях у налаштуваннях"
-
-#, python-brace-format
-msgid "agent {kind} is not in the table"
-msgstr "агента {kind} немає в таблиці"
-
-msgid "no agent found — see ⚙"
-msgstr "агента не знайдено — глянь ⚙"
-
-msgid "Take work"
-msgstr "Брати справи"
-
-msgid "Mode"
-msgstr "Режим"
-
-msgid "Agent"
-msgstr "Агент"
-
-msgid "State"
-msgstr "Стан"
-
-msgid "waiting"
-msgstr "чекає"
-
-msgid "not ready"
-msgstr "не готові"
-
-msgid "Price"
-msgstr "Ціна"
-
-msgid "Plan"
-msgstr "План"
-
-msgid "Agent's sessions"
-msgstr "Сесії агента"
-
-msgid "Terminal"
-msgstr "Термінал"
-
-msgid "no omp: set the path in the settings"
-msgstr "немає omp: задай шлях у налаштуваннях"
-
-msgid "paste the key"
-msgstr "вставити ключ"
-
-msgid "Signed in."
-msgstr "Увійшов."
-
-msgid "Not signed in:"
-msgstr "Не вдалося увійти:"
-
-msgid "pick a provider first"
-msgstr "спершу оберіть провайдера"
-
-msgid "signing in…"
-msgstr "вхід…"
-
-msgid "will apply the settings once free"
-msgstr "застосую налаштування, щойно звільнюсь"
-
-#, python-brace-format
-msgid "hands: {name}"
-msgstr "руки: {name}"
-
-#, python-brace-format
-msgid "no agent: {binary} not found"
-msgstr "немає агента: {binary} не знайдено"
-
-#, python-brace-format
-msgid "agent's home: {where}"
-msgstr "дім агента: {where}"
-
-#, python-brace-format
-msgid "no key {name}; known: {known}"
-msgstr "не знаю ключа {name}; відомі: {known}"
-
-#, python-brace-format
-msgid "{name} (not shown): "
-msgstr "{name} (не показується): "
-
-msgid "nothing entered — not saved"
-msgstr "нічого не введено — не збережено"
-
-#, python-brace-format
-msgid "{name} is saved on {host}. The hands take it when they start again: after any change in ⚙ or a restart."
-msgstr "{name} збережено на {host}. Руки візьмуть його, коли почнуть знову: після будь-якої зміни в ⚙ або перезапуску."
-
-msgid "save the agent's token on this machine"
-msgstr "зберегти токен агента на цій машині"
-
-msgid "sign the agent in to its own home"
-msgstr "увійти агенту в його власний дім"
-
-msgid "hands: new settings, starting again"
-msgstr "руки: нові налаштування, починаю знову"
-
-#, python-brace-format
-msgid "({n} more times in {m} min)"
-msgstr "(ще {n} раз за {m} хв)"
 
 #, python-brace-format
 msgid "no key ({file}) — waiting for the brain to make one"
@@ -783,118 +491,21 @@ msgstr "мозок не одобрив: {why}"
 msgid "rejected"
 msgstr "відхилено"
 
-msgid "Something went wrong — I could not answer."
-msgstr "Щось пішло не так — не зміг відповісти."
+msgid "not checked — saved"
+msgstr "не перевіряю — збережено"
 
-msgid "Okay."
-msgstr "Добре."
+msgid "no connection to the provider — check the internet"
+msgstr "немає зв'язку з провайдером — перевір інтернет"
 
-msgid "Okay, I won't."
-msgstr "Добре, не буду."
-
-msgid "I do not know that action."
-msgstr "Такої дії я не знаю."
-
-msgid "That did not work. Try again."
-msgstr "Не вийшло. Спробуй ще раз."
-
-msgid "The hands did not answer in time."
-msgstr "Руки не відповіли вчасно."
+msgid "the key does not fit"
+msgstr "ключ не підходить"
 
 #, python-brace-format
-msgid "{who} wants to: {what}. I ask because {why}. Allow?"
-msgstr "{who} хоче: {what}. Питаю, бо {why}. Дозволяєш?"
+msgid "the provider answered {code}"
+msgstr "провайдер відповів {code}"
 
-#, python-brace-format
-msgid "{who} asks leave to make changes for this work. It starts with: {what}. Allow?"
-msgstr "{who} просить дозволу на зміни для цієї справи. Почне з: {what}. Дозволяєш?"
-
-#, python-brace-format
-msgid "Still waiting: {who} asks leave. Allow?"
-msgstr "Ще чекаю: {who} просить дозволу. Дозволяєш?"
-
-#, python-brace-format
-msgid "{who} asks: {what}"
-msgstr "{who} питає: {what}"
-
-msgid "Deliver"
-msgstr "Доставляти"
-
-msgid "The brain is not connected yet."
-msgstr "Мозок ще не підключений."
-
-msgid "Could not read brain state."
-msgstr "Не вдалося прочитати стан мозку."
-
-#, python-brace-format
-msgid "Brain: {name} | phase: {phase} | running tasks: {count}"
-msgstr "Мозок: {name} | фаза: {phase} | активних задач: {count}"
-
-#, python-brace-format
-msgid "Working: {verb}…"
-msgstr "Виконую: {verb}…"
-
-#, python-brace-format
-msgid "Permission required: {what}"
-msgstr "Потрібен дозвіл: {what}"
-
-msgid "Allow"
-msgstr "Дозволити"
-
-msgid "Deny"
-msgstr "Заборонити"
-
-msgid "Your input is needed."
-msgstr "Потрібна твоя відповідь."
-
-#, python-brace-format
-msgid "Access denied. Your Telegram ID: {id}"
-msgstr "Доступ заборонено. Твій Telegram ID: {id}"
-
-msgid "Access denied."
-msgstr "Доступ заборонено."
-
-msgid "Allowed."
-msgstr "Дозволено."
-
-msgid "Denied."
-msgstr "Заборонено."
-
-msgid "Could not send decision."
-msgstr "Не вдалося надіслати рішення."
-
-msgid "Session switched."
-msgstr "Сесію перемкнуто."
-
-msgid "Failed to switch session."
-msgstr "Не вдалося перемкнути сесію."
-
-#, python-brace-format
-msgid "Switched to session {id}."
-msgstr "Перемкнуто на сесію {id}."
-
-#, python-brace-format
-msgid ""
-"Connected to {name}.\n"
-"Commands: /status, /stop, /new, /sessions, /help"
-msgstr ""
-"Підключено до {name}.\n"
-"Команди: /status, /stop, /new, /sessions, /help"
-
-msgid "Nothing is running."
-msgstr "Зараз нічого не виконується."
-
-msgid "Started a new session."
-msgstr "Почато нову сесію."
-
-msgid "Could not create a session."
-msgstr "Не вдалося створити сесію."
-
-msgid "No sessions yet."
-msgstr "Сесій ще немає."
-
-msgid "Choose a session:"
-msgstr "Обери сесію:"
+msgid "alive"
+msgstr "живий"
 
 msgid "this is not a heare backup: no description inside"
 msgstr "це не копія heare: немає опису всередині"
@@ -926,14 +537,11 @@ msgstr "{minutes} хв, один раз. ⚙ → Пристрої на стор�
 msgid "heare: entry code"
 msgstr "heare: код входу"
 
+msgid "System"
+msgstr "Система"
+
 msgid "Chats"
 msgstr "Розмови"
-
-msgid "New"
-msgstr "Нова"
-
-msgid "All conversations"
-msgstr "Усі розмови"
 
 msgid "microphone"
 msgstr "мікрофон"
@@ -941,26 +549,56 @@ msgstr "мікрофон"
 msgid "sound"
 msgstr "звук"
 
-msgid "stop"
-msgstr "зупинити"
+msgid "New session"
+msgstr "Нова сесія"
+
+msgid "Archive"
+msgstr "Архівувати"
+
+msgid "Model"
+msgstr "Модель"
+
+msgid "Memory"
+msgstr "Пам'ять"
+
+msgid "Details"
+msgstr "Деталі"
 
 msgid "Settings"
 msgstr "Налаштування"
 
-msgid "Stop everything?"
-msgstr "Зупинити все?"
+msgid "attach a file"
+msgstr "додати файл"
 
-msgid "Yes"
-msgstr "Так"
+msgid "Write…"
+msgstr "Написати…"
 
-msgid "No"
-msgstr "Ні"
+msgid "dictate"
+msgstr "надиктувати"
 
-msgid "System"
-msgstr "Система"
+msgid "mute agent"
+msgstr "замутити агента"
+
+msgid "LIVE mode"
+msgstr "режим LIVE"
+
+msgid "LIVE"
+msgstr "LIVE"
+
+msgid "send"
+msgstr "надіслати"
 
 msgid "close"
 msgstr "закрити"
+
+msgid "General"
+msgstr "Загальне"
+
+msgid "Keys"
+msgstr "Ключі"
+
+msgid "Connections"
+msgstr "З’єднання"
 
 msgid "you"
 msgstr "ти"
@@ -976,96 +614,6 @@ msgstr "жодна частина не під'єднана"
 
 msgid "Body"
 msgstr "Тіло"
-
-msgid "Sessions"
-msgstr "Розмови"
-
-msgid "Details"
-msgstr "Деталі"
-
-msgid "attach a file"
-msgstr "додати файл"
-
-msgid "speak and hear"
-msgstr "говорити й почути"
-
-msgid "Write…"
-msgstr "Написати…"
-
-msgid "send"
-msgstr "надіслати"
-
-msgid "Rename"
-msgstr "Назва"
-
-msgid "Delete"
-msgstr "Видалити"
-
-msgid "＋ New conversation"
-msgstr "＋ Нова розмова"
-
-msgid "Language"
-msgstr "Мова"
-
-msgid "what you hear and see"
-msgstr "що ти чуєш і бачиш"
-
-msgid "Model for the conversation"
-msgstr "Модель для розмови"
-
-msgid "provider"
-msgstr "провайдер"
-
-msgid "model"
-msgstr "модель"
-
-msgid "Save"
-msgstr "Зберегти"
-
-msgid "or a model id"
-msgstr "або id моделі"
-
-msgid "Keys"
-msgstr "Ключі"
-
-msgid "your own key"
-msgstr "свій ключ"
-
-msgid "value"
-msgstr "значення"
-
-msgid "paste the token"
-msgstr "встав токен"
-
-msgid "Values are never shown — only where a key comes from."
-msgstr "Значення не показуються ніколи — тільки те, звідки ключ."
-
-msgid "Telegram"
-msgstr "Telegram"
-
-msgid "enable Telegram gateway"
-msgstr "увімкнути шлюз Telegram"
-
-msgid "allowed Telegram IDs"
-msgstr "дозволені Telegram ID"
-
-msgid "e.g. 123456789"
-msgstr "напр. 123456789"
-
-msgid "Set TELEGRAM_BOT_TOKEN under Keys above."
-msgstr "Вкажіть TELEGRAM_BOT_TOKEN у розділі «Ключі» вище."
-
-msgid "Devices"
-msgstr "Пристрої"
-
-msgid "A new browser or phone: take a code here and enter it there."
-msgstr "Новий браузер чи телефон: візьми код тут і введи його там."
-
-msgid "Connect a device"
-msgstr "Підключити пристрій"
-
-msgid "one-time, lives 5 minutes"
-msgstr "одноразовий, живе 5 хвилин"
 
 msgid "Facts"
 msgstr "Факти"
@@ -1106,6 +654,9 @@ msgstr "Власник"
 msgid "e.g. Olena, speak informally"
 msgstr "напр. Олена, звертайся на «ти»"
 
+msgid "Save"
+msgstr "Зберегти"
+
 msgid "Open threads"
 msgstr "Відкриті нитки"
 
@@ -1130,11 +681,104 @@ msgstr "Зробити копію"
 msgid "Bring a backup…"
 msgstr "Принести копію…"
 
+msgid "Language"
+msgstr "Мова"
+
+msgid "what you hear and see"
+msgstr "що ти чуєш і бачиш"
+
+msgid "Audio"
+msgstr "Аудіо"
+
+msgid "audio input"
+msgstr "аудіовхід"
+
+msgid "Web page"
+msgstr "Веб-сторінка"
+
+msgid "Voice part"
+msgstr "Частина voice"
+
+msgid "audio output"
+msgstr "аудіовихід"
+
+msgid "Model for the conversation"
+msgstr "Модель для розмови"
+
+msgid "provider"
+msgstr "провайдер"
+
+msgid "model"
+msgstr "модель"
+
+msgid "or a model id"
+msgstr "або id моделі"
+
+msgid "your own key"
+msgstr "свій ключ"
+
+msgid "value"
+msgstr "значення"
+
+msgid "paste the token"
+msgstr "встав токен"
+
+msgid "Values are never shown — only where a key comes from."
+msgstr "Значення не показуються ніколи — тільки те, звідки ключ."
+
+msgid "Telegram"
+msgstr "Telegram"
+
+msgid "enable Telegram gateway"
+msgstr "увімкнути шлюз Telegram"
+
+msgid "allowed Telegram IDs"
+msgstr "дозволені Telegram ID"
+
+msgid "e.g. 123456789"
+msgstr "напр. 123456789"
+
+msgid "Set TELEGRAM_BOT_TOKEN under Keys."
+msgstr "Вкажи TELEGRAM_BOT_TOKEN у вкладці Ключі."
+
+msgid "Keys →"
+msgstr "Ключі →"
+
+msgid "Devices"
+msgstr "Пристрої"
+
+msgid "A new browser or phone: take a code here and enter it there."
+msgstr "Новий браузер чи телефон: візьми код тут і введи його там."
+
+msgid "Connect a device"
+msgstr "Підключити пристрій"
+
+msgid "one-time, lives 5 minutes"
+msgstr "одноразовий, живе 5 хвилин"
+
+msgid "Sessions"
+msgstr "Розмови"
+
+msgid "New"
+msgstr "Нова"
+
+msgid "Rename"
+msgstr "Назва"
+
+msgid "Delete"
+msgstr "Видалити"
+
+msgid "＋ New conversation"
+msgstr "＋ Нова розмова"
+
+msgid "Chat name…"
+msgstr "Назва чату…"
+
 msgid "Connect this browser"
 msgstr "Підключити цей браузер"
 
-msgid "A page already connected shows the code: ⚙ → Devices. Or in the terminal: heare-brain code"
-msgstr "Код покаже вже підключена сторінка: ⚙ → Пристрої. Або в терміналі: heare-brain code"
+msgid "A page already connected shows the code: Settings → Devices. Or in the terminal: heare-brain code"
+msgstr "Вже підключена сторінка показує код: Налаштування → Пристрої. Або в терміналі: heare-brain code"
 
 msgid "8 characters"
 msgstr "8 символів"
@@ -1148,26 +792,78 @@ msgstr "Коду ще нема? Попроси мозок надіслати й�
 msgid "Send a code to Telegram"
 msgstr "Надіслати код у Telegram"
 
-msgid "browser"
-msgstr "браузер"
+#, python-brace-format
+msgid "failure: {why}"
+msgstr "збій: {why}"
 
-msgid "too many tries — wait a minute"
-msgstr "занадто багато спроб — зачекай хвилину"
+#, python-brace-format
+msgid "heard «{text}» — {why}"
+msgstr "почув «{text}» — {why}"
 
-msgid "the code is wrong or expired — take a new one: heare-brain code"
-msgstr "код невірний або прострочений — візьми новий: heare-brain code"
+msgid "no name, not answering"
+msgstr "без імені, не відповідаю"
 
-msgid "the brain does not answer"
-msgstr "мозок не відповідає"
+#, python-brace-format
+msgid "cannot: {what} ({why})"
+msgstr "не можу: {what} ({why})"
 
-msgid "the code is in Telegram — it lives five minutes"
-msgstr "код уже в Telegram — він живе п’ять хвилин"
+msgid "no connection to heare"
+msgstr "немає зв'язку з heare"
 
-msgid "a code was just sent — wait a minute"
-msgstr "код щойно надіслано — зачекай хвилину"
+msgid "This is a mock"
+msgstr "Це макет"
 
-msgid "no Telegram chat is set up — use heare-brain code in the terminal"
-msgstr "чат у Telegram не налаштований — візьми код у терміналі: heare-brain code"
+msgid "Nothing to show."
+msgstr "Нема чого показати."
+
+msgid "It is on the page."
+msgstr "Це вже на сторінці."
+
+msgid "That link cannot be shown."
+msgstr "Це посилання не можна показати."
+
+msgid "That file is not in this conversation."
+msgstr "Цього файлу немає в цій розмові."
+
+msgid "Which page?"
+msgstr "Яку сторінку?"
+
+msgid "That page is not under ~/heare-work."
+msgstr "Ця сторінка не в ~/heare-work."
+
+msgid "I cannot find that page."
+msgstr "Не знайшов такої сторінки."
+
+msgid "Only an HTML page can be shown."
+msgstr "Показати можна лише HTML-сторінку."
+
+msgid "I cannot read that page."
+msgstr "Не можу прочитати цю сторінку."
+
+msgid "The page is empty."
+msgstr "Сторінка порожня."
+
+msgid "That page is too big to show."
+msgstr "Ця сторінка завелика, щоб її показати."
+
+msgid "could not ask about a new version"
+msgstr "не вдалося спитати про нову версію"
+
+msgid "there is no new version — check first"
+msgstr "нової версії немає — спершу перевір"
+
+msgid "this brain was not started by the app — install the new version from the release page"
+msgstr "цей мозок запущено не застосунком — постав нову версію зі сторінки релізу"
+
+#, python-brace-format
+msgid "the release has no {dmg} or {sums}"
+msgstr "у релізі немає {dmg} або {sums}"
+
+msgid "the app could not install the new version"
+msgstr "застосунок не зміг поставити нову версію"
+
+msgid "waiting"
+msgstr "чекає"
 
 msgid "listening to you"
 msgstr "слухає тебе"
@@ -1193,6 +889,9 @@ msgstr "вирішив не відповідати"
 msgid "something is playing, and no one called it"
 msgstr "щось грає, а звертання не було"
 
+msgid "last"
+msgstr "останнє"
+
 msgid "now"
 msgstr "зараз"
 
@@ -1206,33 +905,6 @@ msgstr "Тут поки нічого"
 msgid "Say something, or ask for a screen."
 msgstr "Скажи щось або попроси екран."
 
-msgid "Message unavailable"
-msgstr "Повідомлення недоступне"
-
-msgid "Unpin"
-msgstr "Зняти"
-
-msgid "Wait for the reply to end."
-msgstr "Зачекай, поки закінчиться відповідь."
-
-msgid "another conversation"
-msgstr "інша розмова"
-
-msgid "unpinned"
-msgstr "знято"
-
-msgid "Message"
-msgstr "Повідомлення"
-
-msgid "pinned"
-msgstr "закріплено"
-
-msgid "Pin"
-msgstr "Закріпити"
-
-msgid "could not pin"
-msgstr "не вдалося закріпити"
-
 msgid "Weather"
 msgstr "Погода"
 
@@ -1242,11 +914,14 @@ msgstr "Таблиця"
 msgid "3D"
 msgstr "3D"
 
-msgid "Photo"
-msgstr "Фото"
+msgid "Card"
+msgstr "Картка"
 
-msgid "Audio"
-msgstr "Аудіо"
+msgid "App"
+msgstr "Застосунок"
+
+msgid "play"
+msgstr "відтворити"
 
 msgid "Video"
 msgstr "Відео"
@@ -1254,26 +929,8 @@ msgstr "Відео"
 msgid "Link"
 msgstr "Посилання"
 
-msgid "Card"
-msgstr "Картка"
-
-msgid "Pinned"
-msgstr "Закріплене"
-
-msgid "This message is not loaded."
-msgstr "Це повідомлення не завантажене."
-
-msgid "Go to the message"
-msgstr "До повідомлення"
-
-msgid "Pin a message — it appears here when you scroll past it."
-msgstr "Закріпи повідомлення — воно з'явиться тут, коли прокрутиш повз нього."
-
-msgid "App"
-msgstr "Застосунок"
-
-msgid "play"
-msgstr "відтворити"
+msgid "Photo"
+msgstr "Фото"
 
 msgid "full width"
 msgstr "на всю ширину"
@@ -1293,11 +950,17 @@ msgstr "стан збережено"
 msgid "HANDS ASK FOR PERMISSION"
 msgstr "HANDS ПРОСИТЬ ДОЗВІЛ"
 
+msgid "Allow"
+msgstr "Дозволити"
+
 msgid "Not now"
 msgstr "Не зараз"
 
 msgid "full screen"
 msgstr "на весь екран"
+
+msgid "Pin"
+msgstr "Закріпити"
 
 msgid "Page"
 msgstr "Сторінка"
@@ -1308,14 +971,140 @@ msgstr "Чат"
 msgid "Doka"
 msgstr "Дока"
 
-msgid "narrow"
-msgstr "у стрічку"
+msgid "pinned"
+msgstr "закріплено"
 
-msgid "Allowed"
-msgstr "Дозволено"
+msgid "looking in memory"
+msgstr "шукаю в памʼяті"
 
-msgid "This is a mock"
-msgstr "Це макет"
+msgid "searching past sessions"
+msgstr "шукає в минулих сесіях"
+
+msgid "updating memory"
+msgstr "оновлює пам'ять"
+
+msgid "reading local skills"
+msgstr "читає локальні скіли"
+
+msgid "searching the web"
+msgstr "шукає в інтернеті"
+
+msgid "reading a web page"
+msgstr "читає вебсторінку"
+
+msgid "looking at a part"
+msgstr "дивлюсь на частину"
+
+msgid "scheduling a wakeup"
+msgstr "планує пробудження"
+
+msgid "system"
+msgstr "Система"
+
+msgid "persona"
+msgstr "Персона"
+
+msgid "laws"
+msgstr "Закони"
+
+msgid "memory"
+msgstr "Пам'ять"
+
+msgid "the canvas"
+msgstr "Канвас"
+
+msgid "the conversation"
+msgstr "Розмова"
+
+msgid "Person"
+msgstr "Людина"
+
+msgid "Assistant"
+msgstr "Асистент"
+
+#, python-brace-format
+msgid "{h} h {m} min"
+msgstr "{h} год {m} хв"
+
+msgid "Context"
+msgstr "Контекст"
+
+msgid "tokens"
+msgstr "токенів"
+
+msgid "System prompt"
+msgstr "Системний промпт"
+
+msgid "Conversation"
+msgstr "Розмова"
+
+msgid "verbs"
+msgstr "дієслова"
+
+msgid "What is in the prompt"
+msgstr "Що в промпті"
+
+msgid "No turn yet."
+msgstr "Ще не було ходу."
+
+msgid "This run"
+msgstr "Цей запуск"
+
+msgid "Session"
+msgstr "Сесія"
+
+#, python-brace-format
+msgid "turns: {n}"
+msgstr "реплік: {n}"
+
+msgid "Replies"
+msgstr "Відповідей"
+
+msgid "Running"
+msgstr "Працює"
+
+msgid "Version"
+msgstr "Версія"
+
+msgid "around"
+msgstr "навколо"
+
+msgid "reply"
+msgstr "відповідь"
+
+#, python-brace-format
+msgid "parts: {n}"
+msgstr "частин: {n}"
+
+msgid "No tasks yet."
+msgstr "Завдань ще не було."
+
+msgid "on"
+msgstr "увімкнено"
+
+msgid "off"
+msgstr "вимкнено"
+
+msgid "browser"
+msgstr "браузер"
+
+msgid "too many tries — wait a minute"
+msgstr "занадто багато спроб — зачекай хвилину"
+
+msgid "the code is wrong or expired — take a new one: heare-brain code"
+msgstr "код невірний або прострочений — візьми новий: heare-brain code"
+
+msgid "the brain does not answer"
+msgstr "мозок не відповідає"
+
+msgid "the code is in Telegram — it lives five minutes"
+msgstr "код уже в Telegram — він живе п’ять хвилин"
+
+msgid "a code was just sent — wait a minute"
+msgstr "код щойно надіслано — зачекай хвилину"
+
+msgid "no Telegram chat is set up — use heare-brain code in the terminal"
+msgstr "чат у Telegram не налаштований — візьми код у терміналі: heare-brain code"
 
 msgid "Burshtyn"
 msgstr "Бурштин"
@@ -1562,278 +1351,62 @@ msgstr "ти тут"
 msgid "replies: {n}"
 msgstr "відповідей: {n}"
 
-msgid "looking in memory"
-msgstr "шукаю в памʼяті"
-
-msgid "searching past sessions"
-msgstr "шукає в минулих сесіях"
-
-msgid "updating memory"
-msgstr "оновлює пам'ять"
-
-msgid "reading local skills"
-msgstr "читає локальні скіли"
-
-msgid "searching the web"
-msgstr "шукає в інтернеті"
-
-msgid "reading a web page"
-msgstr "читає вебсторінку"
-
-msgid "looking at a part"
-msgstr "дивлюсь на частину"
-
-msgid "scheduling a wakeup"
-msgstr "планує пробудження"
-
-msgid "Earlier"
-msgstr "Раніше"
-
-msgid "New session"
-msgstr "Нова сесія"
-
-msgid "Sure?"
-msgstr "Точно?"
-
-msgid "no key for any model"
-msgstr "немає ключа жодної моделі"
-
-#, python-brace-format
-msgid "{wanted} is chosen, but it has no key"
-msgstr "обрано {wanted}, але в нього немає ключа"
-
-msgid "no agents found"
-msgstr "агентів не знайдено"
-
-#, python-brace-format
-msgid "playing: {what}"
-msgstr "грає: {what}"
-
-msgid "not here"
-msgstr "не тут"
-
-msgid "just started"
-msgstr "щойно запущено"
-
-#, python-brace-format
-msgid "{h} h {m} min"
-msgstr "{h} год {m} хв"
-
-#, python-brace-format
-msgid "commit {c}"
-msgstr "коміт {c}"
-
-#, python-brace-format
-msgid "downloading heare {v}…"
-msgstr "завантажую heare {v}…"
-
-msgid "backing up memory before the update…"
-msgstr "роблю копію памʼяті перед оновленням…"
-
-#, python-brace-format
-msgid "installing heare {v} — it will restart now"
-msgstr "ставлю heare {v} — він зараз перезапуститься"
-
-#, python-brace-format
-msgid "updated from {old} to {new}"
-msgstr "оновлено з {old} до {new}"
-
-#, python-brace-format
-msgid "updated to {new}"
-msgstr "оновлено до {new}"
-
-msgid "asked to update"
-msgstr "чекає оновлення"
-
-#, python-brace-format
-msgid "updating… {pct}%"
-msgstr "оновлюється… {pct}%"
-
-msgid "updating…"
-msgstr "оновлюється…"
-
-#, python-brace-format
-msgid "could not update: {why}"
-msgstr "не оновився: {why}"
-
-msgid "the brain"
-msgstr "мозок"
-
-#, python-brace-format
-msgid "{host} is on {v}"
-msgstr "{host}: версія {v}"
-
-msgid "Update"
-msgstr "Оновити"
-
-#, python-brace-format
-msgid "heare {v} is out"
-msgstr "Є heare {v}"
-
-#, python-brace-format
-msgid "you have {v}"
-msgstr "у тебе {v}"
-
-msgid "the update could not start"
-msgstr "не вийшло почати оновлення"
-
-msgid "release page"
-msgstr "сторінка релізу"
-
-msgid "The update failed"
-msgstr "Оновлення не вийшло"
-
-msgid "Check again"
-msgstr "Перевірити ще"
-
-#, python-brace-format
-msgid "{last} s · median {mid} s"
-msgstr "{last} с · медіана {mid} с"
-
-msgid "On my mind"
-msgstr "Тримаю в голові"
-
-#, python-brace-format
-msgid "{who} wants to: {what}"
-msgstr "{who} хоче: {what}"
-
-#, python-brace-format
-msgid "I ask because {why}"
-msgstr "питаю, бо {why}"
-
-msgid "HANDS"
-msgstr "HANDS"
-
-msgid "Answer…"
-msgstr "Відповідь…"
-
 msgid "working"
 msgstr "працює"
+
+msgid "failure"
+msgstr "збій"
 
 msgid "done"
 msgstr "готово"
 
-msgid "failed"
-msgstr "не вдалося"
+msgid "could not read it"
+msgstr "не вдалося прочитати"
 
-msgid "stopped"
-msgstr "зупинено"
+msgid "Other"
+msgstr "Інше"
 
-msgid "unfinished"
-msgstr "не завершено"
+msgid "brain"
+msgstr "мозок"
 
-msgid "a reminder"
-msgstr "нагадування"
+msgid "online"
+msgstr "на зв'язку"
 
-msgid "say now"
-msgstr "скажи зараз"
-
-msgid "not now"
-msgstr "не зараз"
-
-msgid "input"
-msgstr "вхід"
-
-msgid "output"
-msgstr "вихід"
-
-msgid "executor"
-msgstr "виконавець"
-
-msgid "CLI hands"
-msgstr "Руки CLI"
-
-msgid "Native hands"
-msgstr "Нативні руки"
-
-msgid "listens and speaks"
-msgstr "слухає й говорить"
-
-msgid "what is in front, whether you are here, whether something plays"
-msgstr "що попереду, чи ти тут, чи щось грає"
-
-msgid "the weather and more: what is around now"
-msgstr "погода й інше: що зараз навколо"
-
-msgid "an agent acts in the system: code, files, commands"
-msgstr "агент діє в системі: код, файли, команди"
-
-msgid "local files and shell commands"
-msgstr "локальні файли й команди в терміналі"
-
-msgid "a page in the browser"
-msgstr "сторінка в браузері"
-
-msgid "a conversation in the terminal"
-msgstr "розмова в терміналі"
-
-msgid "connected"
-msgstr "під'єднано"
-
-msgid "not connected"
+msgid "away"
 msgstr "не на зв'язку"
 
-msgid "timed out"
-msgstr "не дочекався"
+msgid "rename"
+msgstr "перейменувати"
 
-#, python-brace-format
-msgid "page · {host}"
-msgstr "сторінка · {host}"
+msgid "forget"
+msgstr "забути"
 
-msgid "Refuse"
-msgstr "Відмовити"
+msgid "forget this machine? its parts stop being trusted"
+msgstr "забути цю машину? її частини більше не довірятимуться"
 
-msgid " · this"
-msgstr " · ця"
+msgid "Update"
+msgstr "Оновити"
 
-msgid "Approve"
-msgstr "Одобрити"
+msgid "Sure?"
+msgstr "Точно?"
 
-msgid "Reject"
-msgstr "Відхилити"
+msgid "re-pair"
+msgstr "Перепарувати"
 
-msgid "Disconnect"
-msgstr "Відключити"
+msgid "load"
+msgstr "навантаження"
 
-msgid "this page will ask for a code"
-msgstr "ця сторінка попросить код"
+msgid "disk"
+msgstr "Диск"
 
-msgid "the window will ask for a code"
-msgstr "вікно попросить код"
+msgid "last seen"
+msgstr "востаннє чули"
 
-msgid "take this window's key away"
-msgstr "забрати ключ цього вікна"
+msgid "a part did not start"
+msgstr "Частина не запустилася"
 
-msgid "Forget"
-msgstr "Забути"
-
-msgid "just now"
-msgstr "щойно"
-
-#, python-brace-format
-msgid "{d} d"
-msgstr "{d} дн"
-
-#, python-brace-format
-msgid "up {for}"
-msgstr "працює {for}"
-
-#, python-brace-format
-msgid "restarts: {n}"
-msgstr "перезапусків: {n}"
-
-msgid "no restarts"
-msgstr "без перезапусків"
-
-#, python-brace-format
-msgid "the part is v{part}, the brain v{brain}"
-msgstr "версія частини v{part}, мозку — v{brain}"
-
-msgid "hide settings"
-msgstr "сховати налаштування"
-
-msgid "settings"
-msgstr "налаштування"
+msgid "error"
+msgstr "Помилка"
 
 msgid "starting"
 msgstr "вмикається…"
@@ -1841,117 +1414,30 @@ msgstr "вмикається…"
 msgid "stopping"
 msgstr "вимикається…"
 
-#, python-brace-format
-msgid "settings · {part}"
-msgstr "налаштування · {part}"
+msgid "Approve"
+msgstr "Одобрити"
 
-msgid "hears the whole conversation"
-msgstr "чує всю розмову"
+msgid "No"
+msgstr "Ні"
 
-msgid "can give leave with a button"
-msgstr "може дати дозвіл кнопкою"
+msgid "turn off"
+msgstr "вимкнути"
 
-msgid "failure"
-msgstr "збій"
-
-msgid "Other"
-msgstr "Інше"
-
-msgid "Built-in · in the brain"
-msgstr "Вбудовані · у мозку"
-
-msgid "journal, facts, profile"
-msgstr "журнал, факти, профіль"
-
-msgid "served by the brain"
-msgstr "її віддає мозок"
-
-msgid "no part is connected now"
-msgstr "жодна частина не на зв'язку"
+msgid "turn on"
+msgstr "увімкнути"
 
 #, python-brace-format
-msgid "part {n}"
-msgstr "частина {n}"
+msgid "{n} part"
+msgid_plural "{n} parts"
+msgstr[0] "{n} частина"
+msgstr[1] "{n} частини"
+msgstr[2] "{n} частин"
 
-msgid "system"
-msgstr "Система"
+msgid "narrow"
+msgstr "у стрічку"
 
-msgid "persona"
-msgstr "Персона"
-
-msgid "laws"
-msgstr "Закони"
-
-msgid "memory"
-msgstr "Пам'ять"
-
-msgid "the canvas"
-msgstr "Канвас"
-
-msgid "the conversation"
-msgstr "Розмова"
-
-msgid "Person"
-msgstr "Людина"
-
-msgid "Assistant"
-msgstr "Асистент"
-
-msgid "Context"
-msgstr "Контекст"
-
-msgid "tokens"
-msgstr "токенів"
-
-msgid "System prompt"
-msgstr "Системний промпт"
-
-msgid "Conversation"
-msgstr "Розмова"
-
-msgid "verbs"
-msgstr "дієслова"
-
-msgid "What is in the prompt"
-msgstr "Що в промпті"
-
-msgid "No turn yet."
-msgstr "Ще не було ходу."
-
-msgid "This run"
-msgstr "Цей запуск"
-
-msgid "Session"
-msgstr "Сесія"
-
-#, python-brace-format
-msgid "turns: {n}"
-msgstr "реплік: {n}"
-
-msgid "Replies"
-msgstr "Відповідей"
-
-msgid "Running"
-msgstr "Працює"
-
-msgid "Version"
-msgstr "Версія"
-
-msgid "around"
-msgstr "навколо"
-
-msgid "reply"
-msgstr "відповідь"
-
-#, python-brace-format
-msgid "parts: {n}"
-msgstr "частин: {n}"
-
-msgid "No tasks yet."
-msgstr "Завдань ще не було."
-
-msgid "Hear the reply"
-msgstr "Чути відповідь"
+msgid "Allowed"
+msgstr "Дозволено"
 
 msgid "from the old memory"
 msgstr "зі старої памʼяті"
@@ -1989,6 +1475,9 @@ msgstr "через {h} год"
 msgid "in {d} d"
 msgstr "через {d} дн"
 
+msgid "not yet"
+msgstr "ще не було"
+
 msgid "awaiting a decision"
 msgstr "чекають рішення"
 
@@ -2013,6 +1502,12 @@ msgstr "впевненість {p}%"
 
 msgid "Confirm"
 msgstr "Підтвердити"
+
+msgid "Reject"
+msgstr "Відхилити"
+
+msgid "Forget"
+msgstr "Забути"
 
 msgid "Forget for sure?"
 msgstr "Точно забути?"
@@ -2281,114 +1776,6 @@ msgstr "памʼять зараз недоступна"
 msgid "saved"
 msgstr "збережено"
 
-msgid "no microphone"
-msgstr "немає мікрофона"
-
-msgid "could not learn where the keys come from"
-msgstr "не вдалося дізнатися, звідки ключі"
-
-msgid "in the environment"
-msgstr "в оточенні"
-
-msgid "none"
-msgstr "немає"
-
-msgid "Use the one from the environment"
-msgstr "Використати з оточення"
-
-#, python-brace-format
-msgid "{name} is taken from the environment. It counts from the next reply."
-msgstr "{name} взято з оточення. Діє з наступної відповіді."
-
-msgid "Could not take the key from the environment."
-msgstr "Не вийшло взяти ключ з оточення."
-
-msgid "— default —"
-msgstr "— типова —"
-
-msgid "the list did not come — type the id."
-msgstr "список не прийшов — впиши id вручну."
-
-msgid "Saved."
-msgstr "Збережено."
-
-#, python-brace-format
-msgid "Not saved: {why}"
-msgstr "Не збережено: {why}"
-
-msgid "Saved. It counts from the next reply."
-msgstr "Збережено. Діє з наступної відповіді."
-
-#, python-brace-format
-msgid "{name} is saved. It counts from the next reply."
-msgstr "{name} збережено. Діє з наступної відповіді."
-
-msgid "wait a couple of seconds and try again"
-msgstr "зачекай пару секунд і спробуй ще раз"
-
-msgid "could not get a code"
-msgstr "не вдалося взяти код"
-
-msgid "Copied"
-msgstr "Скопійовано"
-
-msgid "brain"
-msgstr "мозок"
-
-msgid "online"
-msgstr "на зв'язку"
-
-msgid "away"
-msgstr "не на зв'язку"
-
-msgid "rename"
-msgstr "перейменувати"
-
-msgid "forget"
-msgstr "забути"
-
-msgid "forget this machine? its parts stop being trusted"
-msgstr "забути цю машину? її частини більше не довірятимуться"
-
-msgid "load"
-msgstr "навантаження"
-
-msgid "disk"
-msgstr "Диск"
-
-msgid "last seen"
-msgstr "востаннє чули"
-
-msgid "a part did not start"
-msgstr "Частина не запустилася"
-
-msgid "re-pair"
-msgstr "Перепарувати"
-
-msgid "turn off"
-msgstr "вимкнути"
-
-msgid "turn on"
-msgstr "увімкнути"
-
-#, python-brace-format
-msgid "failure: {why}"
-msgstr "збій: {why}"
-
-#, python-brace-format
-msgid "heard «{text}» — {why}"
-msgstr "почув «{text}» — {why}"
-
-msgid "no name, not answering"
-msgstr "без імені, не відповідаю"
-
-#, python-brace-format
-msgid "cannot: {what} ({why})"
-msgstr "не можу: {what} ({why})"
-
-msgid "no connection to heare"
-msgstr "немає зв'язку з heare"
-
 #, python-brace-format
 msgid "{n} piece"
 msgid_plural "{n} pieces"
@@ -2445,61 +1832,454 @@ msgstr[0] "Усе імпортовано: прочитано {n} нотатку.
 msgstr[1] "Усе імпортовано: прочитано {n} нотатки."
 msgstr[2] "Усе імпортовано: прочитано {n} нотаток."
 
-#, python-brace-format
-msgid "{n} part"
-msgid_plural "{n} parts"
-msgstr[0] "{n} частина"
-msgstr[1] "{n} частини"
-msgstr[2] "{n} частин"
-
-msgid "Nothing to show."
-msgstr "Нема чого показати."
-
-msgid "It is on the page."
-msgstr "Це вже на сторінці."
-
-msgid "That link cannot be shown."
-msgstr "Це посилання не можна показати."
-
-msgid "That file is not in this conversation."
-msgstr "Цього файлу немає в цій розмові."
-
-msgid "Which page?"
-msgstr "Яку сторінку?"
-
-msgid "That page is not under ~/heare-work."
-msgstr "Ця сторінка не в ~/heare-work."
-
-msgid "I cannot find that page."
-msgstr "Не знайшов такої сторінки."
-
-msgid "Only an HTML page can be shown."
-msgstr "Показати можна лише HTML-сторінку."
-
-msgid "I cannot read that page."
-msgstr "Не можу прочитати цю сторінку."
-
-msgid "The page is empty."
-msgstr "Сторінка порожня."
-
-msgid "That page is too big to show."
-msgstr "Ця сторінка завелика, щоб її показати."
-
-msgid "could not ask about a new version"
-msgstr "не вдалося спитати про нову версію"
-
-msgid "there is no new version — check first"
-msgstr "нової версії немає — спершу перевір"
-
-msgid "this brain was not started by the app — install the new version from the release page"
-msgstr "цей мозок запущено не застосунком — постав нову версію зі сторінки релізу"
+msgid "no key for any model"
+msgstr "немає ключа жодної моделі"
 
 #, python-brace-format
-msgid "the release has no {dmg} or {sums}"
-msgstr "у релізі немає {dmg} або {sums}"
+msgid "{wanted} is chosen, but it has no key"
+msgstr "обрано {wanted}, але в нього немає ключа"
 
-msgid "the app could not install the new version"
-msgstr "застосунок не зміг поставити нову версію"
+msgid "no agents found"
+msgstr "агентів не знайдено"
+
+#, python-brace-format
+msgid "playing: {what}"
+msgstr "грає: {what}"
+
+msgid "not here"
+msgstr "не тут"
+
+msgid "just started"
+msgstr "щойно запущено"
+
+#, python-brace-format
+msgid "commit {c}"
+msgstr "коміт {c}"
+
+#, python-brace-format
+msgid "downloading heare {v}…"
+msgstr "завантажую heare {v}…"
+
+msgid "backing up memory before the update…"
+msgstr "роблю копію памʼяті перед оновленням…"
+
+#, python-brace-format
+msgid "installing heare {v} — it will restart now"
+msgstr "ставлю heare {v} — він зараз перезапуститься"
+
+#, python-brace-format
+msgid "updated from {old} to {new}"
+msgstr "оновлено з {old} до {new}"
+
+#, python-brace-format
+msgid "updated to {new}"
+msgstr "оновлено до {new}"
+
+msgid "asked to update"
+msgstr "чекає оновлення"
+
+#, python-brace-format
+msgid "updating… {pct}%"
+msgstr "оновлюється… {pct}%"
+
+msgid "updating…"
+msgstr "оновлюється…"
+
+#, python-brace-format
+msgid "could not update: {why}"
+msgstr "не оновився: {why}"
+
+msgid "the brain"
+msgstr "мозок"
+
+#, python-brace-format
+msgid "{host} is on {v}"
+msgstr "{host}: версія {v}"
+
+#, python-brace-format
+msgid "heare {v} is out"
+msgstr "Є heare {v}"
+
+#, python-brace-format
+msgid "you have {v}"
+msgstr "у тебе {v}"
+
+msgid "the update could not start"
+msgstr "не вийшло почати оновлення"
+
+msgid "release page"
+msgstr "сторінка релізу"
+
+msgid "The update failed"
+msgstr "Оновлення не вийшло"
+
+msgid "Check again"
+msgstr "Перевірити ще"
+
+#, python-brace-format
+msgid "{last} s · median {mid} s"
+msgstr "{last} с · медіана {mid} с"
+
+msgid "On my mind"
+msgstr "Тримаю в голові"
+
+#, python-brace-format
+msgid "{who} wants to: {what}"
+msgstr "{who} хоче: {what}"
+
+#, python-brace-format
+msgid "I ask because {why}"
+msgstr "питаю, бо {why}"
+
+msgid "HANDS"
+msgstr "HANDS"
+
+#, python-brace-format
+msgid "{who} asks: {what}"
+msgstr "{who} питає: {what}"
+
+msgid "Answer…"
+msgstr "Відповідь…"
+
+msgid "failed"
+msgstr "не вдалося"
+
+msgid "stopped"
+msgstr "зупинено"
+
+msgid "stop"
+msgstr "зупинити"
+
+msgid "unfinished"
+msgstr "не завершено"
+
+msgid "a reminder"
+msgstr "нагадування"
+
+msgid "say now"
+msgstr "скажи зараз"
+
+msgid "not now"
+msgstr "не зараз"
+
+msgid "Hear the reply"
+msgstr "Чути відповідь"
+
+msgid "input"
+msgstr "вхід"
+
+msgid "output"
+msgstr "вихід"
+
+msgid "executor"
+msgstr "виконавець"
+
+msgid "CLI hands"
+msgstr "Руки CLI"
+
+msgid "Native hands"
+msgstr "Нативні руки"
+
+msgid "listens and speaks"
+msgstr "слухає й говорить"
+
+msgid "what is in front, whether you are here, whether something plays"
+msgstr "що попереду, чи ти тут, чи щось грає"
+
+msgid "the weather and more: what is around now"
+msgstr "погода й інше: що зараз навколо"
+
+msgid "an agent acts in the system: code, files, commands"
+msgstr "агент діє в системі: код, файли, команди"
+
+msgid "local files and shell commands"
+msgstr "локальні файли й команди в терміналі"
+
+msgid "a page in the browser"
+msgstr "сторінка в браузері"
+
+msgid "a conversation in the terminal"
+msgstr "розмова в терміналі"
+
+msgid "connected"
+msgstr "під'єднано"
+
+msgid "not connected"
+msgstr "не на зв'язку"
+
+msgid "timed out"
+msgstr "не дочекався"
+
+#, python-brace-format
+msgid "page · {host}"
+msgstr "сторінка · {host}"
+
+msgid "Refuse"
+msgstr "Відмовити"
+
+msgid " · this"
+msgstr " · ця"
+
+msgid "Disconnect"
+msgstr "Відключити"
+
+msgid "this page will ask for a code"
+msgstr "ця сторінка попросить код"
+
+msgid "the window will ask for a code"
+msgstr "вікно попросить код"
+
+msgid "take this window's key away"
+msgstr "забрати ключ цього вікна"
+
+msgid "just now"
+msgstr "щойно"
+
+#, python-brace-format
+msgid "{d} d"
+msgstr "{d} дн"
+
+#, python-brace-format
+msgid "up {for}"
+msgstr "працює {for}"
+
+#, python-brace-format
+msgid "restarts: {n}"
+msgstr "перезапусків: {n}"
+
+msgid "no restarts"
+msgstr "без перезапусків"
+
+#, python-brace-format
+msgid "the part is v{part}, the brain v{brain}"
+msgstr "версія частини v{part}, мозку — v{brain}"
+
+msgid "hide settings"
+msgstr "сховати налаштування"
+
+msgid "settings"
+msgstr "налаштування"
+
+#, python-brace-format
+msgid "settings · {part}"
+msgstr "налаштування · {part}"
+
+msgid "hears the whole conversation"
+msgstr "чує всю розмову"
+
+msgid "can give leave with a button"
+msgstr "може дати дозвіл кнопкою"
+
+#, python-brace-format
+msgid "part {n}"
+msgstr "частина {n}"
+
+msgid "no part is connected now"
+msgstr "жодна частина не на зв'язку"
+
+msgid "Message unavailable"
+msgstr "Повідомлення недоступне"
+
+msgid "Unpin"
+msgstr "Зняти"
+
+msgid "Wait for the reply to end."
+msgstr "Зачекай, поки закінчиться відповідь."
+
+msgid "another conversation"
+msgstr "інша розмова"
+
+msgid "unpinned"
+msgstr "знято"
+
+msgid "Message"
+msgstr "Повідомлення"
+
+msgid "could not pin"
+msgstr "не вдалося закріпити"
+
+msgid "Pinned"
+msgstr "Закріплене"
+
+msgid "This message is not loaded."
+msgstr "Це повідомлення не завантажене."
+
+msgid "Go to the message"
+msgstr "До повідомлення"
+
+msgid "Pin a message — it appears here when you scroll past it."
+msgstr "Закріпи повідомлення — воно з'явиться тут, коли прокрутиш повз нього."
+
+msgid "Work"
+msgstr "Справа"
+
+msgid "Home"
+msgstr "Дім"
+
+msgid "Earlier"
+msgstr "Раніше"
+
+msgid "Project"
+msgstr "Проєкт"
+
+msgid "Unarchive"
+msgstr "Розархівувати"
+
+msgid "Options"
+msgstr "Опції"
+
+msgid "Active"
+msgstr "Активні"
+
+#, python-brace-format
+msgid "Archive ({n})"
+msgstr "Архів ({n})"
+
+msgid "Voice part is connected."
+msgstr "Частина voice підключена."
+
+msgid "Voice part is offline — Web page audio is used."
+msgstr "Частина voice офлайн — використовується аудіо веб-сторінки."
+
+msgid "Stop LIVE"
+msgstr "Зупинити LIVE"
+
+msgid "Unmute microphone"
+msgstr "Увімкнути мікрофон"
+
+msgid "Mute microphone"
+msgstr "Замутити мікрофон"
+
+msgid "could not learn where the keys come from"
+msgstr "не вдалося дізнатися, звідки ключі"
+
+msgid "in the environment"
+msgstr "в оточенні"
+
+msgid "none"
+msgstr "немає"
+
+msgid "Use the one from the environment"
+msgstr "Використати з оточення"
+
+#, python-brace-format
+msgid "{name} is taken from the environment. It counts from the next reply."
+msgstr "{name} взято з оточення. Діє з наступної відповіді."
+
+msgid "Could not take the key from the environment."
+msgstr "Не вийшло взяти ключ з оточення."
+
+msgid "— default —"
+msgstr "— типова —"
+
+msgid "the list did not come — type the id."
+msgstr "список не прийшов — впиши id вручну."
+
+msgid "Saved."
+msgstr "Збережено."
+
+#, python-brace-format
+msgid "Not saved: {why}"
+msgstr "Не збережено: {why}"
+
+msgid "Saved. It counts from the next reply."
+msgstr "Збережено. Діє з наступної відповіді."
+
+#, python-brace-format
+msgid "{name} is saved. It counts from the next reply."
+msgstr "{name} збережено. Діє з наступної відповіді."
+
+msgid "wait a couple of seconds and try again"
+msgstr "зачекай пару секунд і спробуй ще раз"
+
+msgid "could not get a code"
+msgstr "не вдалося взяти код"
+
+msgid "Copied"
+msgstr "Скопійовано"
+
+msgid "no microphone"
+msgstr "немає мікрофона"
+
+msgid "Ready to listen or chat."
+msgstr "Готовий слухати або спілкуватись."
+
+msgid "Last"
+msgstr "Останнє"
+
+msgid "You are speaking"
+msgstr "Ти говориш"
+
+msgid "heare is speaking"
+msgstr "heare говорить"
+
+msgid "Something went wrong — I could not answer."
+msgstr "Щось пішло не так — не зміг відповісти."
+
+msgid "Okay."
+msgstr "Добре."
+
+msgid "Okay, I won't."
+msgstr "Добре, не буду."
+
+msgid "Stopped."
+msgstr "Зупинив."
+
+msgid "I do not know that action."
+msgstr "Такої дії я не знаю."
+
+msgid "That did not work. Try again."
+msgstr "Не вийшло. Спробуй ще раз."
+
+msgid "the judge did not answer"
+msgstr "суддя не відповів"
+
+#, python-brace-format
+msgid "{who} wants to: {what}. I ask because {why}. Allow?"
+msgstr "{who} хоче: {what}. Питаю, бо {why}. Дозволяєш?"
+
+#, python-brace-format
+msgid "{who} asks leave to make changes for this work. It starts with: {what}. Allow?"
+msgstr "{who} просить дозволу на зміни для цієї справи. Почне з: {what}. Дозволяєш?"
+
+#, python-brace-format
+msgid "Still waiting: {who} asks leave. Allow?"
+msgstr "Ще чекаю: {who} просить дозволу. Дозволяєш?"
+
+#, python-brace-format
+msgid "last pass: {when}"
+msgstr "останній прохід: {when}"
+
+msgid "Remember now"
+msgstr "Запамʼятати зараз"
+
+msgid "Remembering"
+msgstr "Запамʼятовування"
+
+msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
+msgstr "Кожні 5 хвилин читає нове сказане і запамʼятовує факти про тебе."
+
+#, python-brace-format
+msgid "last: {when}"
+msgstr "останній: {when}"
+
+msgid "hour"
+msgstr "година"
+
+msgid "h"
+msgstr "год"
+
+msgid "Review now"
+msgstr "Оглянути зараз"
+
+msgid "Already reviewed today."
+msgstr "Сьогодні вже переглянуто."
+
+msgid "Daily review"
+msgstr "Щоденний огляд"
+
+msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
+msgstr "Раз на добу перечитує вчорашню розмову і запамʼятовує пропущене."
 
 msgid "you were saying"
 msgstr "ти казав"
@@ -2523,8 +2303,283 @@ msgstr "Відхилено."
 msgid "Forgot {n}."
 msgstr "Забув {n}."
 
-msgid "Work"
-msgstr "Справа"
+#, python-brace-format
+msgid "Reminder: {what}"
+msgstr "Нагадування: {what}"
+
+msgid "as asked"
+msgstr "як просили"
+
+msgid "not sure"
+msgstr "не впевнений"
+
+msgid "No plans are open."
+msgstr "Немає відкритих справ."
+
+msgid "Merged."
+msgstr "Злито."
+
+msgid "No such plan."
+msgstr "Немає такої справи."
+
+msgid "Deliver"
+msgstr "Доставляти"
+
+msgid "The brain is not connected yet."
+msgstr "Мозок ще не підключений."
+
+msgid "Could not read brain state."
+msgstr "Не вдалося прочитати стан мозку."
+
+#, python-brace-format
+msgid "Brain: {name} | phase: {phase} | running tasks: {count}"
+msgstr "Мозок: {name} | фаза: {phase} | активних задач: {count}"
+
+#, python-brace-format
+msgid "Working: {verb}…"
+msgstr "Виконую: {verb}…"
+
+#, python-brace-format
+msgid "Permission required: {what}"
+msgstr "Потрібен дозвіл: {what}"
+
+msgid "Deny"
+msgstr "Заборонити"
+
+msgid "Your input is needed."
+msgstr "Потрібна твоя відповідь."
+
+#, python-brace-format
+msgid "Access denied. Your Telegram ID: {id}"
+msgstr "Доступ заборонено. Твій Telegram ID: {id}"
+
+msgid "Access denied."
+msgstr "Доступ заборонено."
+
+msgid "Allowed."
+msgstr "Дозволено."
+
+msgid "Denied."
+msgstr "Заборонено."
+
+msgid "Could not send decision."
+msgstr "Не вдалося надіслати рішення."
+
+msgid "Session switched."
+msgstr "Сесію перемкнуто."
+
+msgid "Failed to switch session."
+msgstr "Не вдалося перемкнути сесію."
+
+#, python-brace-format
+msgid "Switched to session {id}."
+msgstr "Перемкнуто на сесію {id}."
+
+#, python-brace-format
+msgid ""
+"Connected to {name}.\n"
+"Commands: /status, /stop, /new, /sessions, /help"
+msgstr ""
+"Підключено до {name}.\n"
+"Команди: /status, /stop, /new, /sessions, /help"
+
+msgid "Nothing is running."
+msgstr "Зараз нічого не виконується."
+
+msgid "Started a new session."
+msgstr "Почато нову сесію."
+
+msgid "Could not create a session."
+msgstr "Не вдалося створити сесію."
+
+msgid "No sessions yet."
+msgstr "Сесій ще немає."
+
+msgid "Choose a session:"
+msgstr "Обери сесію:"
+
+msgid "Type"
+msgstr "Тип"
+
+msgid "Binary"
+msgstr "Бінарник"
+
+msgid "empty — find it yourself"
+msgstr "порожньо — шукати самому"
+
+msgid "Folder"
+msgstr "Тека"
+
+msgid "empty — ~/heare-work; a real project folder works too"
+msgstr "порожньо — ~/heare-work; можна й теку справжнього проєкту"
+
+msgid "Found"
+msgstr "Знайдено"
+
+msgid "not found"
+msgstr "не знайдено"
+
+msgid "empty — omp's own default"
+msgstr "порожньо — власний вибір omp"
+
+msgid "Sign-in"
+msgstr "Вхід"
+
+msgid "CLI login"
+msgstr "Логін CLI"
+
+msgid "Own token"
+msgstr "Свій токен"
+
+msgid "the last one"
+msgstr "остання"
+
+msgid "Continue"
+msgstr "Продовжити"
+
+msgid "pick a key"
+msgstr "обери ключ"
+
+msgid "Key"
+msgstr "Ключ"
+
+msgid "Token"
+msgstr "Токен"
+
+msgid "present (from the environment)"
+msgstr "є (з оточення)"
+
+msgid "present (in Keychain)"
+msgstr "є (у Keychain)"
+
+msgid "pick one"
+msgstr "оберіть"
+
+msgid "Provider"
+msgstr "Провайдер"
+
+msgid "Sign in"
+msgstr "Увійти"
+
+msgid "paste the key omp asks for"
+msgstr "вставте ключ, який просить omp"
+
+msgid "no provider signed in"
+msgstr "немає входу до провайдера"
+
+msgid "Check"
+msgstr "Перевірити"
+
+msgid "Checks"
+msgstr "Перевірка"
+
+msgid "Careful — asks about every change"
+msgstr "Обережно — питає про кожну зміну"
+
+msgid "Normal — weighs itself whether to ask"
+msgstr "Звичайно — сам зважує, чи питати"
+
+msgid "Auto — asks nothing"
+msgstr "Авто — не питає нічого"
+
+#, python-brace-format
+msgid "unknown agent {kind}"
+msgstr "невідомий агент {kind}"
+
+#, python-brace-format
+msgid "no agent {kind}: {binary} not found — set the path in the settings"
+msgstr "агента {kind} немає: {binary} не знайдено — задай шлях у налаштуваннях"
+
+#, python-brace-format
+msgid "agent {kind} is not in the table"
+msgstr "агента {kind} немає в таблиці"
+
+msgid "no agent found — see ⚙"
+msgstr "агента не знайдено — глянь ⚙"
+
+msgid "Take work"
+msgstr "Брати справи"
+
+msgid "Mode"
+msgstr "Режим"
+
+msgid "Agent"
+msgstr "Агент"
+
+msgid "State"
+msgstr "Стан"
+
+msgid "not ready"
+msgstr "не готові"
+
+msgid "Price"
+msgstr "Ціна"
+
+msgid "Plan"
+msgstr "План"
+
+msgid "Agent's sessions"
+msgstr "Сесії агента"
+
+msgid "Terminal"
+msgstr "Термінал"
+
+msgid "no omp: set the path in the settings"
+msgstr "немає omp: задай шлях у налаштуваннях"
+
+msgid "paste the key"
+msgstr "вставити ключ"
+
+msgid "Signed in."
+msgstr "Увійшов."
+
+msgid "Not signed in:"
+msgstr "Не вдалося увійти:"
+
+msgid "pick a provider first"
+msgstr "спершу оберіть провайдера"
+
+msgid "signing in…"
+msgstr "вхід…"
+
+msgid "will apply the settings once free"
+msgstr "застосую налаштування, щойно звільнюсь"
+
+#, python-brace-format
+msgid "hands: {name}"
+msgstr "руки: {name}"
+
+#, python-brace-format
+msgid "no agent: {binary} not found"
+msgstr "немає агента: {binary} не знайдено"
+
+#, python-brace-format
+msgid "agent's home: {where}"
+msgstr "дім агента: {where}"
+
+#, python-brace-format
+msgid "no key {name}; known: {known}"
+msgstr "не знаю ключа {name}; відомі: {known}"
+
+#, python-brace-format
+msgid "{name} (not shown): "
+msgstr "{name} (не показується): "
+
+msgid "nothing entered — not saved"
+msgstr "нічого не введено — не збережено"
+
+#, python-brace-format
+msgid "{name} is saved on {host}. The hands take it when they start again: after any change in ⚙ or a restart."
+msgstr "{name} збережено на {host}. Руки візьмуть його, коли почнуть знову: після будь-якої зміни в ⚙ або перезапуску."
+
+msgid "save the agent's token on this machine"
+msgstr "зберегти токен агента на цій машині"
+
+msgid "sign the agent in to its own home"
+msgstr "увійти агенту в його власний дім"
+
+msgid "hands: new settings, starting again"
+msgstr "руки: нові налаштування, починаю знову"
 
 msgid "change the file"
 msgstr "змінити файл"
@@ -2593,6 +2648,40 @@ msgstr "■ зупинено"
 #, python-brace-format
 msgid "  … {n} more lines"
 msgstr "  … ще {n} рядків"
+
+msgid "Sound"
+msgstr "Звук"
+
+msgid "Answers"
+msgstr "Відповідає"
+
+msgid "decides itself"
+msgstr "вирішує сама"
+
+msgid "only to its name"
+msgstr "лише на своє ім’я"
+
+msgid "Keep recordings"
+msgstr "Зберігати записи"
+
+msgid "hearing"
+msgstr "слухаю"
+
+msgid "paused"
+msgstr "пауза"
+
+msgid "no recognition key: allow it on the page or add GROQ_API_KEY"
+msgstr "немає ключа розпізнавання: дозвольте на сторінці або додайте GROQ_API_KEY"
+
+msgid "I cannot hear — the microphone did not open. I need a restart."
+msgstr "Не чую — мікрофон не відкрився. Потрібен перезапуск."
+
+msgid "I cannot hear — the microphone gives only silence. Check the input level in Sound → Input, and heare in Privacy & Security → Microphone."
+msgstr "Не чую — з мікрофона йде лише тиша. Перевірте рівень входу в Звук → Вхід і дозвіл для heare у Приватність і безпека → Мікрофон."
+
+#, python-brace-format
+msgid "I stopped hearing {s} seconds ago — the microphone seems gone. I need a restart."
+msgstr "Перестала чути {s} с тому — схоже, мікрофон зник. Потрібен перезапуск."
 
 #~ msgid "This Mac"
 #~ msgstr "Цей Mac"
@@ -3370,4 +3459,40 @@ msgstr "  … ще {n} рядків"
 
 #~ msgid "No hands are here."
 #~ msgstr "Тут немає рук."
+
+#~ msgid "Nothing was running."
+#~ msgstr "Нічого не було запущено."
+
+#~ msgid "The hands did not answer in time."
+#~ msgstr "Руки не відповіли вчасно."
+
+#~ msgid "All conversations"
+#~ msgstr "Усі розмови"
+
+#~ msgid "A page already connected shows the code: ⚙ → Devices. Or in the terminal: heare-brain code"
+#~ msgstr "Код покаже вже підключена сторінка: ⚙ → Пристрої. Або в терміналі: heare-brain code"
+
+#~ msgid "Built-in · in the brain"
+#~ msgstr "Вбудовані · у мозку"
+
+#~ msgid "journal, facts, profile"
+#~ msgstr "журнал, факти, профіль"
+
+#~ msgid "served by the brain"
+#~ msgstr "її віддає мозок"
+
+#~ msgid "speak and hear"
+#~ msgstr "говорити й почути"
+
+#~ msgid "＋ New"
+#~ msgstr "＋ Нова"
+
+#~ msgid "Stop everything?"
+#~ msgstr "Зупинити все?"
+
+#~ msgid "Yes"
+#~ msgstr "Так"
+
+#~ msgid "Set TELEGRAM_BOT_TOKEN under Keys above."
+#~ msgstr "Вкажіть TELEGRAM_BOT_TOKEN у розділі «Ключі» вище."
 
