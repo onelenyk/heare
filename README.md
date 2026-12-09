@@ -39,17 +39,12 @@
   button, no "Hey, …". Want it stricter? Switch the voice to "only on its
   name".
 - **Answers in a voice** — briefly, and it stops when you talk over it.
-- **Does things while you talk**, with two kinds of hands:
-  - **native hands** act on your own bodies at once: show something on a
-    small OLED panel, switch a light, read a pin. A model with the parts'
-    skills, a second or two, no agent;
-  - **CLI hands** give the work to the coding agent on your Mac
-    ([omp](https://github.com/can1357/oh-my-pi), over stdio RPC): code,
-    files, commands, web searches — and it tells you what came of them.
+- **Does things while you talk**, with one set of native hands:
+  read and edit files, run commands, run checks, show a diff and review it —
+  code, files, web searches — and it tells you what came of them.
 
-  Which hands get a piece of work is a rule, not a guess: work that goes on
-  goes to the hands that did the last; everything else tries the native
-  hands first, and they hand it on when it is not theirs.
+  There is no separate coding agent: the brain's own loop and the native
+  tools do the work.
 - **Sees what is around.** Which app is in front, whether something is
   playing. A **Now** block can add a short line — the weather today — and
   it stays only while it is true.
@@ -95,18 +90,15 @@ heare opens its setup in its own window and asks for:
   - *Voice* — the microphone and the speaker;
   - *Eyes* — which app is in front, whether something plays;
   - *Sources* — what is around now: the weather;
-  - *CLI hands* — the agent that does the work;
-  - *Native hands* — quick acts on the bodies: a panel, a light, a pin.
+  - *Native hands* — the work on this machine and quick acts on the bodies: a panel, a light, a pin.
 - **Keys** — two:
   - **DeepSeek**, for thinking: <https://platform.deepseek.com/api_keys>
   - **Groq**, for hearing (speech to text): <https://console.groq.com/keys>
 
   A key is written once into the Keychain and never shown again.
 
-**CLI hands** use `omp` installed on your Mac; sign in from the hands card
-on the pult (it keeps its own config and sessions under `~/.heare/machine/omp/`).
-Without `omp`, heare still talks and the native hands still work; it just
-cannot do code, files or commands for you.
+**Native hands** need nothing but Python. They read and write files, run
+checks and show a review card; no `omp` and no separate agent install.
 
 ## Using it
 

@@ -292,8 +292,6 @@ class Brain:
             skills_dir=self._skills_dir,
             record_said=_record_said,
             speak_aloud=_speak_aloud,
-            work_executor=lambda: str(
-                getattr(self.settings, "work_executor", "auto") or "auto"),
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)

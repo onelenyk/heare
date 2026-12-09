@@ -116,7 +116,7 @@ text_en() {
         keys_stored) printf 'the keys are saved' ;;
         parts_partial) printf 'not every part came on — the rest are on the page' ;;
         no_ffmpeg) printf 'no ffmpeg — voice will use the system one, or install it' ;;
-        no_opencode) printf 'no opencode — the hands will have no agent' ;;
+
         page_linux)
             printf '\nThe settings page is the keeper’s; it listens on this machine only.\nFrom another computer:\n    ssh -L 9791:127.0.0.1:9791 %s@%s\nand open http://127.0.0.1:9791\n' "$2" "$3"
             ;;
@@ -203,7 +203,6 @@ text_uk() {
         keys_stored) printf 'ключі збережено' ;;
         parts_partial) printf 'не всі частини ввімкнулись — решту на сторінці' ;;
         no_ffmpeg) printf 'немає ffmpeg — голос візьме системний, або постав його' ;;
-        no_opencode) printf 'немає opencode — руки не матимуть агента' ;;
         page_linux)
             printf '\nНалаштування — сторінка наглядача; вона слухає лише цю машину.\nЗ іншого комп'"'"'ютера:\n    ssh -L 9791:127.0.0.1:9791 %s@%s\nі відкрий http://127.0.0.1:9791\n' "$2" "$3"
             ;;
@@ -339,12 +338,9 @@ cleanup() {
 trap cleanup EXIT
 
 # The wheel a part comes in. Part names are not package names: the CLI
-# hands are heare-cli-hands, and hyphens become underscores in a wheel.
+# hands is the heare-hands package; hyphens become underscores in a wheel.
 wheel_base() {
-    case "$1" in
-        hands) printf 'heare_cli_hands' ;;
-        *) printf 'heare_%s' "$(printf '%s' "$1" | tr '-' '_')" ;;
-    esac
+    printf 'heare_%s' "$(printf '%s' "$1" | tr '-' '_')"
 }
 
 sum_of() {
@@ -392,7 +388,6 @@ wheel() {
     printf '%s' "$found"
 }
 CORE=$(wheel core)
-REACH=$(wheel reach)
 MEMORY=$(wheel memory)
 
 # Every tool is unpacked into a staging tree first. Only when they all fit
@@ -411,7 +406,7 @@ mkdir -p "$STAGE_TOOLS" "$STAGE_BIN"
 tool() {
     name=$1
     case "$name" in
-        brain|hands) set -- --with "$CORE" --with "$REACH" ;;
+        brain|hands) set -- --with "$CORE" ;;
         *) set -- --with "$CORE" ;;
     esac
     # The brain keeps its memory in heare-memory; the other tools do not.
@@ -438,14 +433,9 @@ for name in $TOOLS; do
     fi
 done
 
-# The folder uv gives a tool is its package's name, not the part's: brain
-# lives in heare-brain, hands in heare-cli-hands. 3 November: the swap moved
-# folders named by part, found none, and a fresh install left no tools.
+# The folder uv gives a tool is its package's name, not the part's.
 tool_dir() {
-    case "$1" in
-        hands) printf 'heare-cli-hands' ;;
-        *) printf 'heare-%s' "$1" ;;
-    esac
+    printf 'heare-%s' "$1"
 }
 
 restore_tools() {
@@ -636,7 +626,6 @@ if [ -n "$PARTS" ]; then
 fi
 
 command -v ffmpeg >/dev/null 2>&1 || say no_ffmpeg
-command -v opencode >/dev/null 2>&1 || say no_opencode
 
 LOGS="$HOME/.heare/logs"
 BRAIN=0

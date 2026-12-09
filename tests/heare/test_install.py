@@ -93,7 +93,7 @@ def test_the_swap_moves_the_folders_uv_made_not_part_names():
     text = INSTALL.read_text(encoding="utf-8")
     assert '"$REAL_TOOLS/$name"' not in text and '"$STAGE_TOOLS/$name"' not in text
     assert '"$PREVIOUS/$name"' not in text
-    assert "tool_dir()" in text and "hands) printf 'heare-cli-hands'" in text
+    assert "tool_dir()" in text and "printf 'heare-%s'" in text
 
 
 def test_the_moved_scripts_name_the_python_they_now_sit_beside():

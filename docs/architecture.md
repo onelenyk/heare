@@ -41,7 +41,7 @@
 | `part` | Одиниця, що стукає у двері: має сталий ключ (`<channel>@<machine>`), канал, набір форм, важелі UI та скіли. |
 | `machine` | Компʼютер/хост під власним ключем (`machine@<ім'я>`): визначає перепустку, парування та оновлення клієнта. |
 | `role` | Де працює мозок: `all` (мозок і частини тут), `body` (мозок деінде, тут лише тіло), `brain` (лише мозок). |
-| `channel` | Вид частини на дроті (`voice`, `web`, `telegram`, `omp`, `native-hands`, `eyes`, `sources`), а не конкретний пристрій. |
+| `channel` | Вид частини на дроті (`voice`, `web`, `telegram`, `native-hands`, `eyes`, `sources`), а не конкретний пристрій. |
 | `brain` | Єдиний центр рішень і розмови. |
 | `executor` | Рука — `part` із формою `executor`. Адресується за унікальним `pid` (`<channel>@<machine>`), щоб розрізняти однойменні руки на різних машинах. |
 | `soul` | Збірне поняття внутрішнього життя: конституція (`laws.py`, [laws.md](laws.md)) + особа (`prompt/persona.py`) + памʼять (`heare-memory`) + увага (`proactive/attention.py`). Ніколи не є модулем, файлом, каналом чи `pid`. |
@@ -82,7 +82,7 @@
 | `heare-sources` | Необовʼязкові read-only джерела даних і зовнішні фіди (`feeds/`). |
 | `heare-chat` | Інтерактивний термінальний клієнт розмови. |
 | `heare-gateway` | Адаптери зовнішніх месенджерів (Telegram Bot API поверх `BrainBridge`). |
-| `heare-hands` | Клієнтський пакет рук машини (`heare-cli-hands` + `heare-native-hands` + `heare/reach/*`): агентні CLI-руки (`omp`) та прямі нативні скіли (`read_file`, `list_dir`, `grep`, `run`). |
+| `heare-hands` | Клієнтський пакет рук машини (`heare-hands` + `heare-native-hands` + `heare/reach/*`): прямі нативні скіли (`read_file`, `write_file`, `run`, `verify`, `review`). |
 | `heare-keeper` | Наглядач процесів на машині: читає маніфести `~/.heare/machine/parts/`, піднімає впалі частини, звітує мозку, оновлює клієнт. |
 | `heare-sim` | Віртуальні плати та симулятор для автономної перевірки маршрутизації й скілів (`make bench`). |
 
@@ -96,8 +96,7 @@
    - Реєстрація `/api/parts`, керування важелями `/api/controls`, скіли `/api/skills`, звіт машини `/api/machine/mine/report`, тимчасова видача ключів `/api/keys/ask`.
    - Повні схеми повідомлень і життєвий цикл — у [product/protocol.md](product/protocol.md).
 
-2. **`omp` stdio RPC та скіли частин (`MCP`-інструменти)**
-   - Агентні CLI-руки (`heare-hands`: `heare-cli-hands` / `heare.reach`) керують процесом `omp` через `stdin`/`stdout` JSON-кадри (`ready`, `prompt`, `message_update`, `extension_ui_request`, `host_tool_call`, `prompt_result`), без відкриття локальних портів. Деталі — у [product/omp.md](product/omp.md).
+2. **Нативні руки та скіли частин (`MCP`-інструменти)**
    - Периферійні та нативні частини оголошують свої вміння через `skills` при стукові; двері маршрутизують виклики `/api/skills/call` у подію `call` потрібної частини, а нативні руки виставляють ці вміння як `mcp__<part>__<skill>` (читання одразу, зміни — через суддю).
 
 ---

@@ -20,15 +20,6 @@ def test_the_brain_listens_on_this_machine_only_unless_told(tmp_path):
     assert Settings(path).api_host == "0.0.0.0"
 
 
-def test_the_runner_defaults_are_a_login_and_no_binary(tmp_path):
-    settings = Settings(tmp_path / "none.toml")
-    assert settings.executor == "omp"
-    assert settings.executor_binary == ""
-    assert settings.executor_model == ""
-    assert settings.executor_auth == "login"
-    assert settings.executor_auth_env == ""
-
-
 def test_no_default_is_named_like_a_key():
     assert all("key" not in name for name in DEFAULTS)
 

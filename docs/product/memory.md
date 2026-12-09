@@ -31,7 +31,7 @@
 | `heare-brain/heare/proactive/` | `Attention`, двофазний `Engine`, `MergeGate`, `Critic`, `Intent`, `Intents`, тихі години й бюджет | імпортувати модель чи HTTP-двері напряму |
 | `heare-brain/heare/sleep.py` | фонова консолідація (`consolidate_once`), щоденний огляд (`review_once`) і рефлексія (`reflect_once`) | ламати синхронний хід розмови |
 | `heare-brain/heare/brain.py` | збирання всіх шарів; провайдери (`providers.py`); проксі для UI (`mind.py`) | тримати бізнес-логіку окремої фічі |
-| `heare-voice`, `heare-cli-hands`, `heare-native-hands`, `heare-eyes`, `heare-sources`, `heare-chat`, `heare-gateway`, `heare-keeper`, `heare-reach`, `heare-sim` | тіла, шлюзи, наглядач й агенти | імпортувати одне одного |
+| `heare-voice`, `heare-native-hands`, `heare-eyes`, `heare-sources`, `heare-chat`, `heare-gateway`, `heare-keeper`, `heare-sim` | тіла, шлюзи, наглядач й агенти | імпортувати одне одного |
 
 Правило імпорту незмінне: **частина бачить `heare.core` (і листки `LEAVES`), але дві частини ніколи не імпортують одна одну.** Модуль `reactive/tools/` тому й працює через порти в `ports.py` (`Reminders`, `Plans`, `Bodies`), а не прямими імпортами `proactive/` чи `api/`.
 
@@ -69,7 +69,7 @@
 |---|---|---|
 | `memory/` | `heare.db` (таблиці розмов `transcripts`, `conversations`, `turns`, `displays`, `actions`, `usage_events`, `user_profile`; таблиці фактів `facts`, `fact_sources`, `facts_fts` та індекс `messages_fts`), `journal/`, `profile/` (`user.md`, `threads.md`, `goals.md`, `consolidate.json`, `review.json`), `skills/`, `heard/`, `reminders.json`, `screens/`, `sessions/pins.json`, `graph_checkpoints.sqlite` | так (`heard/` — перемикачем `--no-sound`) |
 | `settings/` | `config.toml`, `identity.json`, `sources.json` | так |
-| `machine/` | `api_token`, `machine_token`, `machine_name`, `part_tokens.json`, `pair_codes.json`, `parts.json`, `parts/`, `agent-session.json`, `omp/` (дім агента `omp`), `keys.json` (Linux) | ні: локальна привʼязка цього хоста |
+| `machine/` | `api_token`, `machine_token`, `machine_name`, `part_tokens.json`, `pair_codes.json`, `parts.json`, `parts/`, `agent-session.json`, `keys.json` (Linux) | ні: локальна привʼязка цього хоста |
 | `backups/` | zip-копії (`heare-YYYYMMDD-HHMMSS.zip`), `restore-pending/`, `before-restore-<час>/` | — |
 | `cache/`, `logs/`, `releases/` | кеш, журнали процесів, релізи `make live` | ні |
 | `old/` | артефакти попередніх міграцій і відкладені файли при `settle()` | ні |
@@ -90,7 +90,7 @@
 - **Зберігає або витягує знання** — `heare-memory/heare/memory/` або `reactive/tools/memory.py` / `session_search.py`.
 - **Вирішує, коли і як доставляти** — `heare-brain/heare/proactive/`.
 - **Додає здібність моделі** — `reactive/tools/`: схема, обробник, за потреби порт у `ports.py`, тест. Жодних прямих імпортів `proactive`/`memory`/`api`.
-- **Додає тіло або канал** — окремий пакет (`heare-voice`, `heare-cli-hands`, `heare-native-hands`, `heare-eyes`, `heare-sources`, `heare-chat`, `heare-gateway`, `heare-keeper`); звʼязок із мозком виключно через двері `heare-hub`.
+- **Додає тіло або канал** — окремий пакет (`heare-voice`, `heare-native-hands`, `heare-eyes`, `heare-sources`, `heare-chat`, `heare-gateway`, `heare-keeper`); звʼязок із мозком виключно через двері `heare-hub`.
 
 Якщо фіча перетинає зони — спершу контракт у `core/forms.py` або в `reactive/tools/ports.py`, потім реалізація.
 

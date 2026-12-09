@@ -319,7 +319,6 @@ function loadSettingsData() {
   $("modelcustom").value = "";
   api("settings").then(s => {
     loadModels(s[$("provider").value + "_model"] || "");
-    $("work-executor").value = s.work_executor || "native";
     $("tg-enabled").checked = s.telegram_enabled !== false;
     $("tg-allow").value = Array.isArray(s.telegram_allow_from)
       ? s.telegram_allow_from.join(",")
@@ -503,9 +502,6 @@ export function initSettings() {
       .catch(why => { $("keynote").textContent = tr("Not saved: {why}", {why}); });
   };
 
-  $("work-executor").onchange = () => api("settings", {
-    method: "POST", body: {work_executor: $("work-executor").value},
-  }).catch(() => {});
   $("lang").value = document.documentElement.lang;
   $("lang").onchange = () => api("settings", {method: "POST", body: {language: $("lang").value}})
     .then(() => location.reload());

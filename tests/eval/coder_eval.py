@@ -167,47 +167,6 @@ class NativeTools:
         return name in _READ_TOOLS
 
 
-class OmpRunner:
-    """Run one seeded task through the real omp process, in auto mode."""
-
-    async def run(self, prompt: str, repo: Path) -> tuple[str, int]:
-        from heare.reach import omp, runner
-
-        binary = runner.resolve("omp")
-        if binary is None:
-            raise RuntimeError("omp is not installed; install it or use --executor native")
-        leaves = Path(repo) / ".omp"
-        leaves.mkdir(parents=True, exist_ok=True)
-
-        async def allow(session: Any, request: dict[str, Any]) -> str:
-            del session, request
-            return "allow"
-
-        async def asked(session: Any, question: str) -> str:
-            del session, question
-            return ""
-
-        agent = omp.Agent(
-            "eval-omp",
-            on_permission=allow,
-            on_question=asked,
-            cwd=repo,
-            command=[binary, "--mode", "rpc", "--approval-mode", "write"],
-            # The eval uses the person's own omp sign-in and model; the
-            # seeded repo is throwaway, so no other part of the runner is needed.
-            env=None,
-            stderr=leaves / "omp.log",
-        )
-        try:
-            await agent.start()
-            session = await agent.session()
-            answer = await session.prompt(prompt)
-            steps = sum(1 for event in session.events if event.kind == "tool")
-            return answer, steps
-        finally:
-            await agent.close()
-
-
 class FakeModel:
     """Deterministic stand-in for ``stream_chat_events``: a fixed plan, then done."""
 
@@ -405,33 +364,28 @@ async def run_task(
     *,
     live: bool = False,
     model: FakeModel | None = None,
-    executor: str = "native",
 ) -> Row:
     repo = seed_repo(root, task)
     started = time.perf_counter()
-    steps = 0
-    if executor == "omp":
-        answer, steps = await OmpRunner().run(_prompt(task, repo), repo)
-    else:
-        tools = NativeTools(repo)
-        verbs = tools.verb_list()
-        if live:
-            from heare.config import Settings
+    tools = NativeTools(repo)
+    verbs = tools.verb_list()
+    if live:
+        from heare.config import Settings
 
-            loop = AgentLoop(Settings(), tools=tools, max_work_steps=48)
-        else:
-            loop = AgentLoop(None, tools=tools, max_work_steps=24)
-            model = model or FakeModel(*fake_plan(task))
-        messages = [
-            {"role": "system", "content": _SYSTEM},
-            {"role": "user", "content": _prompt(task, repo)},
-        ]
-        if live:
+        loop = AgentLoop(Settings(), tools=tools, max_work_steps=48)
+    else:
+        loop = AgentLoop(None, tools=tools, max_work_steps=24)
+        model = model or FakeModel(*fake_plan(task))
+    messages = [
+        {"role": "system", "content": _SYSTEM},
+        {"role": "user", "content": _prompt(task, repo)},
+    ]
+    if live:
+        answer = await _consume(loop, messages, verbs, task)
+    else:
+        with _fake_llm(model):
             answer = await _consume(loop, messages, verbs, task)
-        else:
-            with _fake_llm(model):
-                answer = await _consume(loop, messages, verbs, task)
-        steps = len(tools.calls)
+    steps = len(tools.calls)
     seconds = time.perf_counter() - started
 
     passed, verified, output = _pytest(repo)
@@ -445,7 +399,6 @@ async def run_task(
         false_success=claimed and not passed,
         claimed_done=claimed,
         output=output,
-        executor=executor,
     )
 
 
@@ -454,12 +407,10 @@ async def run_suite(
     *,
     live: bool = False,
     tasks: tuple[str, ...] | list[str] = TASKS,
-    executors: tuple[str, ...] | list[str] = ("native",),
 ) -> list[Row]:
     rows: list[Row] = []
-    for executor in executors:
-        for task in tasks:
-            rows.append(await run_task(task, root, live=live, executor=executor))
+    for task in tasks:
+        rows.append(await run_task(task, root, live=live))
     return rows
 
 
@@ -507,24 +458,14 @@ def main(argv: list[str] | None = None) -> int:
         dest="tasks",
         help="run only this task (repeatable); default: all three",
     )
-    parser.add_argument(
-        "--executor",
-        choices=("native", "omp", "all"),
-        default="native",
-        help="native loop, real omp, or both; omp always uses its real process",
-    )
     args = parser.parse_args(argv)
     tasks = tuple(args.tasks) if args.tasks else TASKS
-    executors = ("native", "omp") if args.executor == "all" else (args.executor,)
-
     if args.root is not None:
         args.root.mkdir(parents=True, exist_ok=True)
-        rows = asyncio.run(run_suite(
-            args.root, live=args.live, tasks=tasks, executors=executors))
+        rows = asyncio.run(run_suite(args.root, live=args.live, tasks=tasks))
     else:
         with tempfile.TemporaryDirectory(prefix="coder-eval-") as tmp:
-            rows = asyncio.run(run_suite(
-                Path(tmp), live=args.live, tasks=tasks, executors=executors))
+            rows = asyncio.run(run_suite(Path(tmp), live=args.live, tasks=tasks))
     print(format_table(rows))
     return 0 if all(row.success for row in rows) else 1
 

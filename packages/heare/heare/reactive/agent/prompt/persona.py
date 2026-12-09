@@ -137,8 +137,7 @@ async def prompt(around: Mapping[str | tuple[str, str], object] | None = None,
     # call one anyway writes the call into its words — the person saw exactly
     # that on 15 November, when the Mac was updating and no hands were there.
     acts = (
-        "Use connected mcp__* tools for parts, local machine actions, and coding tasks"
-        + (" (or delegate when a legacy executor is connected)." if hands else ".")
+        "Use connected mcp__* tools for parts, local machine actions, and coding tasks."
         + " If a needed capability is not in your tool list, say plainly that it is not connected, "
         "and never write a tool call into your words."
     )

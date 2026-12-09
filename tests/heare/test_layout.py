@@ -120,7 +120,7 @@ def test_the_defaults_point_into_the_sections():
     assert config.DEFAULTS["api_token_file"] == config.MACHINE / "api_token"
     assert config.DEFAULTS["identity_file"] == config.SETTINGS / "identity.json"
     for name, value in config.DEFAULTS.items():
-        if name.endswith(("_file", "_dir", "_path")) and name != "executor_cwd":
+        if name.endswith(("_file", "_dir", "_path")):
             assert value.parent != config.HOME or name == "backups_dir", name
 
 
