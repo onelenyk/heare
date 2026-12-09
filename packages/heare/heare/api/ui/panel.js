@@ -461,12 +461,20 @@ export const turn = (part, name, value) => DEMO
 const speech = window.speechSynthesis;
 /* Every open page sees every reply, but only the page that asked says it
    aloud: two pages with "Чути" on were two voices reading one answer. */
-export const ask = text => { askedHere = true; const files = deps.getPending().map(f => f.id); deps.clearPending(); return api("message", {method: "POST", body: {text, files}}); };
-export const speak = (text, channel) => {
+export const ask = text => {
+  askedHere = true;
+  const files = deps.getPending().map(f => f.id);
+  deps.clearPending();
+  const mic = Boolean(deps.isMicActive && deps.isMicActive());
+  const reply_on = mic && deps.usesVoiceOut && deps.usesVoiceOut() ? "voice" : "screen";
+  return api("message", {method: "POST", body: {text, files, mic, reply_on}});
+};
+export const speak = (text, channel, force = false) => {
   if (!text) return;
   deps.startAgentSubtitles(text, true);
-  if (!aloud || !speech || (deps.usesVoiceOut && deps.usesVoiceOut())
-      || (channel !== "screen" && channel !== "web")) return;
+  if (!speech || (deps.usesVoiceOut && deps.usesVoiceOut())) return;
+  const want = aloud || (deps.isMicActive && deps.isMicActive());
+  if (!force && (!want || (channel !== "screen" && channel !== "web"))) return;
   speech.cancel();
   const said = new SpeechSynthesisUtterance(text);
   said.lang = LOCALE;

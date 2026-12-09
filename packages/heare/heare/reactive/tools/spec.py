@@ -30,6 +30,7 @@ class ToolContext:
     memory_tool: Any | None
     skills_dir: Path | None
     record_said: Callable[[str, str], Awaitable[None]] | None
+    speak_aloud: Callable[[str], Awaitable[str]] | None = None
     sent_in_turn: int = 0
 
 

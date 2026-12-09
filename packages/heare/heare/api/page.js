@@ -17,7 +17,7 @@ import {
 } from "./ui/machines.js";
 import {
   closeSheet, configureSettings, drawTopbar, initSettings, openDialog,
-  openSettings, openSheet, rightShut, shut, usesVoiceOut,
+  openSettings, openSheet, rightShut, shut, usesVoiceOut, isMicActive,
 } from "./ui/settings.js";
 import {
   configureMind, initMind, mindClose, mindOpenDrawer, mindShow, mindSummary,
@@ -91,6 +91,7 @@ configurePanel({
   syncAgentSubtitleChar,
   finishAgentSubtitles,
   usesVoiceOut,
+  isMicActive,
 });
 configureSessions({
   openSheet,
@@ -200,6 +201,7 @@ if (!DEMO) {
       const mine = askedHere;
       setStateVars({askedHere: false});
       if (e.failed) aside(tr("failure: {why}", {why: e.failed}));
+      else if (e.speak) speak(e.text, e.channel, true);
       else if (mine) speak(e.text, e.channel);
       else if (e.text) startAgentSubtitles(e.text, true);
     }

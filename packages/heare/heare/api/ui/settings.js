@@ -3,6 +3,7 @@ import { $, api, el, tr } from "./core.js";
 let modelListSeq = 0;
 let liveMode = false;
 let liveMicMuted = false;
+let lastVoiceMic = null;
 let preLiveAloud = null;
 let settingsLoaded = false;
 let modelsDirty = false;
@@ -33,6 +34,15 @@ let deps = {
 
 export function usesVoiceOut() {
   return audioOut === "voice" && Boolean(voicePid());
+}
+
+export function isMicActive() {
+  const voice = deps.getVoice();
+  if (liveMode) {
+    return !liveMicMuted && (useVoiceIn() ? Boolean(voice && voice.mic) : deps.isBrowserListening());
+  }
+  if (deps.isBrowserListening()) return true;
+  return Boolean(voicePid() && voice && voice.mic);
 }
 
 export function configureSettings(next) {
@@ -154,6 +164,16 @@ function drawAudioRouting() {
 
 export function drawTopbar() {
   const voice = deps.getVoice();
+  const curVoiceMic = voice ? Boolean(voice.mic) : null;
+  if (useVoiceIn() && curVoiceMic !== null && curVoiceMic !== lastVoiceMic) {
+    if (curVoiceMic && !liveMode) {
+      liveMode = true;
+      liveMicMuted = false;
+    } else if (!curVoiceMic && liveMode && !liveMicMuted) {
+      liveMode = false;
+    }
+  }
+  lastVoiceMic = curVoiceMic;
   const micOn = liveMode
     ? !liveMicMuted && (useVoiceIn() ? Boolean(voice && voice.mic) : deps.isBrowserListening())
     : deps.isBrowserListening();
@@ -357,7 +377,8 @@ export function initSettings() {
       liveMode = false;
       liveMicMuted = false;
       deps.stopBrowserLive();
-      if (pid && audioIn === "voice") deps.turn(pid, "mic", false);
+      const voice = deps.getVoice();
+      if (pid && (audioIn === "voice" || (voice && voice.mic))) deps.turn(pid, "mic", false);
       if (preLiveAloud !== null) {
         deps.setAloud(preLiveAloud);
         preLiveAloud = null;

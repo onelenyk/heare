@@ -165,6 +165,14 @@ class Voice:
         else:
             raise KeyError(name)
 
+    async def set_mic(self, enabled: bool) -> None:
+        """Enable or disable the microphone, opening or closing the OS stream."""
+        setter = getattr(self.device, "set_input_enabled", None)
+        if setter is not None:
+            await setter(bool(enabled))
+        else:
+            self.set_control("mic", bool(enabled))
+
     # -- input ------------------------------------------------------------
 
     async def run(self, port: Port) -> None:
@@ -482,7 +490,8 @@ def build(device: Any, settings: Any, *, wake: bool = True, aec: bool = True,
 
 
 async def open_voice(settings: Any, *,
-                     watch_s: float = WATCHDOG_POLL_S) -> Voice:
+                     watch_s: float = WATCHDOG_POLL_S,
+                     input_enabled: bool = False) -> Voice:
     """The voice on this machine's microphone and speaker.
 
     A device that cannot open is not a reason to exit: the part stays
@@ -495,7 +504,7 @@ async def open_voice(settings: Any, *,
 
     device = AudioIO()
     try:
-        await device.start()
+        await device.start(input_enabled=input_enabled)
     except Exception:  # noqa: BLE001 — deaf but alive is the contract
         logger.exception("the microphone did not open; staying alive deaf")
     voice = build(device, settings, watch_s=watch_s)

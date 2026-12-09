@@ -41,7 +41,7 @@ _END = object()
 # What the person can touch on this body. The values here are the defaults
 # the page shows until the voice is open and reports the real ones.
 UI = [
-    {"name": "mic", "kind": "toggle", "label": N_("Microphone"), "value": True},
+    {"name": "mic", "kind": "toggle", "label": N_("Microphone"), "value": False},
     {"name": "speaker", "kind": "toggle", "label": N_("Sound"), "value": True},
     {"name": "volume", "kind": "slider", "label": N_("Volume"), "value": 1.0,
      "min": 0, "max": 1, "step": 0.05},
@@ -50,15 +50,15 @@ UI = [
                  {"value": "name", "label": N_("only to its name")}]},
     {"name": "keep_heard", "kind": "toggle", "label": N_("Keep recordings"),
      "value": True},
-    {"name": "mode", "kind": "label", "label": N_("State"), "value": N_("hearing"),
+    {"name": "mode", "kind": "label", "label": N_("State"), "value": N_("paused"),
      "head": True},
 ]
 
 
-# The three switches the device does not remember by itself. The channel
-# keeps «listen» and «keep_heard» in settings already; these live here so a
-# restarted voice comes back as it was left.
-_SAVED = {"mic": "voice_mic", "speaker": "voice_speaker", "volume": "voice_volume"}
+# The two playback switches the device does not remember by itself. The
+# microphone always boots paused (``mic = False``) until Voice mode is
+# explicitly turned on, so a restarted voice never listens unasked.
+_SAVED = {"speaker": "voice_speaker", "volume": "voice_volume"}
 
 
 def _apply_saved(voice: Voice, settings: Settings) -> None:
@@ -302,6 +302,7 @@ class _Speaker:
         self._settings = settings
         self._reply: _Reply | None = None
         self._sounded = False
+        self._mic_lock = asyncio.Lock()
 
     def feed(self, event: dict) -> None:
         if event.get("channel") != CHANNEL:
@@ -360,6 +361,14 @@ class _Speaker:
             await reply.cancel()
 
     def _turn(self, name: str, value) -> None:
+        if name == "mic" and hasattr(self._voice, "set_mic"):
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                pass
+            else:
+                asyncio.create_task(self._apply_mic(bool(value)))
+                return
         try:
             self._voice.set_control(name, value)
         except (KeyError, ValueError, TypeError) as exc:
@@ -368,6 +377,15 @@ class _Speaker:
             self._remember(name)
         if self._port is not None:
             self._port.state(values_of(self._voice))
+
+    async def _apply_mic(self, enabled: bool) -> None:
+        async with self._mic_lock:
+            try:
+                await self._voice.set_mic(enabled)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("the voice refused 'mic': %s", exc)
+            if self._port is not None:
+                self._port.state(values_of(self._voice))
 
     def _remember(self, name: str) -> None:
         setting = _SAVED.get(name)
@@ -396,7 +414,7 @@ async def _follow(lines: AsyncIterator[str], speaker: _Speaker) -> None:
 
 async def _live(settings: Settings, wire: part.Wire, client: httpx.Client,
                 held: dict) -> int:
-    voice = await open_voice(settings)
+    voice = await open_voice(settings, input_enabled=False)
     _apply_saved(voice, settings)
     port = HttpPort(client, wire.base, wire)
     port.state(values_of(voice))

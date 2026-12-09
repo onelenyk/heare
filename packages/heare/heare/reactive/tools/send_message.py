@@ -24,8 +24,9 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="send_message",
         description=(
-            "Send a separate chat message immediately during this turn. "
-            "Use when the person asks for multiple separate messages (e.g. one item per message)."
+            "Send a text message to the chat immediately during this turn (not spoken aloud). "
+            "Use when the person asks to write something in chat instead of saying it aloud, "
+            "or asks for multiple separate messages (e.g. one item per message)."
         ),
         parameters={
             "type": "object",

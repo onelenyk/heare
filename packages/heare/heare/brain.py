@@ -204,6 +204,40 @@ class Brain:
             self.core.history.append({"role": "assistant", "content": text})
             await self.memory.keep("assistant", text, channel)
 
+        async def _speak_aloud(text: str) -> str:
+            out = self.core.outputs.get("voice")
+            if out is not None:
+                async def _one():
+                    yield text
+
+                self.core.state.set_phase("speaking")
+                await out.say(_one())
+                self.core.state.emit(
+                    "said",
+                    text=text,
+                    channel="voice",
+                    failed=None,
+                    seconds=0.0,
+                    first=0.0,
+                    calls=0,
+                    looked=0,
+                )
+                await _record_said(text, "voice")
+                return "Spoken aloud."
+            self.core.state.emit(
+                "said",
+                text=text,
+                channel="voice",
+                speak=True,
+                failed=None,
+                seconds=0.0,
+                first=0.0,
+                calls=0,
+                looked=0,
+            )
+            await _record_said(text, "voice")
+            return "Spoken aloud (web)."
+
         toolbox = Toolbox(
             memory=self.core.memory, state=self.core.state,
             reminders=self.intents,
@@ -214,6 +248,7 @@ class Brain:
             facts=self.facts,
             skills_dir=self._skills_dir,
             record_said=_record_said,
+            speak_aloud=_speak_aloud,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)

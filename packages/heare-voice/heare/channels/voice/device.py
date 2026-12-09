@@ -263,7 +263,7 @@ class AudioIO:
         except Exception:
             logger.debug("far-end clear failed (non-fatal)", exc_info=True)
 
-    async def start(self) -> None:
+    async def start(self, *, input_enabled: bool = True) -> None:
         """Open sounddevice streams and capture running event loop.
 
         Opened off the event loop. On 25 October CoreAudio took more than
@@ -276,32 +276,39 @@ class AudioIO:
         import sounddevice
 
         self._loop = asyncio.get_running_loop()
-        # Started before the wait as well: a boot that never opens must
-        # still look silent, not as if the clock had never begun.
-        self._last_frame_ts = time.monotonic()
-        opening = asyncio.ensure_future(asyncio.to_thread(self._open, sounddevice))
+        self._mute_input_user = not input_enabled
+        if input_enabled:
+            # Started before the wait as well: a boot that never opens must
+            # still look silent, not as if the clock had never begun.
+            self._last_frame_ts = time.monotonic()
+        opening = asyncio.ensure_future(
+            asyncio.to_thread(self._open, sounddevice, input_enabled)
+        )
         done, _ = await asyncio.wait({opening}, timeout=OPEN_SLOW_S)
         if not done:
             logger.error("audio: the device has not opened in %d s; still waiting for it",
                          OPEN_SLOW_S)
         await opening
         self._opened_ts = time.monotonic()
-        # A stream that opens and never calls back is exactly the failure
-        # worth catching, so the clock starts here rather than on the
-        # first frame — otherwise the gap would be measured from zero and
-        # read as decades of silence before anything had a chance.
-        self._last_frame_ts = time.monotonic()
+        if input_enabled:
+            # A stream that opens and never calls back is exactly the failure
+            # worth catching, so the clock starts here rather than on the
+            # first frame — otherwise the gap would be measured from zero and
+            # read as decades of silence before anything had a chance.
+            self._last_frame_ts = time.monotonic()
 
-    def _open(self, sounddevice) -> None:
-        input_stream = sounddevice.RawInputStream(
-            channels=1,
-            samplerate=self.input_rate,
-            dtype="int16",
-            callback=self._on_input,
-            blocksize=(self.input_rate * self.frame_ms) // 1000,
-            device=self.input_device,
-        )
-        self._input_stream = input_stream
+    def _open(self, sounddevice, input_enabled: bool = True) -> None:
+        input_stream = None
+        if input_enabled:
+            input_stream = sounddevice.RawInputStream(
+                channels=1,
+                samplerate=self.input_rate,
+                dtype="int16",
+                callback=self._on_input,
+                blocksize=(self.input_rate * self.frame_ms) // 1000,
+                device=self.input_device,
+            )
+            self._input_stream = input_stream
 
         try:
             output_stream = sounddevice.RawOutputStream(
@@ -313,21 +320,47 @@ class AudioIO:
                 device=self.output_device,
             )
             self._output_stream = output_stream
-            input_stream.start()
+            if input_stream is not None:
+                input_stream.start()
             output_stream.start()
         except Exception:
             # A half-open device is worse than no device: the input stream
             # would keep calling into a part that never finished booting.
-            for stream in (input_stream, self._output_stream):
-                if stream is None:
-                    continue
-                try:
-                    stream.stop()
-                    stream.close()
-                except Exception:  # noqa: BLE001
-                    logger.debug("audio: half-open stream did not close", exc_info=True)
+            self._close_streams([input_stream, self._output_stream])
             self._input_stream = self._output_stream = None
             raise
+
+    @staticmethod
+    def _close_streams(streams: list[object | None]) -> None:
+        for stream in streams:
+            if stream is None:
+                continue
+            try:
+                stream.stop()  # type: ignore[attr-defined]
+                stream.close()  # type: ignore[attr-defined]
+            except Exception:  # noqa: BLE001
+                logger.debug("audio: stream did not close cleanly", exc_info=True)
+
+    async def set_input_enabled(self, enabled: bool) -> bool:
+        """Open or close the microphone stream to match user mute state.
+
+        Closing the RawInputStream when muted ensures the OS (and macOS
+        microphone indicator) releases the hardware rather than keeping an
+        idle capture stream open in the background.
+        """
+        if not enabled:
+            self.mute_input_user = True
+            self._drain_input()
+            old = self._input_stream
+            self._input_stream = None
+            self._last_frame_ts = 0.0
+            if old is not None:
+                await asyncio.to_thread(self._close_streams, [old])
+            return True
+        self.mute_input_user = False
+        if self._loop is None or self._input_stream is not None:
+            return True
+        return await self.restart_input()
 
     async def restart_input(self) -> bool:
         """Reopen the microphone stream. True when it came back.

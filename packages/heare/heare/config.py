@@ -87,7 +87,7 @@ DEFAULTS = {
     "review_hour": 4,
     # What a body's switch was left at, so a restart does not silently put
     # the microphone back on or stop the hands taking work.
-    "voice_mic": True,
+    "voice_mic": False,
     "voice_speaker": True,
     "voice_volume": 1.0,
     "eyes_looking": True,
