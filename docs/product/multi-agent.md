@@ -402,7 +402,7 @@ O: spawn(tasks=[T1..Tn])
 
 | Фаза | Що | Гейт |
 |---|---|---|
-| **M0** | Orchestrator + `Run` + `TaskBrief`/`AgentResult` | після P1/P2; **зафіксовано P2.6**: один цикл чи дочірній run; lease/recovery тести; один run без дітей |
+| **M0** | Orchestrator + `Run` + `TaskBrief`/`AgentResult` | **зроблено контракти й `RunStore`**: `contracts.py`, `run_store.py`; root/child tree, lease, recovery; один run без дітей. Оркестратор поки `Chat`/`AgentLoop`, не окремий `WorkLoop`. |
 | **M1** | Scout (read-only), 1 дитина | **scout/reviewer уже в `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, secret-скан; `TaskBrief`/`Run`-дерево (M0) ще ні |
 | **M2** | 2–3 паралельні read-only | після M1; ≥1.5× speedup при тому ж успіху; ціна ≤1.5× single |
 | **M3** | Reviewer panel (2 незалежні) | після M2; ≥1 реальна знахідка на 5 рев'ю; false-positive ≤20% |

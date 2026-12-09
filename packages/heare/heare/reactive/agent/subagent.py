@@ -8,9 +8,12 @@ never write. The parent sees one compressed answer, not the child's log.
 from __future__ import annotations
 
 import re
+import time
 from typing import Any
 
+from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
 from heare.reactive.agent.loop import AgentLoop
+from heare.reactive.agent.run_store import Run, RunStore
 
 _READ_ONLY_NAME = "subagent"
 _SECRET = re.compile(
@@ -60,6 +63,58 @@ class ReadOnlyTools:
         return name in self._names()
 
 
+async def run_child(
+    settings: Any,
+    box: Any,
+    brief: TaskBrief,
+    *,
+    store: RunStore | None = None,
+    run_id: str | None = None,
+) -> AgentResult:
+    """Run one brief, record its Run node, and return a compact result."""
+    rid = run_id or f"{brief.role}-{time.time_ns()}"
+    run = Run(run_id=rid, role=brief.role, parent_run_id=brief.parent_run_id,
+              workspace=brief.workspace)
+    if store is not None:
+        store.start(run)
+    tools = ReadOnlyTools(box)
+    verbs = [schema for schema, _run in tools.verbs().values()]
+    loop = AgentLoop(settings, tools=tools,
+                     max_tool_steps=max(1, brief.budget.steps),
+                     max_work_steps=max(1, brief.budget.steps))
+    messages = [
+        {"role": "system", "content": (
+            f"You are a read-only {brief.role}. Inspect and report; do not change "
+            "files and do not run mutating commands. Answer briefly with the "
+            "facts the parent needs."
+        )},
+        {"role": "user", "content": brief.prompt()},
+    ]
+    text: list[str] = []
+    try:
+        async for event in loop.run(
+            messages,
+            verbs,
+            thread_id=f"subagent:{rid}",
+            session_id=f"subagent:{rid}",
+            session_epoch=0,
+            handoff_summary="",
+            pinned_invariants=[],
+        ):
+            if event.get("type") == "delta":
+                text.append(str(event.get("text") or ""))
+        result = AgentResult(
+            role=brief.role,
+            status="done",
+            summary="".join(text).strip() or "The scout found nothing to report.",
+        )
+    except Exception as exc:  # noqa: BLE001 — a child failure is a result, not a crash
+        result = AgentResult(role=brief.role, status="failed", summary=f"Failed: {exc}")
+    if store is not None:
+        store.finish(rid, result.status, result.to_dict())
+    return result
+
+
 async def run_read_only(
     settings: Any,
     box: Any,
@@ -69,28 +124,8 @@ async def run_read_only(
     max_steps: int = 6,
 ) -> str:
     """Run one read-only child and return only its answer."""
-    tools = ReadOnlyTools(box)
-    verbs = [schema for schema, _run in tools.verbs().values()]
-    loop = AgentLoop(settings, tools=tools, max_tool_steps=max_steps,
-                     max_work_steps=max_steps)
-    messages = [
-        {"role": "system", "content": (
-            f"You are a read-only {role}. Inspect and report; do not change "
-            "files and do not run mutating commands. Answer briefly with the "
-            "facts the parent needs."
-        )},
-        {"role": "user", "content": brief},
-    ]
-    text: list[str] = []
-    async for event in loop.run(
-        messages,
-        verbs,
-        thread_id=f"subagent:{role}",
-        session_id=f"subagent:{role}",
-        session_epoch=0,
-        handoff_summary="",
-        pinned_invariants=[],
-    ):
-        if event.get("type") == "delta":
-            text.append(str(event.get("text") or ""))
-    return "".join(text).strip() or "The scout found nothing to report."
+    result = await run_child(
+        settings, box,
+        TaskBrief(role=role, goal=brief, budget=Budget(steps=max_steps)),
+    )
+    return result.summary

@@ -1,0 +1,39 @@
+"""M0 contracts and the Run tree/lease store."""
+
+from __future__ import annotations
+
+from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
+from heare.reactive.agent.run_store import Run, RunStore
+
+
+def test_task_brief_and_result_round_trip():
+    brief = TaskBrief(role="scout", goal="find add", budget=Budget(steps=3),
+                      parent_run_id="root")
+    assert TaskBrief.from_dict(brief.to_dict()) == brief
+
+    result = AgentResult(role="scout", summary="found")
+    assert AgentResult.from_dict(result.to_dict()) == result
+
+
+def test_a_root_run_has_no_children_and_a_child_names_its_parent(tmp_path):
+    store = RunStore(tmp_path / "runs.sqlite")
+    store.start(Run(run_id="root", role="orchestrator", state="running"))
+    store.start(Run(run_id="scout-1", role="scout", parent_run_id="root",
+                    state="running"))
+
+    assert store.children("root")[0].run_id == "scout-1"
+    assert store.children("scout-1") == []
+    store.finish("scout-1", "done", {"summary": "ok"})
+    assert store.get("scout-1").state == "done"
+
+
+def test_recovery_fails_a_run_whose_lease_is_stale(tmp_path):
+    store = RunStore(tmp_path / "runs.sqlite")
+    store.start(Run(run_id="root", role="orchestrator", state="running"), now=100.0)
+    store.start(Run(run_id="live", role="scout", state="running"), now=100.0)
+    store.heartbeat("live", now=200.0)
+
+    failed = store.recover(stale_after=50.0, now=220.0)
+    assert failed == ["root"]
+    assert store.get("root").state == "failed"
+    assert store.get("live").state == "running"

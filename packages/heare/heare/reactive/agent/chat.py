@@ -58,6 +58,10 @@ class Chat:
         )
 
     @property
+    def current_run_id(self) -> str:
+        return f"{self._session_id}:{self._session_epoch}"
+
+    @property
     def recovered_runs(self) -> list[dict[str, Any]]:
         """Runs a previous process left mid-flight, marked interrupted."""
         return list(getattr(self._runtime, "_recovered", []))

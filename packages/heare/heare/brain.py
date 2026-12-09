@@ -299,9 +299,20 @@ class Brain:
         self._chat.attach_tools(toolbox)
 
     async def _subagent(self, brief: str, role: str) -> str:
-        from heare.reactive.agent.subagent import run_read_only
+        from pathlib import Path
 
-        return await run_read_only(self.settings, self._toolbox, brief, role=role)
+        from heare.reactive.agent.contracts import TaskBrief
+        from heare.reactive.agent.run_store import RunStore
+        from heare.reactive.agent.subagent import run_child
+
+        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        result = await run_child(
+            self.settings, self._toolbox,
+            TaskBrief(role=role, goal=brief,
+                      parent_run_id=self._chat.current_run_id),
+            store=store,
+        )
+        return result.summary
 
     def _build_background_loops(self) -> None:
         """Isolated parallel background loops (`LOOPS: tuple[LoopSpec, ...]`)."""

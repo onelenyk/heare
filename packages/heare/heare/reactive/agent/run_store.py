@@ -1,0 +1,117 @@
+"""A JSON/SQLite journal of the Run tree, including leases.
+
+The store is a control plane: it records states and leases, never model
+text or tool output. A run left ``running`` without a fresh lease is marked
+``failed`` by recovery instead of being silently forgotten.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+TERMINAL = frozenset({"done", "failed", "stopped", "partial"})
+
+
+@dataclass
+class Run:
+    run_id: str
+    role: str
+    parent_run_id: str = ""
+    executor: str = "native"
+    task_id: str = ""
+    state: str = "running"
+    workspace: str = "read-only"
+    session: str = ""
+    lease: float = field(default_factory=time.time)
+    plan: list[dict[str, Any]] = field(default_factory=list)
+    step: str = ""
+    result: dict[str, Any] = field(default_factory=dict)
+    usage: dict[str, Any] = field(default_factory=dict)
+    model_identity: dict[str, Any] = field(default_factory=dict)
+    changes: list[dict[str, Any]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+class RunStore:
+    def __init__(self, path: Path | str) -> None:
+        self.path = str(path)
+
+    def _connect(self) -> sqlite3.Connection:
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.path, timeout=5)
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, "
+            "parent_run_id TEXT NOT NULL, payload TEXT NOT NULL, lease REAL NOT NULL)"
+        )
+        return db
+
+    def start(self, run: Run, *, now: float | None = None) -> Run:
+        run.lease = float(now if now is not None else time.time())
+        with self._connect() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO runs(run_id, parent_run_id, payload, lease) VALUES (?,?,?,?)",
+                (run.run_id, run.parent_run_id, json.dumps(run.to_dict(), ensure_ascii=False),
+                 run.lease),
+            )
+        return run
+
+    def heartbeat(self, run_id: str, *, now: float | None = None) -> None:
+        with self._connect() as db:
+            db.execute("UPDATE runs SET lease=? WHERE run_id=?",
+                       (float(now if now is not None else time.time()), run_id))
+
+    def finish(self, run_id: str, state: str, result: dict[str, Any] | None = None,
+               *, now: float | None = None) -> None:
+        if state not in TERMINAL:
+            raise ValueError(f"not a terminal run state: {state}")
+        with self._connect() as db:
+            row = db.execute("SELECT payload FROM runs WHERE run_id=?", (run_id,)).fetchone()
+            if row is None:
+                return
+            data = json.loads(row[0])
+            data["state"] = state
+            data["lease"] = float(now if now is not None else time.time())
+            if result is not None:
+                data["result"] = result
+            db.execute("UPDATE runs SET payload=?, lease=? WHERE run_id=?",
+                       (json.dumps(data, ensure_ascii=False), data["lease"], run_id))
+
+    def get(self, run_id: str) -> Run | None:
+        with self._connect() as db:
+            row = db.execute("SELECT payload FROM runs WHERE run_id=?", (run_id,)).fetchone()
+        return Run(**json.loads(row[0])) if row else None
+
+    def children(self, parent_run_id: str) -> list[Run]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT payload FROM runs WHERE parent_run_id=? ORDER BY run_id",
+                (parent_run_id,),
+            ).fetchall()
+        return [Run(**json.loads(row[0])) for row in rows]
+
+    def recover(self, *, stale_after: float = 120.0,
+                now: float | None = None) -> list[str]:
+        """Fail runs whose lease is older than ``stale_after``; return their ids."""
+        at = float(now if now is not None else time.time())
+        cutoff = at - max(0.0, stale_after)
+        failed: list[str] = []
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT run_id, payload FROM runs WHERE lease < ?", (cutoff,)
+            ).fetchall()
+            for run_id, payload in rows:
+                data = json.loads(payload)
+                if data.get("state") in TERMINAL:
+                    continue
+                data["state"] = "failed"
+                db.execute("UPDATE runs SET payload=? WHERE run_id=?",
+                           (json.dumps(data, ensure_ascii=False), run_id))
+                failed.append(str(run_id))
+        return failed
