@@ -24,7 +24,7 @@
 - **P5a — контекст і стійкість:** mid-turn pruning tool-результатів із збереженням шляхів/команд/помилок; paused-run у SQLite, тож дозвіл переживає рестарт мозку.
 - **P5b — зроблено:** retry/backoff для модельного стріму; `RunJournal` у SQLite позначає залишений `running`-хід як `interrupted` і `Chat.recovered_runs` його віддає; після вичерпання retry `Chat` переходить на наступного провайдера з ключем (`provider_chain`) і запам'ятовує робочого.
 - **E4 — зроблено:** `omp`-пакет, тести й документацію видалено/архівовано.
-- **M0–M5 — orchestrator / subagents / swarm:** див. [multi-agent.md](multi-agent.md); read-only scouts спершу, write-workers у worktree — після P3, swarm — лише після виміряного speedup.
+- **M0–M5 — orchestrator / subagents / swarm:** [multi-agent.md](multi-agent.md); **M1 scout/reviewer зроблено** (`subagent` tool + read-only child), `TaskBrief`/`Run`-дерево і паралельні хвилі — далі.
 
 
 - **`resume` між перезапусками процесу:** відновлення власного `Run`-журналу після рестарту мозку.

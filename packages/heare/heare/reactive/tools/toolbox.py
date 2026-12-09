@@ -64,6 +64,7 @@ class Toolbox:
         skills_dir: Path | None = None,
         record_said: Callable[[str, str], Awaitable[None]] | None = None,
         speak_aloud: Callable[[str], Awaitable[str]] | None = None,
+        subagent: Callable[[str, str], Awaitable[str]] | None = None,
     ) -> None:
         self._bodies = bodies
         self._memory_tool = (
@@ -82,6 +83,7 @@ class Toolbox:
             skills_dir=Path(skills_dir) if skills_dir is not None else None,
             record_said=record_said,
             speak_aloud=speak_aloud,
+            subagent=subagent,
         )
         self._body_effects: dict[str, str] = {}
         self._body_tiers: dict[str, str] = {}

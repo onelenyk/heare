@@ -1,0 +1,96 @@
+"""A bounded, read-only child of the same AgentLoop.
+
+S-A: one scout/reviewer at a time. The child gets its own brief and a
+read-only view of the same toolbox; it never sees the conversation and can
+never write. The parent sees one compressed answer, not the child's log.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from heare.reactive.agent.loop import AgentLoop
+
+_READ_ONLY_NAME = "subagent"
+_SECRET = re.compile(
+    r"(^|[/\\])(\.ssh|\.aws|\.gnupg|\.env(?:\.[\w.-]+)?|id_rsa|id_ed25519|"
+    r"Library/Keychains)([/\\]|$)|(^|[/\\])\.heare[/\\](machine|memory)([/\\]|$)",
+    re.IGNORECASE,
+)
+
+
+class ReadOnlyTools:
+    """A ``Tools`` view that exposes only calls whose effect is read."""
+
+    def __init__(self, box: Any) -> None:
+        self._box = box
+        self.calls: list[str] = []
+
+    def _names(self) -> set[str]:
+        return {
+            name for name in self._box.verbs()
+            if name != _READ_ONLY_NAME and self._box.read_only(name)
+        }
+
+    def verbs(self):
+        names = self._names()
+        out = {}
+        for name, (schema, run) in self._box.verbs().items():
+            if name not in names:
+                continue
+
+            async def guarded(args: dict, _run=run) -> str:
+                said = " ".join(str(args.get(key) or "") for key in
+                                ("path", "cwd", "file", "target"))
+                if _SECRET.search(said):
+                    return "Failed: the scout may not read secrets or its own machine store."
+                return await _run(args)
+
+            out[name] = (schema, guarded)
+        return out
+
+    def acknowledging(self) -> set[str]:
+        return self._box.acknowledging() & self._names()
+
+    def read_only(self, name: str) -> bool:
+        return name in self._names()
+
+    def lookup(self, name: str) -> bool:
+        return name in self._names()
+
+
+async def run_read_only(
+    settings: Any,
+    box: Any,
+    brief: str,
+    *,
+    role: str = "scout",
+    max_steps: int = 6,
+) -> str:
+    """Run one read-only child and return only its answer."""
+    tools = ReadOnlyTools(box)
+    verbs = [schema for schema, _run in tools.verbs().values()]
+    loop = AgentLoop(settings, tools=tools, max_tool_steps=max_steps,
+                     max_work_steps=max_steps)
+    messages = [
+        {"role": "system", "content": (
+            f"You are a read-only {role}. Inspect and report; do not change "
+            "files and do not run mutating commands. Answer briefly with the "
+            "facts the parent needs."
+        )},
+        {"role": "user", "content": brief},
+    ]
+    text: list[str] = []
+    async for event in loop.run(
+        messages,
+        verbs,
+        thread_id=f"subagent:{role}",
+        session_id=f"subagent:{role}",
+        session_epoch=0,
+        handoff_summary="",
+        pinned_invariants=[],
+    ):
+        if event.get("type") == "delta":
+            text.append(str(event.get("text") or ""))
+    return "".join(text).strip() or "The scout found nothing to report."

@@ -292,10 +292,16 @@ class Brain:
             skills_dir=self._skills_dir,
             record_said=_record_said,
             speak_aloud=_speak_aloud,
+            subagent=self._subagent,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)
         self._chat.attach_tools(toolbox)
+
+    async def _subagent(self, brief: str, role: str) -> str:
+        from heare.reactive.agent.subagent import run_read_only
+
+        return await run_read_only(self.settings, self._toolbox, brief, role=role)
 
     def _build_background_loops(self) -> None:
         """Isolated parallel background loops (`LOOPS: tuple[LoopSpec, ...]`)."""
