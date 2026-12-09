@@ -577,7 +577,9 @@ changes: [{file, additions, deletions}]
 2. **P1.2 — стан руки.** `_Run` у `cli_hands.py`: один активний run, черга
    `steer`/`followup`, `wait` (long-poll), `status`, `stop`, `interrupt`.
    `code` більше не відмовляє під час роботи: за замовчуванням `steer`, якщо
-   це інструкція; `followup`, якщо нова задача; `interrupt` — на «стоп».
+   це інструкція; `followup`, якщо нова задача; `interrupt` — stop+start
+   (живий прогін показав, що `abort_and_prompt` лишає результат заміни без
+   власника в нашому транспорті).
 3. **P1.3 — мозок.** Скіл `code` повертає `run_id` одразу; скіл `wait`
    блокується до термінального стану або таймауту; `status` повертає
    структурований стан. `Core.Task` стає дзеркалом `Run`.
@@ -785,12 +787,19 @@ flowchart LR
 |---|---|---|
 | `omp` RPC живий і говорить protocol v1/v2 | `omp 19.4.9 --mode rpc --no-session --offline` + `get_state` | `ready`, `supportedProtocolVersions:[1,2]`, модель і `contextWindow` приходять |
 | `set_todos` справді працює | той самий прогін: `set_todos` → `get_state` | `todoPhases` оновилися; окремий todo-транспорт не потрібен |
+| Живий `set_*_mode` | `omp 19.4.9 --mode rpc` + три команди | усі три `response ok=True` |
+| Живий `steer` | prompt `bash sleep 2`, потім steer «say pineapple» | фінальний текст — `pineapple`; `queue_update`; відповідь ok |
+| Живий `follow_up` | той самий хід + `follow_up` | `response ok=True`, `queue_update`; окремого `prompt_result` немає, `session_settled` закриває |
+| Живий `abort_and_prompt` | prompt `bash sleep 8`, потім заміна | старий `prompt_result` — `aborted`; заміна має **власний** `prompt_result` (`completed`, settled). Транспорт не володіє ним, тому hands `interrupt` робить stop+start, а не `abort_and_prompt` |
+| `session_settled` | після кожного завершеного ходу | приходить після `prompt_result`; `prompt_result.sessionSettled=true` у звичайному ході |
 | Існуючий `AgentLoop` тримає multi-step internal tools | `pytest tests/heare/test_model_graph.py tests/heare/test_dependencies.py` | 24 passed |
 | Межі пакетів не порушені зараз | `test_dependencies.py` | passed |
 
 **Висновок:** P1 — це переважно проводка наявного протоколу; P2 може
-перевикористати `AgentLoop`, а не будувати новий рушій. Але живого `prompt`
-із моделлю не запускали: це коштує грошей і потребує дозволу.
+перевикористати `AgentLoop`, а не будувати новий рушій. Живий прогін
+підтвердив `steer`/`follow_up`/`set_modes`/`session_settled`; єдине
+відхилення — `abort_and_prompt` має власний результат заміни, тому для
+`interrupt` обрано чесніший stop+start.
 
 ### 11.2 Спайки до P0/P1/P2
 

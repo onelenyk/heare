@@ -28,6 +28,30 @@ from heare.reactive.agent.ttsr import StreamGuard
 
 logger = logging.getLogger("heare.reactive.agent")
 
+# A coding hand behind a part is named ``mcp__<part>__<skill>``; the plain
+# skill name is what a local toolset uses. Ordinary chat keeps the short
+# cap, and a turn that touches code may keep going.
+_CODING_TOOL_NAMES = (
+    "read_file",
+    "write_file",
+    "edit_file",
+    "apply_patch",
+    "glob",
+    "grep",
+    "list_dir",
+    "run",
+    "git_diff",
+)
+
+
+def is_coding_tool(name: str) -> bool:
+    """Whether a tool name is one of the native coding hands."""
+    name = str(name or "")
+    return any(
+        name == suffix or name.endswith("__" + suffix)
+        for suffix in _CODING_TOOL_NAMES
+    )
+
 
 def _is_approved(decision: Any) -> bool:
     """Interpret a human-in-the-loop resume decision across voice/text channels."""
@@ -111,6 +135,7 @@ class _PausedRun:
     handoff_summary: str
     pinned_invariants: list[str]
     acted: bool = False
+    work: bool = False
 
 
 class AgentLoop:
@@ -126,6 +151,7 @@ class AgentLoop:
         on_verb: Callable[[str, dict[str, Any]], None] | None = None,
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
         max_tool_steps: int = 8,
+        max_work_steps: int = 24,
         max_keep: int = 8,
         handoff_messages: int = 24,
         handoff_chars: int = 48_000,
@@ -137,6 +163,7 @@ class AgentLoop:
         self._on_verb = on_verb
         self._approval_gate = approval_gate
         self._max_tool_steps = max_tool_steps
+        self._max_work_steps = max_work_steps
         self._max_keep = max_keep
         self._handoff_messages = handoff_messages
         self._handoff_chars = handoff_chars
@@ -285,6 +312,7 @@ class AgentLoop:
         ttsr_retried: bool = False,
         tool_steps: int = 0,
         acted: bool = False,
+        work: bool = False,
         force_answer: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
         started_stream = False
@@ -319,6 +347,9 @@ class AgentLoop:
                 if assistant_text:
                     wire_messages.append({"role": "assistant", "content": assistant_text})
                 break
+
+            if not work:
+                work = any(is_coding_tool(str(tc.get("name") or "")) for tc in tool_calls)
 
             verbs_map = self._verbs_map(toolset)
             internal_calls = [
@@ -360,6 +391,7 @@ class AgentLoop:
                             handoff_summary=handoff_summary,
                             pinned_invariants=pinned_invariants,
                             acted=acted,
+                            work=work,
                         )
                         yield {
                             "type": "interrupt",
@@ -396,7 +428,9 @@ class AgentLoop:
             if external_calls:
                 break
 
-            force_answer = step_force or (tool_steps >= self._max_tool_steps)
+            force_answer = step_force or tool_steps >= (
+                self._max_work_steps if work else self._max_tool_steps
+            )
 
         handoff = self._maybe_handoff(
             wire_messages,
@@ -582,6 +616,10 @@ class AgentLoop:
         verbs_map = self._verbs_map(paused.toolset)
         internal_calls = paused.internal_calls
         external_calls = paused.external_calls
+        work = paused.work or any(
+            is_coding_tool(str(tc.get("name") or ""))
+            for tc in (*internal_calls, *external_calls)
+        )
         pending_tc = internal_calls[paused.pending_idx - 1]
         pending_id = str(pending_tc.get("id") or f"call_{paused.pending_idx}")
         if not _is_approved(answer):
@@ -656,6 +694,9 @@ class AgentLoop:
             ttsr_retried=True,
             tool_steps=tool_steps,
             acted=acted,
-            force_answer=step_force or (tool_steps >= self._max_tool_steps),
+            work=work,
+            force_answer=step_force or tool_steps >= (
+                self._max_work_steps if work else self._max_tool_steps
+            ),
         ):
             yield ev

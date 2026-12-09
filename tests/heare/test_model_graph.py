@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -290,6 +291,225 @@ async def test_unowned_tool_routes_to_finalize_and_max_tool_steps_caps_loop(monk
 
     events2 = [ev async for ev in chat.reply([{"role": "user", "content": "many lookups"}], verbs)]
     assert "".join(e["text"] for e in events2 if e["type"] == "delta") == "capped"
+
+
+def test_coding_tool_detector_accepts_namespaced_and_plain_names():
+    from heare.reactive.agent.loop import is_coding_tool
+
+    for name in (
+        "mcp__native__read_file",
+        "mcp__native__write_file",
+        "mcp__native__edit_file",
+        "mcp__native__apply_patch",
+        "mcp__native__glob",
+        "mcp__native__grep",
+        "mcp__native__list_dir",
+        "mcp__native__run",
+        "mcp__native__git_diff",
+        "read_file",
+        "write_file",
+        "edit_file",
+        "apply_patch",
+        "glob",
+        "grep",
+        "list_dir",
+        "run",
+        "git_diff",
+    ):
+        assert is_coding_tool(name), name
+    for name in ("recall", "canvas_show", "mcp__native__read", "recall__runx", ""):
+        assert not is_coding_tool(name), name
+
+
+class _WorkTools:
+    def __init__(self, names: set[str]) -> None:
+        self._names = names
+        self.calls: list[str] = []
+
+    def verbs(self):
+        result = {}
+        for name in self._names:
+
+            async def handler(args: dict, _name: str = name) -> str:
+                self.calls.append(_name)
+                return f"{_name}:ok"
+
+            result[name] = (
+                {"type": "function", "function": {"name": name}},
+                handler,
+            )
+        return result
+
+    def acknowledging(self) -> set[str]:
+        return set()
+
+    def lookup(self, name: str) -> bool:
+        return name in self._names
+
+
+async def _run_work_loop(
+    monkeypatch,
+    *,
+    tools: _WorkTools,
+    coding_from: int = 1,
+    stop_after: int = 100,
+    max_tool_steps: int = 8,
+    max_work_steps: int = 24,
+) -> tuple[str, list[bool]]:
+    offered: list[bool] = []
+    verbs = [schema for schema, _handler in tools.verbs().values()]
+    offered_names = {
+        str((verb.get("function") or {}).get("name") or "") for verb in verbs
+    }
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        offered.append(tools is not None)
+        turn = len(offered)
+        if tools is None:
+            yield {"type": "delta", "text": "capped"}
+            return
+        if turn > stop_after:
+            yield {"type": "delta", "text": "done"}
+            return
+        name = "run" if turn >= coding_from else "recall"
+        assert name in offered_names
+        yield {
+            "type": "tool_call",
+            "id": f"c{turn}",
+            "name": name,
+            "arguments": json.dumps({"command": f"op-{turn}"}),
+        }
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    loop = AgentLoop(
+        _FakeSettings(),
+        tools=tools,
+        max_tool_steps=max_tool_steps,
+        max_work_steps=max_work_steps,
+    )
+    events = [
+        ev
+        async for ev in loop.run(
+            [{"role": "user", "content": "go"}],
+            verbs,
+            thread_id="t",
+            session_id="s",
+            session_epoch=0,
+            handoff_summary="",
+            pinned_invariants=[],
+        )
+    ]
+    text = "".join(e["text"] for e in events if e.get("type") == "delta")
+    return text, offered
+
+
+@pytest.mark.asyncio
+async def test_coding_loop_survives_more_than_the_chat_cap(monkeypatch):
+    tools = _WorkTools({"run"})
+    text, offered = await _run_work_loop(
+        monkeypatch, tools=tools, stop_after=12
+    )
+
+    assert text == "done"
+    assert len(tools.calls) == 12
+    assert all(offered), offered
+
+
+@pytest.mark.asyncio
+async def test_non_coding_loop_still_stops_at_the_chat_cap(monkeypatch):
+    tools = _WorkTools({"recall"})
+    text, offered = await _run_work_loop(
+        monkeypatch, tools=tools, coding_from=1000
+    )
+
+    assert text == "capped"
+    assert len(tools.calls) == 8
+    assert offered == [True] * 8 + [False]
+
+
+@pytest.mark.asyncio
+async def test_mixed_loop_switches_to_the_work_limit_after_a_coding_call(monkeypatch):
+    tools = _WorkTools({"recall", "run"})
+    text, offered = await _run_work_loop(
+        monkeypatch, tools=tools, coding_from=4, stop_after=12
+    )
+
+    assert text == "done"
+    assert len(tools.calls) == 12
+    assert tools.calls[:3] == ["recall"] * 3
+    assert tools.calls[3:] == ["run"] * 9
+    assert all(offered), offered
+
+
+@pytest.mark.asyncio
+async def test_work_limit_survives_an_approval_pause_and_resume(monkeypatch):
+    class _ApprovalTools(_WorkTools):
+        def requires_approval(self, name: str) -> bool:
+            return name == "recall"
+
+    tools = _ApprovalTools({"recall", "run"})
+    approvals: list[str] = []
+
+    async def gate(name: str, args: dict) -> tuple[bool, str]:
+        approvals.append(name)
+        return False, "ask"
+
+    offered: list[bool] = []
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        offered.append(tools is not None)
+        if tools is None:
+            yield {"type": "delta", "text": "capped"}
+            return
+        if turn == 13:
+            yield {"type": "delta", "text": "done"}
+            return
+        name = "recall" if turn == 2 else "run"
+        yield {
+            "type": "tool_call",
+            "id": f"c{turn}",
+            "name": name,
+            "arguments": json.dumps({"command": f"op-{turn}"}),
+        }
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    loop = AgentLoop(
+        _FakeSettings(),
+        tools=tools,
+        approval_gate=gate,
+        max_tool_steps=8,
+        max_work_steps=24,
+    )
+    verbs = [schema for schema, _handler in tools.verbs().values()]
+    first = [
+        ev
+        async for ev in loop.run(
+            [{"role": "user", "content": "go"}],
+            verbs,
+            thread_id="t",
+            session_id="s",
+            session_epoch=0,
+            handoff_summary="",
+            pinned_invariants=[],
+        )
+    ]
+    assert any(ev.get("type") == "interrupt" for ev in first)
+    assert tools.calls == ["run"]
+    assert approvals == ["recall"]
+
+    rest = [
+        ev
+        async for ev in loop.resume("yes", thread_id="t")
+    ]
+    text = "".join(e["text"] for e in rest if e.get("type") == "delta")
+
+    assert text == "done"
+    assert len(tools.calls) == 12
+    assert tools.calls[:2] == ["run", "recall"]
+    assert all(offered), offered
 
 
 @pytest.mark.asyncio

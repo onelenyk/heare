@@ -427,7 +427,7 @@ async def test_code_during_a_run_steers_and_queues_on_the_same_run(tmp_path):
         await agent.close()
 
 
-async def test_code_interrupt_replaces_the_running_turn(tmp_path):
+async def test_code_interrupt_stops_the_old_run_and_asks_for_a_new_one(tmp_path):
     agent = _fake_agent(tmp_path)
     desk = _Desk()
     runs = hands._Runs(agent)
@@ -436,10 +436,7 @@ async def test_code_interrupt_replaces_the_running_turn(tmp_path):
     try:
         await _until(lambda: desk.seen)
 
-        assert await runs.code("start over", mode="interrupt") \
-            == "Interrupted run run-4."
-        await _until(lambda: any("interrupt · start over" in s for s in desk.seen))
-
+        assert await runs.code("start over", mode="interrupt") is None
         await asyncio.wait({run.task_obj}, timeout=10)
         assert run.state == "stopped"
         assert (await runs.wait(0.1)).startswith("run: run-4\nstate: stopped")

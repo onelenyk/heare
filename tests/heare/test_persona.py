@@ -31,3 +31,16 @@ async def test_the_body_stands_in_the_prompt_with_the_rules_once():
     assert "- панель" in text
     assert "not the Mac's screen" in text and text.count("mcp__*") == 1
 
+
+async def test_the_coding_rules_are_in_the_prompt_and_in_english():
+    text = await persona.prompt()
+    line = next(
+        (ln for ln in text.splitlines() if ln.startswith("Coding:")),
+        "",
+    )
+    assert "read a file before you change it" in line
+    assert "smallest edit" in line
+    assert "run the project's own check" in line
+    assert "report the files you changed and the tests you ran" in line
+    assert "Never say work is done until you have verified it" in line
+    assert line.isascii(), line

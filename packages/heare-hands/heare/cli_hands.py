@@ -503,14 +503,6 @@ class _Runs:
         await self.agent.follow_up(text)
         return f"Queued for after run {run.run_id}."
 
-    async def interrupt_prompt(self, text: str) -> str:
-        """Replace the running turn with one that starts from ``text``."""
-        run = self.active()
-        if run is None or self.agent is None:
-            return "Nothing is running."
-        await self.agent.abort_and_prompt(text)
-        return f"Interrupted run {run.run_id}."
-
     async def interrupt(self) -> str:
         run = self.active()
         if run is None:
@@ -538,14 +530,19 @@ class _Runs:
     async def code(self, task: str, *, mode: str = "steer") -> str | None:
         """``code`` while a run is active: steer, queue, or interrupt.
 
-        None means nothing is active, so the caller may start a run.
+        None means the caller should start a run: nothing was active, or the
+        interrupt stopped the old one and the new task is next.
         """
         if self.active() is None:
             return None
         if mode == "followup":
             return await self.followup(task)
         if mode == "interrupt":
-            return await self.interrupt_prompt(task)
+            # abort_and_prompt acknowledges the replacement but the old run
+            # has already ended; starting from a clean run is the only way
+            # to report the new task's result honestly.
+            await self._cancel(self.active())
+            return None
         return await self.steer(task)
 
 
