@@ -6,6 +6,7 @@ change in settings is heard on the next turn without a restart.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -54,6 +55,11 @@ class Chat:
             approval_gate=approval_gate,
             context_chars=max(16_000, tokens * 4) if tokens else 48_000,
         )
+
+    @property
+    def recovered_runs(self) -> list[dict[str, Any]]:
+        """Runs a previous process left mid-flight, marked interrupted."""
+        return list(getattr(self._runtime, "_recovered", []))
 
     def add_stream_rule(self, rule: StreamRule) -> None:
         """Register an additional TTSR stream guardrail."""
@@ -139,7 +145,9 @@ class Chat:
                     )
                 ]
         ttsr_retried = False
-        for attempt in (1, 2):
+        retries = max(1, int(getattr(self._settings, "llm_retries", 2) or 2))
+        backoff = max(0.0, float(getattr(self._settings, "llm_retry_backoff", 0.25) or 0.0))
+        for attempt in range(1, retries + 1):
             started = False
             guard = StreamGuard(
                 rules=self._stream_rules,
@@ -196,9 +204,15 @@ class Chat:
                     continue
                 return
             except (httpx.TransportError, httpx.HTTPStatusError) as exc:
-                if started or attempt == 2:
+                if started or attempt == retries:
                     raise
-                logger.warning("model connection failed (%s) — trying once more", exc)
+                delay = backoff * (2 ** (attempt - 1))
+                logger.warning(
+                    "model connection failed (%s) — retry %s/%s in %.2fs",
+                    exc, attempt, retries, delay,
+                )
+                if delay:
+                    await asyncio.sleep(delay)
 
     async def resume(
         self, answer: Any, *, thread_id: str | None = None

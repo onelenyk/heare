@@ -1044,3 +1044,49 @@ async def test_a_paused_run_survives_a_new_loop(monkeypatch, tmp_path):
     resumed = [ev async for ev in second.resume(True, thread_id="default:0")]
     assert "".join(ev["text"] for ev in resumed if ev["type"] == "delta") == "Done."
     assert tools.calls == [("delegate", {"query": "x"})]
+
+
+def test_a_run_left_running_is_recovered_as_interrupted(tmp_path):
+    from heare.reactive.agent.journal import RunJournal
+
+    db = tmp_path / "journal.sqlite"
+    first = RunJournal(db)
+    first.start("thread-1", "thread-1", "s1", "work")
+    second = RunJournal(db)
+    recovered = second.recover()
+
+    assert recovered[0]["run_id"] == "thread-1"
+    assert second.get("thread-1")["status"] == "interrupted"
+
+
+@pytest.mark.asyncio
+async def test_a_model_stream_is_retried_with_backoff(monkeypatch):
+    calls = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.TransportError("dropped")
+        yield {"type": "delta", "text": "ok"}
+
+    class _RetrySettings(_FakeSettings):
+        llm_retries = 2
+        llm_retry_backoff = 0.0
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_RetrySettings())
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], [])]
+
+    assert "".join(ev["text"] for ev in events if ev["type"] == "delta") == "ok"
+    assert calls == 2
+
+
+def test_chat_reports_runs_left_by_a_dead_process(tmp_path):
+    from heare.reactive.agent.journal import RunJournal
+
+    db = tmp_path / "journal.sqlite"
+    RunJournal(db).start("thread-2", "thread-2", "s2", "work")
+    chat = Chat(_FakeSettings(), checkpoint_db=db)
+
+    assert chat.recovered_runs[0]["run_id"] == "thread-2"

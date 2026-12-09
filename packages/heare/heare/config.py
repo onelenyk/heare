@@ -65,6 +65,10 @@ DEFAULTS = {
     # Who weighs an action in «normal»; blank: the one that writes tasks.
     "judge_provider": "",
     "context_tokens": 6000,
+    # A model stream that dies before the first word is tried again with
+    # exponential backoff; once a word is spoken, a break is a break.
+    "llm_retries": 2,
+    "llm_retry_backoff": 0.25,
     # Proactivity has brakes: no unsolicited news at night, and only this
     # many news intents a day. Reminders the person asked for are exempt.
     "quiet_from": "22:00",

@@ -26,6 +26,7 @@ from heare.reactive.agent.graph_state import (
     prune_tool_results,
     split_system_context,
 )
+from heare.reactive.agent.journal import RunJournal
 from heare.reactive.agent.llm import resolve_llm, stream_chat_events
 from heare.reactive.agent.ttsr import StreamGuard
 
@@ -223,6 +224,8 @@ class AgentLoop:
     ) -> None:
         self._settings = settings
         self._paused_store = _PausedStore(checkpoint_db) if checkpoint_db else None
+        self._journal = RunJournal(checkpoint_db) if checkpoint_db else None
+        self._recovered = self._journal.recover() if self._journal is not None else []
         self._context_chars = max(8_000, int(context_chars or 0))
         self._provider = provider
         self._tools = tools
@@ -447,6 +450,8 @@ class AgentLoop:
             saw_tools = True
             if not work:
                 work = any(is_coding_tool(str(tc.get("name") or "")) for tc in tool_calls)
+            if work and self._journal is not None:
+                self._journal.start(thread_id, thread_id, session_id, toolset)
 
             verbs_map = self._verbs_map(toolset)
             internal_calls = [
@@ -491,6 +496,8 @@ class AgentLoop:
                             work=work,
                         )
                         self._remember_paused(thread_id, paused)
+                        if work and self._journal is not None:
+                            self._journal.update(thread_id, status="paused")
                         yield {
                             "type": "interrupt",
                             "thread_id": thread_id,
@@ -531,6 +538,8 @@ class AgentLoop:
                 self._max_work_steps if work else self._max_tool_steps
             )
 
+        if work and self._journal is not None:
+            self._journal.update(thread_id, status="done")
         handoff = self._maybe_handoff(
             wire_messages,
             session_epoch=session_epoch,
@@ -737,6 +746,8 @@ class AgentLoop:
             paused = self._paused_store.load(thread_id)
         if paused is None:
             return
+        if self._journal is not None:
+            self._journal.update(thread_id, status="running")
         verbs_map = self._verbs_map(paused.toolset)
         internal_calls = paused.internal_calls
         external_calls = paused.external_calls

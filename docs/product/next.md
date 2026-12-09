@@ -22,7 +22,7 @@
 - **P2 — власний work mode:** той самий агентний `AgentLoop` отримує `toolset="work"` і нативні інструменти (`read/write/edit/apply_patch/glob/grep/run/git/verify/review`).
 - **P3–P4 — дозволи, верифікація, evals:** сесійні гранти й restricted paths, результат із тестами й diff, native review.
 - **P5a — контекст і стійкість:** mid-turn pruning tool-результатів із збереженням шляхів/команд/помилок; paused-run у SQLite, тож дозвіл переживає рестарт мозку.
-- **P5b — решта:** fallback провайдера, політика retry/backoff, `Run`-журнал і відновлення довгого ходу після падіння частини.
+- **P5b — зроблено:** retry/backoff для модельного стріму; `RunJournal` у SQLite позначає залишений `running`-хід як `interrupted` і `Chat.recovered_runs` його віддає. Лишився fallback провайдера.
 - **E4 — зроблено:** `omp`-пакет, тести й документацію видалено/архівовано.
 - **M0–M5 — orchestrator / subagents / swarm:** див. [multi-agent.md](multi-agent.md); read-only scouts спершу, write-workers у worktree — після P3, swarm — лише після виміряного speedup.
 
