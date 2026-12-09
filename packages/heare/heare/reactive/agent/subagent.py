@@ -224,6 +224,8 @@ class WorkspaceTools:
 
             async def guarded(args: dict, _run=run, _name=name) -> str:
                 args = dict(args)
+                if _name in ("run", "verify", "apply_patch", "git_diff"):
+                    args.setdefault("cwd", str(self._root))
                 for key in ("path", "cwd", "file", "target"):
                     if key in args and args[key]:
                         try:
@@ -262,7 +264,7 @@ def _diff_files(root: Path) -> list[dict[str, Any]]:
             return
         for line in stat.stdout.splitlines():
             added, removed, path = (line.split("\t") + ["", "", ""])[:3]
-            if not path:
+            if not path or _NOISE.search(path):
                 continue
             patch = _git(root, *patch_args, "--", path).stdout
             found = files.setdefault(path, {"file": path, "additions": 0,
@@ -276,7 +278,7 @@ def _diff_files(root: Path) -> list[dict[str, Any]]:
     untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", ":/")
     if untracked.returncode == 0:
         for path in untracked.stdout.splitlines():
-            if not path:
+            if not path or _NOISE.search(path):
                 continue
             patch = _git(root, "diff", "--no-index", "--", "/dev/null", path).stdout
             files[path] = {"file": path, "additions": 0, "deletions": 0, "patch": patch}
@@ -317,13 +319,15 @@ async def run_worker(
                          max_work_steps=max(1, brief.budget.steps))
         messages = [
             {"role": "system", "content": (
-                "You are a worker in an isolated git worktree. Make the change, "
-                "run the project's check, and answer briefly. Do not touch paths "
-                "outside this worktree."
+                "You are a worker in an isolated git worktree at "
+                f"{worktree}. Make the change, run the project's check, and "
+                "answer briefly. Use relative paths; do not touch paths outside "
+                "this worktree."
             )},
             {"role": "user", "content": brief.prompt()},
         ]
         text: list[str] = []
+        usage = {"input": 0, "output": 0, "cost": 0.0}
         async for event in loop.run(
             messages, verbs,
             thread_id=f"worker:{rid}", session_id=f"worker:{rid}", session_epoch=0,
@@ -331,6 +335,11 @@ async def run_worker(
         ):
             if event.get("type") == "delta":
                 text.append(str(event.get("text") or ""))
+            elif event.get("type") == "usage":
+                usage["input"] += int(event.get("input_tokens") or 0)
+                usage["output"] += int(event.get("output_tokens") or 0)
+                if event.get("cost_usd") is not None:
+                    usage["cost"] += float(event.get("cost_usd") or 0.0)
         files = await asyncio.to_thread(_diff_files, worktree)
         patch = "".join(str(found.get("patch") or "") for found in files)
         result = AgentResult(
@@ -339,6 +348,7 @@ async def run_worker(
             summary="".join(text).strip() or "The worker finished without a summary.",
             files=files,
             artifacts=[patch] if patch else [],
+            usage=usage,
         )
     except Exception as exc:  # noqa: BLE001 — a worker failure is a result
         result = AgentResult(role=brief.role, status="failed", summary=f"Failed: {exc}")

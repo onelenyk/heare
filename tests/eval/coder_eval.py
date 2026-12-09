@@ -38,7 +38,14 @@ from heare.reactive.agent.loop import AgentLoop
 TOOL_NAMES = ("read_file", "write_file", "edit_file", "glob", "grep", "run", "verify")
 _READ_TOOLS = frozenset({"read_file", "glob", "grep"})
 _SCHEMAS = {
-    skill["name"]: skill
+    skill["name"]: {
+        "type": "function",
+        "function": {
+            "name": skill["name"],
+            "description": skill.get("about", ""),
+            "parameters": skill["params"],
+        },
+    }
     for skill in native_hands._NATIVE_SKILLS
     if skill["name"] in TOOL_NAMES
 }
@@ -145,17 +152,7 @@ class NativeTools:
         }
 
     def verb_list(self) -> list[dict[str, Any]]:
-        return [
-            {
-                "type": "function",
-                "function": {
-                    "name": skill["name"],
-                    "description": skill.get("about", ""),
-                    "parameters": skill["params"],
-                },
-            }
-            for skill in (_SCHEMAS[name] for name in TOOL_NAMES)
-        ]
+        return [_SCHEMAS[name] for name in TOOL_NAMES]
 
     def acknowledging(self) -> set[str]:
         return set(TOOL_NAMES)
