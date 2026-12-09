@@ -12,7 +12,7 @@ plugins {
 val repo = rootDir.resolve("../..")
 val words = layout.buildDirectory.dir("generated/words")
 val makeWords by tasks.registering(Exec::class) {
-    val po = repo.resolve("packages/heare-core/heare/core/locale/uk/LC_MESSAGES/heare.po")
+    val po = repo.resolve("packages/heare/heare/core/locale/uk/LC_MESSAGES/heare.po")
     inputs.file(po.resolveSibling("heare.mo"))
     outputs.dir(words)
     commandLine("python3", repo.resolve("scripts/po_strings.py"), po, words.get().file("words/uk.json").asFile)
