@@ -212,7 +212,7 @@ def _int_arg(raw: object, default: int, lo: int, hi: int) -> int:
     try:
         val = int(raw)  # type: ignore[arg-type] — untrusted model argument
     except (TypeError, ValueError):
-        return default
+        return min(max(default, lo), hi)
     return min(max(val, lo), hi)
 
 

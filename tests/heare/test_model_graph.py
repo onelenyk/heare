@@ -938,3 +938,65 @@ async def test_a_brain_approved_native_write_still_pauses(monkeypatch):
     rest = [ev async for ev in loop.resume("yes", thread_id="t")]
     assert tools.calls == [{"path": "~/notes.txt", "content": "hi"}]
     assert "".join(ev["text"] for ev in rest if ev.get("type") == "delta") == "done"
+
+
+@pytest.mark.asyncio
+async def test_tool_phase_without_words_gets_one_final_answer(monkeypatch):
+    turns: list[object] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        turns.append(tools)
+        if len(turns) == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "recall", "arguments": '{"query": "x"}'}
+        elif len(turns) == 2:
+            return
+        else:
+            assert tools is None
+            assert any(
+                m.get("role") == "user"
+                and "tool phase ended without an answer" in str(m.get("content") or "")
+                for m in messages
+            )
+            yield {"type": "delta", "text": "Done from the result."}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_FakeSettings(), tools=_FakeTools(lookup_names={"recall"}))
+    verbs = [{"type": "function", "function": {"name": "recall"}}]
+
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], verbs)]
+    assert "".join(e["text"] for e in events if e["type"] == "delta") == "Done from the result."
+    assert len(turns) == 3 and turns[-1] is None
+
+
+@pytest.mark.asyncio
+async def test_final_answer_names_a_failed_tool(monkeypatch):
+    turns: list[object] = []
+
+    class _FailingTools(_FakeTools):
+        def verbs(self):
+            async def _boom(args: dict) -> str:
+                raise RuntimeError("disk full")
+
+            return {"recall": ({"type": "function", "function": {"name": "recall"}}, _boom)}
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        turns.append(tools)
+        if len(turns) == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "recall", "arguments": "{}"}
+        elif len(turns) == 2:
+            return
+        else:
+            note = next(
+                str(m.get("content") or "")
+                for m in messages
+                if m.get("role") == "user" and "tool phase ended" in str(m.get("content") or "")
+            )
+            assert "recall" in note and "failed" in note and "do not claim success" in note
+            yield {"type": "delta", "text": "The recall tool failed: disk full."}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_FakeSettings(), tools=_FailingTools(lookup_names={"recall"}))
+    verbs = [{"type": "function", "function": {"name": "recall"}}]
+
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], verbs)]
+    assert "failed" in "".join(e["text"] for e in events if e["type"] == "delta")

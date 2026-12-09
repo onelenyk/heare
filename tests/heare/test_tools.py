@@ -366,6 +366,13 @@ async def test_native_hands_read_skills(tmp_path):
     assert "2: beta target" in out_read
     assert "1: alpha" not in out_read
 
+    # Without an explicit end, a short file must not overrun its last line.
+    ok_default, out_default = await native_hands.run_direct_skill(
+        {"path": str(sample)}, "read_file"
+    )
+    assert ok_default is True
+    assert "1: alpha" in out_default and "3: gamma" in out_default
+
     ok_grep, out_grep = await native_hands.run_direct_skill(
         {"pattern": "target", "path": str(tmp_path)}, "grep"
     )

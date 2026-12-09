@@ -98,6 +98,20 @@ def _recent_tool_calls(messages: list[dict[str, Any]]) -> list[tuple[str, str]]:
     return recent
 
 
+def _failed_tool_names(messages: list[dict[str, Any]]) -> list[str]:
+    """Tools whose result is a failure, so a final answer cannot claim done."""
+    failed: list[str] = []
+    for msg in messages:
+        if msg.get("role") != "tool":
+            continue
+        content = str(msg.get("content") or "")
+        if content.startswith("Tool ") and " failed:" in content:
+            name = content[5:].split(" failed:", 1)[0]
+            if name and name not in failed:
+                failed.append(name)
+    return failed
+
+
 def _assistant_tool_call_msg(text: str, tool_calls: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "role": "assistant",
@@ -319,6 +333,9 @@ class AgentLoop:
         force_answer: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
         started_stream = False
+        saw_tools = False
+        finalized = False
+        failed_tools = _failed_tool_names(wire_messages)
         while True:
             cfg = resolve_llm(self._settings, self._provider)
             offered = None if force_answer else (verbs or None)
@@ -349,8 +366,30 @@ class AgentLoop:
             if not tool_calls or force_answer:
                 if assistant_text:
                     wire_messages.append({"role": "assistant", "content": assistant_text})
+                    break
+                # A tool phase that ends with no words must not become an
+                # empty turn. Ask once with tools withdrawn; a failure is
+                # named so the model cannot answer as if it succeeded.
+                if saw_tools and not finalized:
+                    finalized = True
+                    note = (
+                        "The tool phase ended without an answer. Answer now from "
+                        "the tool results."
+                    )
+                    if failed_tools:
+                        note += (
+                            " These tools failed: "
+                            + ", ".join(failed_tools)
+                            + ". Report the failure; do not claim success."
+                        )
+                    else:
+                        note += " If the work is not verified, say so."
+                    wire_messages.append({"role": "user", "content": note})
+                    force_answer = True
+                    continue
                 break
 
+            saw_tools = True
             if not work:
                 work = any(is_coding_tool(str(tc.get("name") or "")) for tc in tool_calls)
 
@@ -408,7 +447,7 @@ class AgentLoop:
                         }
                         return
 
-            tool_msgs, step_acted, step_force = await self._execute_internal_batch(
+            tool_msgs, step_acted, step_force, step_failed = await self._execute_internal_batch(
                 wire_messages=wire_messages,
                 internal_calls=internal_calls,
                 verbs_map=verbs_map,
@@ -416,6 +455,7 @@ class AgentLoop:
                 session_id=session_id,
             )
             acted = acted or step_acted
+            failed_tools.extend(name for name in step_failed if name not in failed_tools)
             if step_acted:
                 yield {"type": "acted"}
 
@@ -474,7 +514,7 @@ class AgentLoop:
         verbs_map: dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]],
         declined_ids: dict[str, str],
         session_id: str,
-    ) -> tuple[list[dict[str, Any]], bool, bool]:
+    ) -> tuple[list[dict[str, Any]], bool, bool, list[str]]:
         recent = _recent_tool_calls(wire_messages)
         acknowledging = self._tools.acknowledging() if self._tools is not None else set()
         force_answer = False
@@ -534,28 +574,42 @@ class AgentLoop:
             call_id: str,
             args: dict[str, Any],
             handler: Callable[[dict], Awaitable[str]],
-        ) -> tuple[int, dict[str, Any]]:
+        ) -> tuple[int, dict[str, Any], str | None]:
+            failed: str | None = None
             try:
                 result = str(await handler(args))
             except Exception as exc:
                 logger.exception("tool %s failed", name)
                 result = f"Tool {name} failed: {exc}"
+                failed = name
+            if result.startswith("Tool ") and " failed:" in result:
+                failed = name
             return idx, {
                 "role": "tool",
                 "tool_call_id": call_id,
                 "name": name,
                 "content": result,
-            }
+            }, failed
 
+        failures: list[str] = []
         if len(pending_runs) == 1:
-            idx, msg = await _exec_one(*pending_runs[0])
+            idx, msg, failed = await _exec_one(*pending_runs[0])
             results_by_idx[idx] = msg
+            if failed:
+                failures.append(failed)
         elif pending_runs:
             done = await asyncio.gather(*(_exec_one(*item) for item in pending_runs))
-            for idx, msg in done:
+            for idx, msg, failed in done:
                 results_by_idx[idx] = msg
+                if failed:
+                    failures.append(failed)
 
-        return [results_by_idx[i] for i in range(1, len(internal_calls) + 1)], acted, force_answer
+        return (
+            [results_by_idx[i] for i in range(1, len(internal_calls) + 1)],
+            acted,
+            force_answer,
+            failures,
+        )
 
     async def run(
         self,
@@ -651,7 +705,7 @@ class AgentLoop:
                     }
                     return
 
-        tool_msgs, step_acted, step_force = await self._execute_internal_batch(
+        tool_msgs, step_acted, step_force, _step_failed = await self._execute_internal_batch(
             wire_messages=paused.wire_messages,
             internal_calls=internal_calls,
             verbs_map=verbs_map,

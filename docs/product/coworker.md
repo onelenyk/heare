@@ -675,6 +675,15 @@ abort; смерть процесу; повторний `wait` після рес�
 `failed`, не `done`; native проходить більшість eval-набору; `omp` доступний
 як fallback.
 
+**P4a (зроблено):** tool-free finalization в `AgentLoop` — порожній
+tool-хід отримує один виклик без тулів; якщо тул упав, у фінальній підказці
+названо його і заборонено «готово». Eval-каркас:
+`tests/eval/coder_eval.py` — 3 засіяні репо (bug, test repair, feature),
+native-адаптер, `success/steps/seconds/verified/false_success`, offline за
+замовчуванням і `--live` для реальної моделі. **P4b:** `tests`/`verified` у
+`Run.result`, повний diff з accept/reject/rerun, порівняння native vs omp і
+`work_executor`.
+
 ### P5 — Контекст і стійкість (3–5 днів)
 
 - токен-бюджет і mid-turn компресія для work loop;
