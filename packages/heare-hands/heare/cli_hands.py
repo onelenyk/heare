@@ -624,6 +624,29 @@ class _SkillDesk:
         return str(answer.json().get("answer") or "")
 
 
+async def _verify(cwd: Path, command: str, limit: float = 300.0) -> tuple[list[dict], bool, str]:
+    """Run the project's own check; its exit and tail are the run's evidence."""
+    try:
+        process = await asyncio.create_subprocess_shell(
+            command, cwd=str(cwd), stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+        )
+    except OSError as exc:
+        return [{"command": command, "exit": -1, "tail": str(exc)}], False, str(exc)
+    try:
+        said, _ = await asyncio.wait_for(process.communicate(), limit)
+    except TimeoutError:
+        process.kill()
+        said, _ = await process.communicate()
+        tail = said.decode("utf-8", "replace")[-2000:]
+        return ([{"command": command, "exit": -1,
+                  "tail": f"timed out after {int(limit)} s"}],
+                False, tail)
+    code = int(process.returncode if process.returncode is not None else -1)
+    tail = said.decode("utf-8", "replace")[-2000:]
+    return [{"command": command, "exit": code, "tail": tail}], code == 0, tail
+
+
 async def _taken_changes(agent: Agent, show) -> tuple[list[dict], str]:
     """What the task changed, and one sentence to say about it."""
     found = await agent.changes()
@@ -929,6 +952,20 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
                 status = "failed"
                 out = f"Failed: {exc}"
                 await _shown_changes(agent, show)
+            else:
+                if status == "done":
+                    check = str(getattr(settings, "verify_command", "") or "").strip()
+                    if check:
+                        cwd = Path(str(getattr(settings, "executor_cwd", "") or ".")).expanduser()
+                        try:
+                            tests, verified, evidence = await _verify(cwd, check)
+                        except Exception as exc:  # noqa: BLE001 — a broken check is a failure
+                            tests, verified, evidence = [], False, str(exc)
+                        run.result["tests"] = tests
+                        run.result["verified"] = verified
+                        if not verified:
+                            status = "failed"
+                            out = f"{out}\nVerification failed: {evidence}".strip()
             finally:
                 screen.end(status, out)
                 run.state = status

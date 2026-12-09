@@ -378,3 +378,12 @@ async def test_native_hands_read_skills(tmp_path):
     )
     assert ok_grep is True
     assert "hello.txt:2: beta target" in out_grep
+
+    ok_verify, out_verify = await native_hands.run_direct_skill(
+        {"command": "true", "cwd": str(tmp_path)}, "verify"
+    )
+    assert ok_verify is True and "exit: 0" in out_verify
+    ok_bad, out_bad = await native_hands.run_direct_skill(
+        {"command": "false", "cwd": str(tmp_path)}, "verify"
+    )
+    assert ok_bad is False and "exit: 1" in out_bad

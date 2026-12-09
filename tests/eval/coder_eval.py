@@ -35,7 +35,7 @@ from heare.native_hands import run_direct_skill
 from heare.reactive.agent import loop as agent_loop
 from heare.reactive.agent.loop import AgentLoop
 
-TOOL_NAMES = ("read_file", "write_file", "edit_file", "glob", "grep", "run")
+TOOL_NAMES = ("read_file", "write_file", "edit_file", "glob", "grep", "run", "verify")
 _READ_TOOLS = frozenset({"read_file", "glob", "grep"})
 _SCHEMAS = {
     skill["name"]: skill
@@ -118,13 +118,13 @@ class NativeTools:
             args["path"] = str(self._resolve(args.get("path")))
         elif name in ("glob", "grep"):
             args["path"] = str(self._resolve(args.get("path"), optional=True))
-        elif name == "run":
+        elif name in ("run", "verify"):
             args["cwd"] = str(self._resolve(args.get("cwd"), optional=True))
         return args
 
     async def _call(self, name: str, args: dict[str, Any]) -> str:
         self.calls.append(name)
-        if name == "run":
+        if name in ("run", "verify"):
             # A same-size edit within one second otherwise resurrects a stale
             # .pyc: the source mtime and size both look unchanged to Python.
             _clear_caches(self.cwd)

@@ -680,9 +680,13 @@ tool-хід отримує один виклик без тулів; якщо т�
 названо його і заборонено «готово». Eval-каркас:
 `tests/eval/coder_eval.py` — 3 засіяні репо (bug, test repair, feature),
 native-адаптер, `success/steps/seconds/verified/false_success`, offline за
-замовчуванням і `--live` для реальної моделі. **P4b:** `tests`/`verified` у
-`Run.result`, повний diff з accept/reject/rerun, порівняння native vs omp і
-`work_executor`.
+замовчуванням і `--live` для реальної моделі.
+
+**P4b (частково):** native-скіл `verify` повертає команду, exit і хвіст
+виводу як доказ; `verify_command` у Settings змушує omp-хід після «done»
+прогнати перевірку, покласти `tests`/`verified` у `Run.result` і перевести
+хід у `failed`, якщо перевірка не пройшла. Ще лишились повний diff з
+accept/reject/rerun, порівняння native vs omp і `work_executor`.
 
 ### P5 — Контекст і стійкість (3–5 днів)
 

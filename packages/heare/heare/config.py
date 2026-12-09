@@ -75,6 +75,9 @@ DEFAULTS = {
     # Where agents work. Never the home folder: on 12 October an agent
     # left files in four places there.
     "executor_cwd": Path.home() / "heare-work",
+    # The project's own check, run after a successful coding task; empty
+    # means the run has no machine-checked evidence and verified stays false.
+    "verify_command": "",
     "context_tokens": 6000,
     # Proactivity has brakes: no unsolicited news at night, and only this
     # many news intents a day. Reminders the person asked for are exempt.

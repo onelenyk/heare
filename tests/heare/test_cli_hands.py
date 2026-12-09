@@ -478,3 +478,13 @@ async def test_interrupt_cancels_the_run_and_names_it(tmp_path):
         assert await runs.interrupt() == "No task is running."
     finally:
         await agent.close()
+
+
+async def test_verify_records_the_exit_and_the_tail(tmp_path):
+    tests, ok, tail = await hands._verify(tmp_path, "true")
+    assert ok is True
+    assert tests[0]["command"] == "true" and tests[0]["exit"] == 0
+
+    tests, ok, tail = await hands._verify(tmp_path, "false")
+    assert ok is False
+    assert tests[0]["exit"] == 1

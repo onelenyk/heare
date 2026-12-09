@@ -202,9 +202,27 @@ _GIT_DIFF_SKILL = {
     },
 }
 
-_NATIVE_SKILLS = [_RUN_SKILL, _READ_FILE_SKILL, _WRITE_FILE_SKILL, _EDIT_FILE_SKILL,
-                  _APPLY_PATCH_SKILL, _GLOB_SKILL, _LIST_DIR_SKILL, _GREP_SKILL,
-                  _GIT_DIFF_SKILL]
+_VERIFY_SKILL = {
+    "name": "verify",
+    "about": "Run the project's own check command and return its exit code and output as evidence.",
+    "effect": "change",
+    "tier": "exec",
+    "approval": "brain",
+    "within": 30.0,
+    "params": {
+        "type": "object",
+        "required": ["command"],
+        "properties": {
+            "command": {"type": "string", "description": "The check command, e.g. make check or pytest -q."},
+            "cwd": {"type": "string", "description": "Project folder; ~ is home."},
+            "timeout": {"type": "integer", "description": "Optional timeout in seconds (1..600, default 300)."},
+        },
+    },
+}
+
+_NATIVE_SKILLS = [_RUN_SKILL, _VERIFY_SKILL, _READ_FILE_SKILL, _WRITE_FILE_SKILL,
+                  _EDIT_FILE_SKILL, _APPLY_PATCH_SKILL, _GLOB_SKILL, _LIST_DIR_SKILL,
+                  _GREP_SKILL, _GIT_DIFF_SKILL]
 _SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".mypy_cache", ".ruff_cache"}
 
 
@@ -331,6 +349,28 @@ async def _shell(command: str, cwd: Path, limit: float) -> str:
     text = _capped(said.decode("utf-8", "replace"))
     tail = f"\n{text}" if text else ""
     return f"$ {command}\nexit {process.returncode}{tail}"
+
+
+async def _verify_skill(args: dict) -> tuple[bool, str]:
+    """Run a check command; the exit code is the verdict, the output the evidence."""
+    command = str(args.get("command") or "").strip()
+    if not command:
+        return False, "Failed: no command."
+    banned = refused(command)
+    if banned:
+        return False, f"Not done: {banned} is never run by the hands."
+    cwd = _folder(args.get("cwd"))
+    if cwd is None:
+        return False, f"Failed: no such folder: {str(args.get('cwd'))[:200]}"
+    result = await _shell(command, cwd, _limit(args.get("timeout")))
+    if result.startswith(("Failed:", "Not done:")):
+        return False, result
+    match = re.search(r"^exit (-?\d+)$", result, re.MULTILINE)
+    code = int(match.group(1)) if match else -1
+    output = result.split("\n", 2)[2] if result.count("\n") >= 2 else ""
+    tail = _capped(output)[-4000:]
+    said = f"verify: {command}\nexit: {code}" + (f"\n{tail}" if tail else "")
+    return code == 0, said
 
 
 def _read_file_skill(args: dict) -> tuple[bool, str]:
@@ -590,6 +630,8 @@ async def run_direct_skill(args: dict, name: str = "run") -> tuple[bool, str]:
         return await asyncio.to_thread(_list_dir_skill, args)
     if name == "grep":
         return await asyncio.to_thread(_grep_skill, args)
+    if name == "verify":
+        return await _verify_skill(args)
     if name != "run":
         return False, f"unknown skill: {name}"
     command = str(args.get("command") or "").strip()
