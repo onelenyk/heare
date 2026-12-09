@@ -21,6 +21,10 @@ from heare.reactive.agent.loop import AgentLoop
 from heare.reactive.agent.run_store import Run, RunStore
 
 _READ_ONLY_NAMES = frozenset({"subagent", "scouts"})
+_NOISE = re.compile(
+    r"(^|/)(__pycache__|node_modules|\.venv|venv|\.git|\.mypy_cache|"
+    r"\.pytest_cache|\.ruff_cache|\.idea)(/|$)|\\.(pyc|pyo|so|dylib)$"
+)
 _SECRET = re.compile(
     r"(^|[/\\])(\.ssh|\.aws|\.gnupg|\.env(?:\.[\w.-]+)?|id_rsa|id_ed25519|"
     r"Library/Keychains)([/\\]|$)|(^|[/\\])\.heare[/\\](machine|memory)([/\\]|$)",

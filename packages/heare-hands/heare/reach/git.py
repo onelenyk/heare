@@ -6,8 +6,14 @@ show and undo a diff without pulling the CLI agent in.
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
+
+_NOISE = re.compile(
+    r"(^|/)(__pycache__|node_modules|\.venv|venv|\.git|\.mypy_cache|"
+    r"\.pytest_cache|\.ruff_cache|\.idea)(/|$)|\\.(pyc|pyo|so|dylib)$"
+)
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
@@ -31,7 +37,7 @@ def git_changes(cwd: Path) -> list[dict]:
                 return
             for line in stat.stdout.splitlines():
                 added, removed, path = (line.split("\t") + ["", "", ""])[:3]
-                if not path:
+                if not path or _NOISE.search(path):
                     continue
                 patch = _git(cwd, *patch_args, "--", path).stdout
                 found = files.setdefault(path, {
@@ -47,7 +53,7 @@ def git_changes(cwd: Path) -> list[dict]:
         untracked = _git(cwd, "ls-files", "--others", "--exclude-standard", "--", ":/")
         if untracked.returncode == 0:
             for path in untracked.stdout.splitlines():
-                if not path:
+                if not path or _NOISE.search(path):
                     continue
                 num = _git(cwd, "diff", "--no-index", "--numstat", "--", "/dev/null", path)
                 added = 0

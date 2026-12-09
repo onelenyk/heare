@@ -37,3 +37,22 @@ def test_recovery_fails_a_run_whose_lease_is_stale(tmp_path):
     assert failed == ["root"]
     assert store.get("root").state == "failed"
     assert store.get("live").state == "running"
+
+
+def test_git_changes_ignore_caches_and_bytecode(tmp_path):
+    import subprocess
+
+    from heare.reach.git import git_changes
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("x = 1\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                  "commit", "-q", "-m", "seed"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    (repo / "calc.py").write_text("x = 2\n")
+    (repo / "__pycache__").mkdir()
+    (repo / "__pycache__" / "calc.pyc").write_bytes(b"\0binary")
+
+    assert [item["file"] for item in git_changes(repo)] == ["calc.py"]
