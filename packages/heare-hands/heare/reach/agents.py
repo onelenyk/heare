@@ -318,6 +318,10 @@ class Agent:
             self._activity = time.monotonic()
 
     @property
+    def cwd(self) -> Path:
+        return self._cwd
+
+    @property
     def last_session(self) -> str:
         return self._last
 

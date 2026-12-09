@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 23:27+0200\n"
+"POT-Creation-Date: 2026-12-09 23:33+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -879,6 +879,9 @@ msgstr ""
 
 msgid "the app could not install the new version"
 msgstr ""
+
+msgid "Done."
+msgstr "Done."
 
 msgid "waiting"
 msgstr ""
@@ -2643,12 +2646,21 @@ msgstr ""
 msgid "Changed: +{added} −{removed}."
 msgstr ""
 
+msgid "Accept, reject, or rerun?"
+msgstr "Accept, reject, or rerun?"
+
 msgid "Changes"
 msgstr ""
 
 #, python-brace-format
 msgid "… and {count} more"
 msgstr ""
+
+msgid "Accept"
+msgstr "Accept"
+
+msgid "Rerun"
+msgstr "Rerun"
 
 #, python-brace-format
 msgid "agent: {said}"

@@ -21,6 +21,7 @@ def test_hands_skills_say_what_they_do_and_who_asks():
     meta = {s["name"]: (s.get("tier"), s.get("approval")) for s in hands._CLI_SKILLS}
     assert meta == {
         "code": ("exec", "part"),
+        "review": ("write", "brain"),
         "steer": ("exec", "part"),
         "followup": ("exec", "part"),
         "interrupt": ("exec", "part"),
@@ -488,3 +489,36 @@ async def test_verify_records_the_exit_and_the_tail(tmp_path):
     tests, ok, tail = await hands._verify(tmp_path, "false")
     assert ok is False
     assert tests[0]["exit"] == 1
+
+
+async def test_review_rejects_the_exact_patch_and_accepts_without_touching(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    subprocess.run(
+        ["git", "-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+         "init", "-q"], cwd=repo, check=True,
+    )
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+         "commit", "-q", "-m", "seed"], cwd=repo, check=True,
+    )
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+    found = agents._git_changes(repo)
+    run = hands._Run(run_id="run-7", task="fix", state="done", changes=found)
+    runs = hands._Runs(_fake_agent(repo))
+    runs.run = run
+
+    assert "Accepted" in await runs.review("accept", "run-7")
+    # Rejecting a different run must not touch this one.
+    assert "No run" in await runs.review("reject", "run-8")
+    assert "def add(a, b):\n    return a + b\n" == (repo / "calc.py").read_text()
+
+    assert "reverted" in await runs.review("reject", "run-7")
+    assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"
+    assert run.result["review"] == "rejected" and run.result["verified"] is False

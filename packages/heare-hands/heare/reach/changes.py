@@ -17,8 +17,9 @@ from heare.core.i18n import _
 # How many files are listed and patched in full; the rest are counted. A
 # card is drawn in the chat, not scrolled like a terminal.
 FILES = 6
-# Of one patch: a change that fits is shown whole, a huge one is cut.
-PATCH_CHARS = 1800
+# The card shows the whole diff; this only keeps one pathological patch
+# from exceeding the page's own card limit.
+PATCH_CHARS = 120_000
 
 # What a person does not want to see as «work»: caches, dependencies, and
 # files that changed in name only (built bytecode, a lock's mtime).
@@ -49,7 +50,7 @@ def totals(files: list[dict]) -> tuple[int, int]:
     return added, removed
 
 
-def said(files: list[dict]) -> str:
+def said(files: list[dict], *, review: bool = False) -> str:
     """One sentence, fit to be heard: what changed and by how much."""
     files = relevant(files)
     if not files:
@@ -57,13 +58,17 @@ def said(files: list[dict]) -> str:
     added, removed = totals(files)
     if len(files) == 1:
         name = Path(str(files[0].get("file") or "")).name
-        return _("Changed {name}: +{added} −{removed}.").format(
+        text = _("Changed {name}: +{added} −{removed}.").format(
             name=name, added=added, removed=removed)
-    # No count in the spoken line: a number before a noun needs the case to
-    # agree, and a voice that says «2 файлів» is worse than one that does not
-    # count. The card has the count.
-    return _("Changed: +{added} −{removed}.").format(
-        added=added, removed=removed)
+    else:
+        # No count in the spoken line: a number before a noun needs the case
+        # to agree, and a voice that says «2 файлів» is worse than one that
+        # does not count. The card has the count.
+        text = _("Changed: +{added} −{removed}.").format(
+            added=added, removed=removed)
+    if review:
+        text += " " + _("Accept, reject, or rerun?")
+    return text
 
 
 def title(files: list[dict]) -> str:
@@ -76,7 +81,7 @@ def title(files: list[dict]) -> str:
     return _("Changes")
 
 
-def card(files: list[dict]) -> dict:
+def card(files: list[dict], *, review: dict | None = None) -> dict:
     """The card a hand shows: one row per file, then the patches.
 
     Every file name and every patch goes through ``escape``: a diff can
@@ -100,9 +105,24 @@ def card(files: list[dict]) -> dict:
     if len(files) > FILES:
         more = _("… and {count} more").format(count=len(files) - FILES)
         rows.append(f'<div class="kv"><span>{more}</span><b></b></div>')
+    actions = ""
+    if review and review.get("part"):
+        part = htmllib.escape(str(review["part"]), quote=True)
+        run = htmllib.escape(str(review.get("run") or ""), quote=True)
+        task = htmllib.escape(str(review.get("task") or ""), quote=True)
+        actions = (
+            '<div class="review-bar">'
+            f'<button type="button" class="mini yes" data-review="accept" '
+            f'data-part="{part}" data-run="{run}">{_("Accept")}</button>'
+            f'<button type="button" class="mini" data-review="reject" '
+            f'data-part="{part}" data-run="{run}">{_("Reject")}</button>'
+            f'<button type="button" class="mini" data-review="rerun" '
+            f'data-part="{part}" data-run="{run}" data-task="{task}">{_("Rerun")}</button>'
+            '</div>'
+        )
     return {
         "kind": "html",
         "title": title(files),
-        "say": said(files),
-        "html": "".join(rows) + "".join(patches),
+        "say": said(files, review=review is not None),
+        "html": "".join(rows) + "".join(patches) + actions,
     }

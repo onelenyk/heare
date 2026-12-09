@@ -318,6 +318,21 @@ _CLI_SKILLS = [
         },
     },
     {
+        "name": "review",
+        "about": "Accept, reject, or rerun the changes of the last finished coding run.",
+        "effect": "change",
+        "tier": "write",
+        "approval": "brain",
+        "params": {
+            "type": "object",
+            "required": ["action"],
+            "properties": {
+                "action": {"type": "string", "enum": ["accept", "reject", "rerun"]},
+                "run": {"type": "string", "description": "The run id from the changes card."},
+            },
+        },
+    },
+    {
         "name": "status",
         "about": "Check the current run: id, state, plan, and price.",
         "effect": "read",
@@ -543,6 +558,40 @@ class _Runs:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
+    async def review(self, action: str, run_id: str = "") -> str:
+        """Accept, reject, or point at the last finished run's changes."""
+        run = self.run
+        if run is None:
+            return "No run to review."
+        if run_id and run_id != run.run_id:
+            return f"No run {run_id} to review."
+        if not run.terminal:
+            return f"Run {run.run_id} is still running."
+        action = action.strip().lower()
+        if action == "accept":
+            run.result["review"] = "accepted"
+            return f"Accepted run {run.run_id}."
+        if action == "reject":
+            if not run.changes:
+                return f"Run {run.run_id} has no changes to reject."
+            if self.agent is None:
+                return "Failed: no agent folder to undo."
+            ok, why = await _revert(self.agent.cwd, run.changes)
+            if not ok:
+                return f"Failed: {why}"
+            count = len(run.changes)
+            run.changes = []
+            run.result["files"] = []
+            run.result["review"] = "rejected"
+            run.result["verified"] = False
+            return f"Rejected run {run.run_id}: reverted {count} file(s)."
+        if action == "rerun":
+            return (
+                f"To rerun run {run.run_id}, call the code skill with its task: "
+                f"{run.task[:200]}"
+            )
+        return f"Unknown review action: {action or '(none)'}."
+
     async def code(self, task: str, *, mode: str = "steer") -> str | None:
         """``code`` while a run is active: steer, queue, or interrupt.
 
@@ -647,16 +696,37 @@ async def _verify(cwd: Path, command: str, limit: float = 300.0) -> tuple[list[d
     return [{"command": command, "exit": code, "tail": tail}], code == 0, tail
 
 
-async def _taken_changes(agent: Agent, show) -> tuple[list[dict], str]:
+async def _revert(cwd: Path, found: list[dict]) -> tuple[bool, str]:
+    """Undo exactly the patches the run showed; refuse if git cannot."""
+    patch = "".join(str(item.get("patch") or "") for item in found)
+    if not patch.strip():
+        return False, "there is no patch to undo."
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "git", "apply", "-R", "--whitespace=nowarn", "-",
+            cwd=str(cwd), stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+        )
+    except OSError as exc:
+        return False, str(exc)
+    said, _ = await process.communicate(patch.encode("utf-8"))
+    if process.returncode != 0:
+        return False, said.decode("utf-8", "replace")[-1000:] or "git apply failed."
+    return True, ""
+
+
+async def _taken_changes(
+    agent: Agent, show, *, review: dict | None = None
+) -> tuple[list[dict], str]:
     """What the task changed, and one sentence to say about it."""
     found = await agent.changes()
     if not found:
         return [], ""
     try:
-        await show(changes.card(found))
+        await show(changes.card(found, review=review))
     except Exception:  # noqa: BLE001 — a card is a nicety, not the work
         logger.warning("the changes card was not shown")
-    return found, changes.said(found)
+    return found, changes.said(found, review=review is not None)
 
 
 async def _shown_changes(agent: Agent, show) -> str:
@@ -938,7 +1008,10 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
             desk = run.desk
             try:
                 result = await agent.run(run.task, desk, resume=chosen, plan=plan_only)
-                found, said = await _taken_changes(agent, show)
+                found, said = await _taken_changes(
+                    agent, show,
+                    review={"part": wire.pid, "run": run.run_id, "task": run.task},
+                )
                 run.changes = found
                 out = f"{result} {said}".strip() if said else result
                 if result.strip() == "Stopped." or getattr(desk, "stopped", False):
@@ -1037,6 +1110,13 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
                         ok, result = False, "Failed: empty task."
                     else:
                         result = await runs.followup(task_req)
+                elif sname == "review":
+                    action = str(args.get("action") or "").strip().lower()
+                    run_id = str(args.get("run") or "").strip()
+                    if action not in ("accept", "reject", "rerun"):
+                        ok, result = False, "Failed: action must be accept, reject, or rerun."
+                    else:
+                        result = await runs.review(action, run_id)
                 elif sname == "code":
                     task_req = str(args.get("task") or "").strip()
                     mode = str(args.get("mode") or "steer").strip().lower()

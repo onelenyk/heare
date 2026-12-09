@@ -1,4 +1,4 @@
-import { $, LOCALE, api, el, tr } from "./core.js";
+import { $, LOCALE, api, el, toast, tr } from "./core.js";
 
 let deps = {
   getSession: () => "",
@@ -13,6 +13,32 @@ let deps = {
 export function configureChat(next) {
   deps = {...deps, ...next};
 }
+
+// A changes card carries the run and the part that owns it. The action is
+// the person's, so it goes straight to the part's own skill, never through
+// the model's interpretation.
+document.addEventListener("click", ev => {
+  const button = ev.target.closest("[data-review]");
+  if (!button) return;
+  ev.preventDefault();
+  const action = button.dataset.review;
+  const part = button.dataset.part || "";
+  const run = button.dataset.run || "";
+  const task = button.dataset.task || "";
+  if (!part) return;
+  button.disabled = true;
+  const name = action === "rerun" ? "code" : "review";
+  const args = action === "rerun" ? {task, mode: "interrupt"} : {action, run};
+  api("skills/call", {method: "POST", body: {part, name, args}})
+    .then(answer => {
+      const said = String((answer && answer.result) || "").trim();
+      toast(said.length > 140 ? said.slice(0, 137) + "…" : said || tr("Done."));
+    })
+    .catch(why => {
+      button.disabled = false;
+      toast(String(why).slice(0, 140));
+    });
+});
 
 export const NOW = {idle: tr("waiting"), hearing: tr("listening to you"), thinking: tr("thinking"), speaking: tr("speaking")};
 const VIA = {voice: tr("by voice"), text: tr("by text"), screen: ""};

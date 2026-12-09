@@ -48,11 +48,11 @@ def test_a_name_or_a_patch_cannot_become_markup():
     assert "&lt;img" in card["html"]
 
 
-def test_a_huge_patch_is_cut_and_says_nothing_more():
+def test_a_large_patch_is_shown_whole():
     card = changes.card([_file("big.py", 900, 0, "+" + "x" * 5000)])
 
-    assert "\n…</code></pre>" in card["html"]
-    assert len(card["html"]) < changes.PATCH_CHARS + 500
+    assert "+" + "x" * 5000 in card["html"]
+    assert "…</code></pre>" not in card["html"]
 
 
 def test_caches_and_bytecode_are_not_work():
@@ -86,3 +86,29 @@ def test_past_the_sixth_file_the_card_counts_the_rest():
     assert "… і ще 2" in card["html"]
     assert card["html"].count('class="kv"') == changes.FILES + 1
     assert html.unescape(card["html"]).count("<pre><code>") == changes.FILES
+
+
+def test_the_review_card_names_the_run_and_asks_the_voice():
+    card = changes.card(
+        [_file("app.py")],
+        review={"part": "cli@mac", "run": "run-7", "task": "fix <it>"},
+    )
+
+    assert "Прийняти, відхилити чи перезапустити?" in card["say"]
+    assert 'data-review="accept"' in card["html"]
+    assert 'data-review="reject"' in card["html"]
+    assert 'data-review="rerun"' in card["html"]
+    assert 'data-part="cli@mac"' in card["html"]
+    assert 'data-run="run-7"' in card["html"]
+    assert 'data-task="fix &lt;it&gt;"' in card["html"]
+
+
+def test_review_buttons_survive_the_card_sanitizer():
+    from heare.api.timeline import clean
+
+    card = changes.card([_file("app.py")], review={"part": "cli@mac", "run": "r1"})
+    html = clean(card["html"])
+
+    assert 'data-review="accept"' in html
+    assert 'data-review="reject"' in html
+    assert 'data-review="rerun"' in html

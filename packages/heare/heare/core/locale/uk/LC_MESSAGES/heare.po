@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 23:27+0200\n"
+"POT-Creation-Date: 2026-12-09 23:33+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -879,6 +879,9 @@ msgstr "у релізі немає {dmg} або {sums}"
 
 msgid "the app could not install the new version"
 msgstr "застосунок не зміг поставити нову версію"
+
+msgid "Done."
+msgstr "Готово."
 
 msgid "waiting"
 msgstr "чекає"
@@ -2654,12 +2657,21 @@ msgstr "Змінив {name}: +{added} −{removed}."
 msgid "Changed: +{added} −{removed}."
 msgstr "Змінив: +{added} −{removed}."
 
+msgid "Accept, reject, or rerun?"
+msgstr "Прийняти, відхилити чи перезапустити?"
+
 msgid "Changes"
 msgstr "Зміни"
 
 #, python-brace-format
 msgid "… and {count} more"
 msgstr "… і ще {count}"
+
+msgid "Accept"
+msgstr "Прийняти"
+
+msgid "Rerun"
+msgstr "Перезапустити"
 
 #, python-brace-format
 msgid "agent: {said}"

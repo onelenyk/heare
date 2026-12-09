@@ -701,8 +701,14 @@ native-адаптер, `success/steps/seconds/verified/false_success`, offline �
 Обидва проходять 3/3; native швидший, omp лишається fallback. Перемикач
 `work_executor = native | omp | auto` (General → Coding або config): native
 дефолт, але перевага ховає інший шлях лише тоді, коли обраний справді є,
-тож машина з одними руками не лишається без коду. Ще лишився повний diff з
-accept/reject/rerun.
+тож машина з одними руками не лишається без коду.
+
+**Diff review:** картка змін показує повний patch (до 120k на файл) і три дії
+— Accept / Reject / Rerun. Вони йдуть прямо в скіл частини, не через модель:
+`reject` повертає рівно ці patches через `git apply -R`, `rerun` запускає
+`code` з тим самим task. Голосова фраза коротка: «Прийняти, відхилити чи
+перезапустити?». Поки це для omp/cli-hands; native-хід показує `git_diff`,
+але без кнопок.
 
 ### P5 — Контекст і стійкість (3–5 днів)
 

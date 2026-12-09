@@ -651,6 +651,7 @@ button { cursor:pointer; }
 .mini.yes { background:var(--ok); border-color:var(--ok); color:var(--accent-ink); font-weight:700; }
 .mini.no { color:var(--bad); }
 .mini:disabled { opacity:.4; cursor:default; }
+.artifact .review-bar { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
 
 /* ── memory: a drawer with chips, tabs and one panel at a time ── */
 .mind-status { color:var(--soft); font-size:12px; min-height:18px; margin-bottom:10px; }

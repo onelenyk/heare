@@ -864,6 +864,9 @@ msgstr ""
 msgid "the app could not install the new version"
 msgstr ""
 
+msgid "Done."
+msgstr ""
+
 msgid "waiting"
 msgstr ""
 
@@ -2627,11 +2630,20 @@ msgstr ""
 msgid "Changed: +{added} −{removed}."
 msgstr ""
 
+msgid "Accept, reject, or rerun?"
+msgstr ""
+
 msgid "Changes"
 msgstr ""
 
 #, python-brace-format
 msgid "… and {count} more"
+msgstr ""
+
+msgid "Accept"
+msgstr ""
+
+msgid "Rerun"
 msgstr ""
 
 #, python-brace-format
