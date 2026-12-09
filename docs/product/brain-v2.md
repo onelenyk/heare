@@ -1,5 +1,10 @@
 # Brain v2 — Нове когнітивне ядро для `heare`
 
+> **Історичний документ.** Це план, а не поточна архітектура: `LangGraph` /
+> `AsyncSqliteSaver` не використовуються, рушій — власний `AgentLoop`
+> (`packages/heare/heare/reactive/agent/`). Актуальний план і межі —
+> [coworker.md](coworker.md) і [multi-agent.md](multi-agent.md).
+
 > Архітектурний план нового модуля `brain` для `packages/heare-brain/`, що поєднує:
 > - **тіло, порти й протокол `heare`** (`packages/heare-core`, `packages/heare-hub/heare/api`, `heare-memory`, `heare-cli-hands`, `heare-native-hands`, `heare-voice`, `heare-eyes`),
 > - **практичний цикл `hermes-agent`** (єдиний агент, нативна пам'ять, пошук по сесіях, самостійні скіли, nudges, планування пробуджень),

@@ -86,8 +86,10 @@
 ### Активні треки
 
 - [next.md](next.md) — актуальна черга робіт («що в процесі»)
-- [brain-v2.md](brain-v2.md) — когнітивне ядро `LangGraph`, `Toolbox` і віртуозний Heartbeat
-- [omp.md](omp.md) — єдиний агент рук `omp` через stdio RPC
+- [brain-v2.md](brain-v2.md) — історичний план когнітивного ядра; поточний рушій — `AgentLoop`
+- [omp.md](omp.md) — перехідний агент рук `omp` через stdio RPC
+- [coworker.md](coworker.md) — рев'ю агентного циклу й план «кожуера»: власний цикл, run control, дозволи, верифікація, вихід з `omp`
+- [multi-agent.md](multi-agent.md) — orchestrator, subagents, swarm: топології, контракти, ізоляція, гейти
 - [hands-machines.md](hands-machines.md) — руки на кількох машинах і маршрутизація за `pid`
 - [observability.md](observability.md) — системні логи та діагностика
 - [delivery.md](delivery.md) — доставка, оновлення клієнтів і серверного образу
