@@ -685,10 +685,24 @@ native-адаптер, `success/steps/seconds/verified/false_success`, offline �
 **P4b (частково):** native-скіл `verify` повертає команду, exit і хвіст
 виводу як доказ; `verify_command` у Settings змушує omp-хід після «done»
 прогнати перевірку, покласти `tests`/`verified` у `Run.result` і перевести
-хід у `failed`, якщо перевірка не пройшла. Живий native-прогін 9 грудня:
-bug — 6 кроків/5.6 с, test repair — 7/7.9 с, feature — 8/12.6 с; усі
-`verified`, без false-success. Ще лишились повний diff з accept/reject/rerun,
-порівняння native vs omp і `work_executor`.
+хід у `failed`, якщо перевірка не пройшла.
+
+Живий прогін 9 грудня, один набір, `--executor all`:
+
+| executor | task | success | steps | seconds | verified | false_success |
+|---|---|---|---|---|---|---|
+| native | bug | yes | 6 | 5.2 | yes | no |
+| native | test_repair | yes | 9 | 8.5 | yes | no |
+| native | feature | yes | 6 | 5.8 | yes | no |
+| omp | bug | yes | 5 | 8.3 | yes | no |
+| omp | test_repair | yes | 6 | 13.5 | yes | no |
+| omp | feature | yes | 7 | 11.7 | yes | no |
+
+Обидва проходять 3/3; native швидший, omp лишається fallback. Перемикач
+`work_executor = native | omp | auto` (General → Coding або config): native
+дефолт, але перевага ховає інший шлях лише тоді, коли обраний справді є,
+тож машина з одними руками не лишається без коду. Ще лишився повний diff з
+accept/reject/rerun.
 
 ### P5 — Контекст і стійкість (3–5 днів)
 

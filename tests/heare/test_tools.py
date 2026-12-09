@@ -387,3 +387,42 @@ async def test_native_hands_read_skills(tmp_path):
         {"command": "false", "cwd": str(tmp_path)}, "verify"
     )
     assert ok_bad is False and "exit: 1" in out_bad
+
+
+def test_work_executor_hides_only_the_other_when_both_exist():
+    bodies = _Bodies({
+        "cli@mac": {"name": "cli hands", "skills": [
+            {"name": "code", "effect": "change", "tier": "exec", "approval": "part"}]},
+        "native@mac": {"name": "native hands", "skills": [
+            {"name": "read_file", "effect": "read", "tier": "read", "approval": "brain"},
+            {"name": "write_file", "effect": "change", "tier": "write", "approval": "brain"}]},
+    })
+
+    native = Toolbox(memory=None, state=State(), bodies=lambda: bodies,
+                     work_executor=lambda: "native").verbs()
+    assert not any(name.endswith("__code") for name in native)
+    assert any(name.endswith("__read_file") for name in native)
+
+    omp = Toolbox(memory=None, state=State(), bodies=lambda: bodies,
+                  work_executor=lambda: "omp").verbs()
+    assert any(name.endswith("__code") for name in omp)
+    assert not any(name.endswith("__read_file") for name in omp)
+
+    both = Toolbox(memory=None, state=State(), bodies=lambda: bodies,
+                   work_executor=lambda: "auto").verbs()
+    assert any(name.endswith("__code") for name in both)
+    assert any(name.endswith("__read_file") for name in both)
+
+
+def test_work_executor_never_leaves_no_coding_path():
+    only_native = _Bodies({"native@mac": {"name": "native hands", "skills": [
+        {"name": "read_file", "effect": "read"}]}})
+    names = Toolbox(memory=None, state=State(), bodies=lambda: only_native,
+                    work_executor=lambda: "omp").verbs()
+    assert any(name.endswith("__read_file") for name in names)
+
+    only_cli = _Bodies({"cli@mac": {"name": "cli hands", "skills": [
+        {"name": "code", "effect": "change"}]}})
+    names = Toolbox(memory=None, state=State(), bodies=lambda: only_cli,
+                    work_executor=lambda: "native").verbs()
+    assert any(name.endswith("__code") for name in names)

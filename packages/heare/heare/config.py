@@ -70,6 +70,10 @@ DEFAULTS = {
     "executor_auth_env": "",
     # How much the agent does without asking: careful · normal · auto.
     "executor_mode": "normal",
+    # Which coding path the brain offers: native direct tools, omp's code
+    # skill, or both. A preference hides the other only when the chosen one
+    # is present, so a machine with one executor still has a way to code.
+    "work_executor": "native",
     # Who weighs an action in «normal»; blank: the one that writes tasks.
     "judge_provider": "",
     # Where agents work. Never the home folder: on 12 October an agent

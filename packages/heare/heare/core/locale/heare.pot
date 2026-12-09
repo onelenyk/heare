@@ -674,6 +674,21 @@ msgstr ""
 msgid "what you hear and see"
 msgstr ""
 
+msgid "Coding"
+msgstr ""
+
+msgid "who writes the code"
+msgstr ""
+
+msgid "native tools"
+msgstr ""
+
+msgid "omp"
+msgstr ""
+
+msgid "both"
+msgstr ""
+
 msgid "Audio"
 msgstr ""
 

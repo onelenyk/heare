@@ -43,7 +43,7 @@ _SCHEMAS = {
     if skill["name"] in TOOL_NAMES
 }
 
-COLUMNS = ("task", "success", "steps", "seconds", "verified", "false_success")
+COLUMNS = ("executor", "task", "success", "steps", "seconds", "verified", "false_success")
 TASKS = ("bug", "test_repair", "feature")
 
 _SEEDS: dict[str, dict[str, str]] = {
@@ -89,6 +89,7 @@ class Row:
     false_success: bool
     claimed_done: bool = field(default=False, repr=False)
     output: str = field(default="", repr=False)
+    executor: str = "native"
 
 
 class NativeTools:
@@ -164,6 +165,47 @@ class NativeTools:
 
     def lookup(self, name: str) -> bool:
         return name in _READ_TOOLS
+
+
+class OmpRunner:
+    """Run one seeded task through the real omp process, in auto mode."""
+
+    async def run(self, prompt: str, repo: Path) -> tuple[str, int]:
+        from heare.reach import omp, runner
+
+        binary = runner.resolve("omp")
+        if binary is None:
+            raise RuntimeError("omp is not installed; install it or use --executor native")
+        leaves = Path(repo) / ".omp"
+        leaves.mkdir(parents=True, exist_ok=True)
+
+        async def allow(session: Any, request: dict[str, Any]) -> str:
+            del session, request
+            return "allow"
+
+        async def asked(session: Any, question: str) -> str:
+            del session, question
+            return ""
+
+        agent = omp.Agent(
+            "eval-omp",
+            on_permission=allow,
+            on_question=asked,
+            cwd=repo,
+            command=[binary, "--mode", "rpc", "--approval-mode", "write"],
+            # The eval uses the person's own omp sign-in and model; the
+            # seeded repo is throwaway, so no other part of the runner is needed.
+            env=None,
+            stderr=leaves / "omp.log",
+        )
+        try:
+            await agent.start()
+            session = await agent.session()
+            answer = await session.prompt(prompt)
+            steps = sum(1 for event in session.events if event.kind == "tool")
+            return answer, steps
+        finally:
+            await agent.close()
 
 
 class FakeModel:
@@ -363,29 +405,33 @@ async def run_task(
     *,
     live: bool = False,
     model: FakeModel | None = None,
+    executor: str = "native",
 ) -> Row:
     repo = seed_repo(root, task)
-    tools = NativeTools(repo)
-    verbs = tools.verb_list()
-
-    if live:
-        from heare.config import Settings
-
-        loop = AgentLoop(Settings(), tools=tools, max_work_steps=48)
-    else:
-        loop = AgentLoop(None, tools=tools, max_work_steps=24)
-        model = model or FakeModel(*fake_plan(task))
-
-    messages = [
-        {"role": "system", "content": _SYSTEM},
-        {"role": "user", "content": _prompt(task, repo)},
-    ]
     started = time.perf_counter()
-    if live:
-        answer = await _consume(loop, messages, verbs, task)
+    steps = 0
+    if executor == "omp":
+        answer, steps = await OmpRunner().run(_prompt(task, repo), repo)
     else:
-        with _fake_llm(model):
+        tools = NativeTools(repo)
+        verbs = tools.verb_list()
+        if live:
+            from heare.config import Settings
+
+            loop = AgentLoop(Settings(), tools=tools, max_work_steps=48)
+        else:
+            loop = AgentLoop(None, tools=tools, max_work_steps=24)
+            model = model or FakeModel(*fake_plan(task))
+        messages = [
+            {"role": "system", "content": _SYSTEM},
+            {"role": "user", "content": _prompt(task, repo)},
+        ]
+        if live:
             answer = await _consume(loop, messages, verbs, task)
+        else:
+            with _fake_llm(model):
+                answer = await _consume(loop, messages, verbs, task)
+        steps = len(tools.calls)
     seconds = time.perf_counter() - started
 
     passed, verified, output = _pytest(repo)
@@ -393,12 +439,13 @@ async def run_task(
     return Row(
         task=task,
         success=passed,
-        steps=len(tools.calls),
+        steps=steps,
         seconds=round(seconds, 3),
         verified=verified,
         false_success=claimed and not passed,
         claimed_done=claimed,
         output=output,
+        executor=executor,
     )
 
 
@@ -407,10 +454,12 @@ async def run_suite(
     *,
     live: bool = False,
     tasks: tuple[str, ...] | list[str] = TASKS,
+    executors: tuple[str, ...] | list[str] = ("native",),
 ) -> list[Row]:
     rows: list[Row] = []
-    for task in tasks:
-        rows.append(await run_task(task, root, live=live))
+    for executor in executors:
+        for task in tasks:
+            rows.append(await run_task(task, root, live=live, executor=executor))
     return rows
 
 
@@ -425,13 +474,13 @@ def _yes(flag: bool) -> str:
 
 def format_table(rows: list[Row]) -> str:
     header = (
-        f"{'task':<14} {'success':<8} {'steps':>5} {'seconds':>8} "
-        f"{'verified':<9} {'false_success':<13}"
+        f"{'executor':<9} {'task':<14} {'success':<8} {'steps':>5} "
+        f"{'seconds':>8} {'verified':<9} {'false_success':<13}"
     )
     lines = [header]
     for row in rows:
         lines.append(
-            f"{row.task:<14} {_yes(row.success):<8} {row.steps:>5} "
+            f"{row.executor:<9} {row.task:<14} {_yes(row.success):<8} {row.steps:>5} "
             f"{row.seconds:>8.3f} {_yes(row.verified):<9} "
             f"{_yes(row.false_success):<13}"
         )
@@ -458,15 +507,24 @@ def main(argv: list[str] | None = None) -> int:
         dest="tasks",
         help="run only this task (repeatable); default: all three",
     )
+    parser.add_argument(
+        "--executor",
+        choices=("native", "omp", "all"),
+        default="native",
+        help="native loop, real omp, or both; omp always uses its real process",
+    )
     args = parser.parse_args(argv)
     tasks = tuple(args.tasks) if args.tasks else TASKS
+    executors = ("native", "omp") if args.executor == "all" else (args.executor,)
 
     if args.root is not None:
         args.root.mkdir(parents=True, exist_ok=True)
-        rows = asyncio.run(run_suite(args.root, live=args.live, tasks=tasks))
+        rows = asyncio.run(run_suite(
+            args.root, live=args.live, tasks=tasks, executors=executors))
     else:
         with tempfile.TemporaryDirectory(prefix="coder-eval-") as tmp:
-            rows = asyncio.run(run_suite(Path(tmp), live=args.live, tasks=tasks))
+            rows = asyncio.run(run_suite(
+                Path(tmp), live=args.live, tasks=tasks, executors=executors))
     print(format_table(rows))
     return 0 if all(row.success for row in rows) else 1
 

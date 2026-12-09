@@ -64,8 +64,10 @@ class Toolbox:
         skills_dir: Path | None = None,
         record_said: Callable[[str, str], Awaitable[None]] | None = None,
         speak_aloud: Callable[[str], Awaitable[str]] | None = None,
+        work_executor: Callable[[], str] | None = None,
     ) -> None:
         self._bodies = bodies
+        self._work_executor = work_executor or (lambda: "auto")
         self._memory_tool = (
             memory_tool.MemoryTool(profile, facts)
             if (profile is not None or facts is not None)
@@ -162,6 +164,7 @@ class Toolbox:
 
                     verbs[tname] = (schema, _call_skill)
 
+        self._apply_work_executor(verbs)
         if toolset and toolset != "all":
             allowed = self.allowed_names(toolset)
             if allowed is not None:
@@ -170,6 +173,34 @@ class Toolbox:
                     if k in allowed or (toolset == "voice" and k.startswith("mcp__"))
                 }
         return verbs
+
+    def _apply_work_executor(
+        self, verbs: dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]]
+    ) -> None:
+        """Honour native | omp | auto, but never leave no coding path.
+
+        A preference only hides the other executor when the chosen one is
+        actually present; a machine with one set of hands keeps working.
+        """
+        preference = str(self._work_executor() or "auto").strip().lower()
+        if preference not in {"native", "omp"}:
+            return
+        body_names = set(self._body_effects)
+        native_skills = {
+            "read_file", "write_file", "edit_file", "apply_patch", "glob",
+            "grep", "list_dir", "run", "git_diff", "verify",
+        }
+        native = {
+            name for name in body_names
+            if any(name.endswith(f"__{skill}") for skill in native_skills)
+        }
+        omp = {name for name in body_names if name.endswith("__code")}
+        if preference == "native" and native:
+            for name in omp:
+                verbs.pop(name, None)
+        elif preference == "omp" and omp:
+            for name in native:
+                verbs.pop(name, None)
 
     def requires_approval(self, name: str) -> bool:
         """Whether a tool needs approval_gate before running (acknowledging or change body skill)."""

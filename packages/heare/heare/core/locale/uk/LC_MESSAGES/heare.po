@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 22:41+0200\n"
+"POT-Creation-Date: 2026-12-09 23:27+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -689,6 +689,21 @@ msgstr "Мова"
 
 msgid "what you hear and see"
 msgstr "що ти чуєш і бачиш"
+
+msgid "Coding"
+msgstr "Кодування"
+
+msgid "who writes the code"
+msgstr "хто пише код"
+
+msgid "native tools"
+msgstr "нативні інструменти"
+
+msgid "omp"
+msgstr "omp"
+
+msgid "both"
+msgstr "обидва"
 
 msgid "Audio"
 msgstr "Аудіо"
