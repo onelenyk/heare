@@ -1112,3 +1112,34 @@ async def test_a_dead_provider_falls_back_to_the_next_key(monkeypatch):
 
     assert "".join(ev["text"] for ev in events if ev["type"] == "delta") == "from openrouter"
     assert seen == ["deepseek", "deepseek", "openrouter"]
+
+
+@pytest.mark.asyncio
+async def test_a_provider_failure_after_output_does_not_fallback(monkeypatch):
+    seen: list[str] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        seen.append(cfg.provider)
+        yield {"type": "delta", "text": "partial"}
+        raise httpx.TransportError("broke after words")
+
+    class _TwoKeys(_FakeSettings):
+        openrouter_api_key = "or-key"
+        llm_retry_backoff = 0.0
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_TwoKeys())
+    with pytest.raises(httpx.TransportError):
+        async for _ in chat.reply([{"role": "user", "content": "go"}], []):
+            pass
+    assert seen == ["deepseek"]
+
+
+def test_pruning_is_idempotent():
+    from heare.reactive.agent.graph_state import prune_tool_results
+
+    messages = [{"role": "tool", "name": "run",
+                 "content": "path=/x\n" + "x" * 5000 + "\nerror: bad\n" + "y" * 5000}]
+    once = prune_tool_results(messages, 1500)
+    twice = prune_tool_results(once, 1500)
+    assert twice == once

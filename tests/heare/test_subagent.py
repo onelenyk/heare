@@ -241,3 +241,67 @@ async def test_worker_fan_out_uses_one_worktree_per_child(monkeypatch, tmp_path)
     assert all("+    return a + b" in result.artifacts[0] for result in results)
     assert len(store.children("root")) == 2
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"
+
+
+def test_workspace_tools_refuse_a_path_outside_the_worktree(tmp_path):
+    from heare.reactive.agent.subagent import WorkspaceTools
+
+    class _Box:
+        def __init__(self):
+            self.calls = []
+        def verbs(self):
+            async def run(args):
+                self.calls.append(args)
+                return "written"
+            return {"write_file": ({"type": "function", "function": {"name": "write_file"}}, run)}
+        def read_only(self, name): return False
+        def acknowledging(self): return set()
+
+    root = tmp_path / "tree"
+    root.mkdir()
+    box = WorkspaceTools(_Box(), root)
+    result = asyncio.run(box.verbs()["write_file"][1](
+        {"path": "../escape.txt", "content": "x"}))
+    assert result.startswith("Failed: path is outside")
+    assert not (tmp_path / "escape.txt").exists()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_worker_marks_the_run_failed_and_leaves_main_alone(monkeypatch, tmp_path):
+    import subprocess
+
+    from heare.reactive.agent.contracts import Budget, TaskBrief
+    from heare.reactive.agent.run_store import RunStore
+    from heare.reactive.agent.subagent import run_worker
+
+    class _Settings:
+        deepseek_api_key = "test"
+        llm_provider = "deepseek"
+
+    class _Box:
+        def verbs(self): return {}
+        def read_only(self, name): return False
+        def acknowledging(self): return set()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                  "commit", "-q", "-m", "seed"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+    async def broken(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        raise RuntimeError("model died")
+        yield {}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", broken)
+    store = RunStore(tmp_path / "runs.sqlite")
+    result = await run_worker(
+        _Settings(), _Box(), TaskBrief(role="worker", goal="x", budget=Budget(steps=2)),
+        str(repo), store=store)
+
+    assert result.status == "failed" and "model died" in result.summary
+    rows = store.children("")
+    assert len(rows) == 1 and rows[0].state == "failed"
+    assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"

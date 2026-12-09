@@ -56,3 +56,12 @@ def test_git_changes_ignore_caches_and_bytecode(tmp_path):
     (repo / "__pycache__" / "calc.pyc").write_bytes(b"\0binary")
 
     assert [item["file"] for item in git_changes(repo)] == ["calc.py"]
+
+
+def test_a_finished_run_is_not_recovered_as_failed(tmp_path):
+    store = RunStore(tmp_path / "runs.sqlite")
+    store.start(Run(run_id="done", role="worker", state="running"), now=100.0)
+    store.finish("done", "done", {"summary": "ok"}, now=101.0)
+
+    assert store.recover(stale_after=1.0, now=999.0) == []
+    assert store.get("done").state == "done"

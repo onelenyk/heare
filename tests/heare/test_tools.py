@@ -436,3 +436,39 @@ async def test_native_review_shows_a_card_and_rejects_the_diff(tmp_path):
         {"action": "reject", "run": review_id}, "review")
     assert ok is True and "reverted" in said
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"
+
+
+async def test_a_review_closes_after_accept_and_cannot_be_rejected_again(tmp_path):
+    import subprocess
+    from types import SimpleNamespace
+
+    from heare import native_hands
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                  "commit", "-q", "-m", "seed"]):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+
+    class _Wire:
+        pid = "native@host"
+        async def post(self, path, body):
+            return SimpleNamespace(status_code=200)
+
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "open", "cwd": str(repo), "task": "accept"}, "review", wire=_Wire())
+    assert ok is True and "shown" in said
+    review_id = next(reversed(native_hands._REVIEWS))
+
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "accept", "run": review_id}, "review")
+    assert ok is True and "Accepted" in said
+    assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a + b\n"
+
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "reject", "run": review_id}, "review")
+    assert ok is False and "no review" in said
+    assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a + b\n"
