@@ -108,16 +108,17 @@ def card(files: list[dict], *, review: dict | None = None) -> dict:
     actions = ""
     if review and review.get("part"):
         part = htmllib.escape(str(review["part"]), quote=True)
+        native = ' data-native="1"' if review.get("native") else ""
         run = htmllib.escape(str(review.get("run") or ""), quote=True)
         task = htmllib.escape(str(review.get("task") or ""), quote=True)
         actions = (
             '<div class="review-bar">'
             f'<button type="button" class="mini yes" data-review="accept" '
-            f'data-part="{part}" data-run="{run}">{_("Accept")}</button>'
+            f'data-part="{part}" data-run="{run}"{native}>{_("Accept")}</button>'
             f'<button type="button" class="mini" data-review="reject" '
-            f'data-part="{part}" data-run="{run}">{_("Reject")}</button>'
+            f'data-part="{part}" data-run="{run}"{native}>{_("Reject")}</button>'
             f'<button type="button" class="mini" data-review="rerun" '
-            f'data-part="{part}" data-run="{run}" data-task="{task}">{_("Rerun")}</button>'
+            f'data-part="{part}" data-run="{run}" data-task="{task}"{native}>{_("Rerun")}</button>'
             '</div>'
         )
     return {

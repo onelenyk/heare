@@ -188,7 +188,7 @@ class Toolbox:
         body_names = set(self._body_effects)
         native_skills = {
             "read_file", "write_file", "edit_file", "apply_patch", "glob",
-            "grep", "list_dir", "run", "git_diff", "verify",
+            "grep", "list_dir", "run", "git_diff", "verify", "review",
         }
         native = {
             name for name in body_names

@@ -707,8 +707,13 @@ native-адаптер, `success/steps/seconds/verified/false_success`, offline �
 — Accept / Reject / Rerun. Вони йдуть прямо в скіл частини, не через модель:
 `reject` повертає рівно ці patches через `git apply -R`, `rerun` запускає
 `code` з тим самим task. Голосова фраза коротка: «Прийняти, відхилити чи
-перезапустити?». Поки це для omp/cli-hands; native-хід показує `git_diff`,
-але без кнопок.
+перезапустити?».
+
+**Native review:** native-скіл `review` показує картку сам через
+`/api/skills/show`; `open` бере `git_changes`, `reject` робить `git apply -R`,
+`rerun` повертає task. Кнопки йдуть у `mcp__native_hands__review`, а не в
+`cli_hands`; rerun на native-картці повертає task у `/api/input`. Тобто
+щоденний diff review більше не потребує omp.
 
 ### P5 — Контекст і стійкість (3–5 днів)
 

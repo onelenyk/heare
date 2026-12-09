@@ -426,3 +426,47 @@ def test_work_executor_never_leaves_no_coding_path():
     names = Toolbox(memory=None, state=State(), bodies=lambda: only_cli,
                     work_executor=lambda: "native").verbs()
     assert any(name.endswith("__code") for name in names)
+
+
+async def test_native_review_shows_a_card_and_rejects_the_diff(tmp_path):
+    import subprocess
+    from types import SimpleNamespace
+
+    from heare import native_hands
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    for args in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+         "commit", "-q", "-m", "seed"],
+    ):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+
+    class _Wire:
+        pid = "native@host"
+
+        def __init__(self) -> None:
+            self.calls = []
+
+        async def post(self, path, body):
+            self.calls.append((path, body))
+            return SimpleNamespace(status_code=200)
+
+    wire = _Wire()
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "open", "cwd": str(repo), "task": "fix add"}, "review", wire=wire)
+    assert ok is True and "shown" in said
+    path, card = wire.calls[0]
+    assert path == "/api/skills/show"
+    assert 'data-review="accept"' in card["html"]
+    assert 'data-native="1"' in card["html"]
+    review_id = next(iter(native_hands._REVIEWS))
+
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "reject", "run": review_id}, "review")
+    assert ok is True and "reverted" in said
+    assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"

@@ -27,6 +27,18 @@ document.addEventListener("click", ev => {
   const task = button.dataset.task || "";
   if (!part) return;
   button.disabled = true;
+  if (action === "rerun" && button.dataset.native) {
+    if (!task) {
+      button.disabled = false;
+      toast(tr("No task to rerun."));
+      return;
+    }
+    api("input", {method: "POST", body: {
+      kind: "heard", channel: "screen", text: task, addressed: true,
+    }}).then(() => toast(tr("Rerun requested.")))
+      .catch(why => { button.disabled = false; toast(String(why).slice(0, 140)); });
+    return;
+  }
   const name = action === "rerun" ? "code" : "review";
   const args = action === "rerun" ? {task, mode: "interrupt"} : {action, run};
   api("skills/call", {method: "POST", body: {part, name, args}})

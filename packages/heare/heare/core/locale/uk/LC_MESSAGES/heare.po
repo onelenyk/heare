@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 23:33+0200\n"
+"POT-Creation-Date: 2026-12-09 23:42+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -879,6 +879,12 @@ msgstr "у релізі немає {dmg} або {sums}"
 
 msgid "the app could not install the new version"
 msgstr "застосунок не зміг поставити нову версію"
+
+msgid "No task to rerun."
+msgstr "Немає задачі для перезапуску."
+
+msgid "Rerun requested."
+msgstr "Перезапуск запитано."
 
 msgid "Done."
 msgstr "Готово."

@@ -91,6 +91,7 @@ def test_native_skills_carry_tier_and_approval():
             for s in native_hands._NATIVE_SKILLS}
     assert meta == {
         "verify": ("exec", "brain"),
+        "review": ("write", "brain"),
         "read_file": ("read", "brain"),
         "list_dir": ("read", "brain"),
         "grep": ("read", "brain"),

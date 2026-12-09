@@ -16,11 +16,14 @@ import re
 import signal
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import httpx
 
 from heare import layout, logs, part
+from heare.reach import changes
+from heare.reach.git import git_changes, revert_changes
 from heare.config import Settings
 from heare.core.i18n import N_
 
@@ -220,9 +223,27 @@ _VERIFY_SKILL = {
     },
 }
 
+_REVIEW_SKILL = {
+    "name": "review",
+    "about": "Show the current git diff as a review card, then accept, reject, or rerun it.",
+    "effect": "change",
+    "tier": "write",
+    "approval": "brain",
+    "params": {
+        "type": "object",
+        "required": ["action"],
+        "properties": {
+            "action": {"type": "string", "enum": ["open", "accept", "reject", "rerun"]},
+            "run": {"type": "string", "description": "The review id from the card."},
+            "cwd": {"type": "string", "description": "Repository folder (~ is home)."},
+            "task": {"type": "string", "description": "The task to rerun."},
+        },
+    },
+}
+
 _NATIVE_SKILLS = [_RUN_SKILL, _VERIFY_SKILL, _READ_FILE_SKILL, _WRITE_FILE_SKILL,
                   _EDIT_FILE_SKILL, _APPLY_PATCH_SKILL, _GLOB_SKILL, _LIST_DIR_SKILL,
-                  _GREP_SKILL, _GIT_DIFF_SKILL]
+                  _GREP_SKILL, _GIT_DIFF_SKILL, _REVIEW_SKILL]
 _SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".mypy_cache", ".ruff_cache"}
 
 
@@ -612,7 +633,55 @@ async def _git_diff_skill(args: dict) -> tuple[bool, str]:
     return True, _capped("\n".join(lines))
 
 
-async def run_direct_skill(args: dict, name: str = "run") -> tuple[bool, str]:
+_REVIEWS: dict[str, dict] = {}
+
+
+async def _review_skill(args: dict, wire: object | None = None) -> tuple[bool, str]:
+    """Open a review card, or accept/reject the last native diff."""
+    action = str(args.get("action") or "").strip().lower()
+    if action == "open":
+        cwd = _folder(args.get("cwd"))
+        if cwd is None:
+            return False, f"Failed: no such folder: {str(args.get('cwd'))[:200]}"
+        files = await asyncio.to_thread(git_changes, cwd)
+        if not files:
+            return True, "No changes to review."
+        run_id = f"native-{time.time_ns()}"
+        task = str(args.get("task") or "").strip()
+        _REVIEWS[run_id] = {"files": files, "cwd": str(cwd), "task": task}
+        if wire is None:
+            return True, f"Review {run_id} ready."
+        card = changes.card(
+            files,
+            review={"part": wire.pid, "run": run_id, "task": task, "native": True},
+        )
+        answer = await wire.post("/api/skills/show", card)
+        if answer.status_code != 200:
+            return False, f"Failed: the page did not take the card ({answer.status_code})."
+        return True, f"Review {run_id} shown."
+    run_id = str(args.get("run") or "").strip()
+    if not run_id:
+        run_id = next(reversed(_REVIEWS), "")
+    found = _REVIEWS.get(run_id)
+    if found is None:
+        return False, "Failed: no review to act on."
+    if action == "accept":
+        return True, f"Accepted review {run_id}."
+    if action == "reject":
+        cwd = Path(str(found["cwd"]))
+        ok, why = await asyncio.to_thread(revert_changes, cwd, found["files"])
+        if not ok:
+            return False, f"Failed: {why}"
+        _REVIEWS.pop(run_id, None)
+        return True, f"Rejected review {run_id}: reverted the diff."
+    if action == "rerun":
+        return True, f"Rerun task: {found.get('task') or '(no task)'}"
+    return False, f"Failed: unknown review action: {action or '(none)'}."
+
+
+async def run_direct_skill(
+    args: dict, name: str = "run", *, wire: object | None = None
+) -> tuple[bool, str]:
     """Execute a direct native-hands skill call without a secondary LLM loop."""
     if name == "write_file":
         return await asyncio.to_thread(_write_file_skill, args)
@@ -632,6 +701,8 @@ async def run_direct_skill(args: dict, name: str = "run") -> tuple[bool, str]:
         return await asyncio.to_thread(_grep_skill, args)
     if name == "verify":
         return await _verify_skill(args)
+    if name == "review":
+        return await _review_skill(args, wire=wire)
     if name != "run":
         return False, f"unknown skill: {name}"
     command = str(args.get("command") or "").strip()
@@ -662,7 +733,8 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
             sname = str(event.get("name") or "")
             wire.report({"work": f"{sname}"})
             try:
-                ok, result = await run_direct_skill(event.get("args") or {}, sname)
+                ok, result = await run_direct_skill(
+                    event.get("args") or {}, sname, wire=wire)
             except Exception as exc:
                 ok, result = False, f"Failed: {exc}"
             finally:

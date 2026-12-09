@@ -22,7 +22,6 @@ import asyncio
 import json
 import logging
 import re
-import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -30,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from heare.reach import omp, runner
+from heare.reach.git import git_changes as _git_changes
 from heare.core import Desk
 from heare.core.i18n import N_, _
 from heare.reach.life import LifeOver, guarded
@@ -495,71 +495,6 @@ def _looking_command(command: str) -> bool:
         return False
     return any(command == name or command.startswith(name + " ")
                for name in _LOOKING)
-
-
-def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
-
-    return subprocess.run(
-        ["git", "-C", str(cwd), *args],
-        capture_output=True, text=True, timeout=10,
-    )
-
-
-def _git_changes(cwd: Path) -> list[dict]:
-    """What git says changed in the working folder: one entry per file.
-
-    A person sees staged and unstaged edits in one diff, and new files are
-    part of the work even before ``git add``. Reading only unstaged tracked
-    files hid both, which made «what changed» wrong exactly when it mattered.
-    A folder that is not a repository has no diff to tell.
-    """
-
-    try:
-        inside = _git(cwd, "rev-parse", "--is-inside-work-tree")
-        if inside.returncode != 0:
-            return []
-
-        files: dict[str, dict] = {}
-
-        def collect(stat_args: tuple[str, ...], patch_args: tuple[str, ...]) -> None:
-            stat = _git(cwd, *stat_args)
-            if stat.returncode != 0:
-                return
-            for line in stat.stdout.splitlines():
-                added, removed, path = (line.split("\t") + ["", "", ""])[:3]
-                if not path:
-                    continue
-                patch = _git(cwd, *patch_args, "--", path).stdout
-                found = files.setdefault(path, {
-                    "file": path, "additions": 0, "deletions": 0, "patch": "",
-                })
-                found["additions"] += int(added) if added.isdigit() else 0
-                found["deletions"] += int(removed) if removed.isdigit() else 0
-                found["patch"] += patch
-
-        collect(("diff", "--numstat", "--", ":/"),
-                ("diff", "--"))
-        collect(("diff", "--cached", "--numstat", "--", ":/"),
-                ("diff", "--cached", "--"))
-
-        untracked = _git(cwd, "ls-files", "--others", "--exclude-standard", "--", ":/")
-        if untracked.returncode == 0:
-            for path in untracked.stdout.splitlines():
-                if not path:
-                    continue
-                num = _git(cwd, "diff", "--no-index", "--numstat", "--", "/dev/null", path)
-                added = 0
-                if num.stdout:
-                    first = (num.stdout.splitlines()[0].split("\t") + [""])[0]
-                    added = int(first) if first.isdigit() else 0
-                patch = _git(cwd, "diff", "--no-index", "--", "/dev/null", path).stdout
-                files[path] = {
-                    "file": path, "additions": added, "deletions": 0, "patch": patch,
-                }
-
-        return list(files.values())
-    except (OSError, subprocess.SubprocessError):
-        return []
 
 
 def connect(settings: Any) -> list[Agent]:

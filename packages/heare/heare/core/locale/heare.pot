@@ -864,6 +864,12 @@ msgstr ""
 msgid "the app could not install the new version"
 msgstr ""
 
+msgid "No task to rerun."
+msgstr ""
+
+msgid "Rerun requested."
+msgstr ""
+
 msgid "Done."
 msgstr ""
 
