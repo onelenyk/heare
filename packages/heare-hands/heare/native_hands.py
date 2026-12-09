@@ -76,7 +76,7 @@ _READ_FILE_SKILL = {
     "about": "Read lines from a text file on this machine without running a shell command.",
     "effect": "read",
     "tier": "read",
-    "approval": "none",
+    "approval": "brain",
     "params": {
         "type": "object",
         "required": ["path"],
@@ -93,7 +93,7 @@ _LIST_DIR_SKILL = {
     "about": "List files and folders inside a directory (~ is home).",
     "effect": "read",
     "tier": "read",
-    "approval": "none",
+    "approval": "brain",
     "params": {
         "type": "object",
         "properties": {
@@ -108,7 +108,7 @@ _GREP_SKILL = {
     "about": "Search for a text or regex pattern inside a file or folder.",
     "effect": "read",
     "tier": "read",
-    "approval": "none",
+    "approval": "brain",
     "params": {
         "type": "object",
         "required": ["pattern"],
@@ -176,7 +176,7 @@ _GLOB_SKILL = {
     "about": "Find files by glob pattern under a folder, skipping caches and deps.",
     "effect": "read",
     "tier": "read",
-    "approval": "none",
+    "approval": "brain",
     "params": {
         "type": "object",
         "required": ["pattern"],
@@ -193,7 +193,7 @@ _GIT_DIFF_SKILL = {
     "about": "Show git status, the diff against HEAD, and untracked file names.",
     "effect": "read",
     "tier": "read",
-    "approval": "none",
+    "approval": "brain",
     "params": {
         "type": "object",
         "properties": {

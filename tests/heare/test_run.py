@@ -90,11 +90,11 @@ def test_native_skills_carry_tier_and_approval():
     meta = {s["name"]: (s.get("tier"), s.get("approval"))
             for s in native_hands._NATIVE_SKILLS}
     assert meta == {
-        "read_file": ("read", "none"),
-        "list_dir": ("read", "none"),
-        "grep": ("read", "none"),
-        "glob": ("read", "none"),
-        "git_diff": ("read", "none"),
+        "read_file": ("read", "brain"),
+        "list_dir": ("read", "brain"),
+        "grep": ("read", "brain"),
+        "glob": ("read", "brain"),
+        "git_diff": ("read", "brain"),
         "write_file": ("write", "brain"),
         "edit_file": ("write", "brain"),
         "apply_patch": ("write", "brain"),
@@ -102,7 +102,7 @@ def test_native_skills_carry_tier_and_approval():
     }
 
 
-async def test_the_brain_gate_names_the_tier_and_what_is_allowed(tmp_path):
+async def test_the_brain_gate_asks_with_detail_and_remembers_the_scope(tmp_path):
     from heare import brain
     from heare.config import Settings
 
@@ -116,6 +116,15 @@ async def test_the_brain_gate_names_the_tier_and_what_is_allowed(tmp_path):
         parts_dir=tmp_path / "parts",
     )
     subject = brain.Brain(settings)
+
+    async def permission():
+        for _ in range(200):
+            open_ask = subject.core.state.permission
+            if open_ask is not None:
+                return open_ask
+            await asyncio.sleep(0.01)
+        raise AssertionError("the gate never asked")
+
     try:
         class _Bodies:
             def skilled(self):
@@ -126,15 +135,34 @@ async def test_the_brain_gate_names_the_tier_and_what_is_allowed(tmp_path):
         subject._toolbox.verbs()
         gate = subject._chat._runtime._approval_gate
 
-        allowed, reason = await gate("mcp__native_hands__run", {"command": "echo hi"})
-        assert allowed is False
-        assert "exec" in reason and "echo hi" in reason
+        # A non-restricted read is free: no card, no wait.
+        assert await gate("mcp__native_hands__read_file", {"path": "~/notes"}) == (True, "")
 
-        allowed, reason = await gate(
+        run = asyncio.create_task(gate("mcp__native_hands__run", {"command": "echo hi"}))
+        ask = await permission()
+        assert ask.tier == "exec" and ask.detail == "echo hi"
+        subject.core.permit(ask.id, True, "session")
+        allowed, _ = await run
+        assert allowed is True
+
+        # The session grant covers later exec calls of the same tool.
+        assert await gate("mcp__native_hands__run", {"command": "echo bye"}) == (True, "")
+
+        write = asyncio.create_task(gate(
             "mcp__native_hands__write_file",
             {"path": "~/notes.txt", "content": "hello"},
-        )
-        assert allowed is False
-        assert "write" in reason and "~/notes.txt" in reason
+        ))
+        ask = await permission()
+        assert ask.tier == "write" and "~/notes.txt" in ask.detail
+        subject.core.permit(ask.id, True, "task")
+        assert (await write)[0] is True
+
+        # A restricted read always asks, even though reads are otherwise free.
+        secret = asyncio.create_task(gate(
+            "mcp__native_hands__read_file", {"path": "~/.ssh/id_rsa"}))
+        ask = await permission()
+        assert "id_rsa" in ask.detail
+        subject.core.permit(ask.id, False)
+        assert (await secret)[0] is False
     finally:
         subject.memory.close()

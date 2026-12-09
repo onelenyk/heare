@@ -151,9 +151,12 @@ class Brain:
                 tier = tier_of(name)
             if not tier:
                 tier = _gate_tier(args)
-            detail = _gate_detail(args) or " · " + _("(no arguments)")
-            return False, _("Allow {tier} {name}{detail}?").format(
-                tier=tier, name=name, detail=detail)
+            detail = _gate_detail(args).removeprefix(" · ") or _("(no arguments)")
+            core = getattr(self, "core", None)
+            if core is None:
+                return False, _("Allow {tier} {name}{detail}?").format(
+                    tier=tier, name=name, detail=detail)
+            return await core.ask_action(name, detail, tier)
 
         self._chat = Chat(
             self.settings,

@@ -57,6 +57,10 @@ async def test_e2e_mcp_read_file_and_run_with_approval(monkeypatch, tmp_path: Pa
     async def _approval_gate(name: str, args: dict[str, Any]) -> tuple[bool, str]:
         if not name.startswith("mcp__"):
             return True, ""
+        # Native reads are brain-gated only so restricted paths can ask; a
+        # normal read is free. This test's gate is deliberately simple.
+        if name.endswith("__read_file"):
+            return True, ""
         cmd = str(args.get("command") or "").strip()
         detail = f" (`{cmd}`)" if cmd else ""
         return False, _("Allow {name}{detail}?").format(name=name, detail=detail)

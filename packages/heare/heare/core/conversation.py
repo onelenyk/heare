@@ -925,6 +925,20 @@ class Core:
             return True
         return tier == "read" and grant_key(executor, "write", what) in self.state.grants
 
+    async def ask_action(self, what: str, detail: str, tier: str = "write") -> tuple[bool, str]:
+        """Ask the person for a brain-gated tool call, with the same scopes."""
+        task = getattr(self, "_gate_task", None)
+        if task is None:
+            executor = "voice" if "voice" in self.outputs else "screen"
+            task = Task(0, what, executor, status="running")
+            self._gate_task = task
+        try:
+            allowed, _by, why = await self._ask(task, what, tier, detail)
+        finally:
+            # A no holds for one call, not for the whole gate task.
+            task.allowed = None
+        return allowed, why
+
     async def _ask(self, task: Task, what: str, kind: str,
                    detail: str = "", *, scope: str = "once",
                    tier: str = "") -> tuple[bool, str, str]:

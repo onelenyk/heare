@@ -642,7 +642,10 @@ abort; смерть процесу; повторний `wait` після рес�
    escape, ліміти розміру, бекап перед `apply_patch`.
 2. **Дозволи:** brain gate — «почати роботу?» один раз на run; всередині —
    `read` безкоштовно, `write`/`exec` за режимом; `restrictedFolders` завжди
-   питають; без UI — відмова.
+   питають; без UI — відмова. **P3.1:** native-тули теж ідуть через
+   `Core.ask_action`, тому once/task/session і restricted paths працюють і для
+   них; native read brain-gated лише щоб restricted-читання спитало, звичайне
+   читання повертається без картки.
 3. **Scope:** Allow once / for task / for session; grant пам'ятає tier;
    write ⊃ read, never reverse.
 4. **Detail:** `Permission` несе команду/шлях/диф; картка показує його.
