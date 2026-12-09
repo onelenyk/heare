@@ -294,10 +294,47 @@ class Brain:
             speak_aloud=_speak_aloud,
             subagent=self._subagent,
             subagents=self._subagents,
+            worker=self._worker,
+            workers=self._workers,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)
         self._chat.attach_tools(toolbox)
+
+    async def _worker(self, brief: str, repo: str) -> str:
+        from pathlib import Path
+
+        from heare.reactive.agent.contracts import TaskBrief
+        from heare.reactive.agent.run_store import RunStore
+        from heare.reactive.agent.subagent import run_worker
+
+        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        result = await run_worker(
+            self.settings, self._toolbox,
+            TaskBrief(role="worker", goal=brief,
+                      parent_run_id=self._chat.current_run_id, workspace="worktree"),
+            repo, store=store,
+        )
+        patch = result.artifacts[0] if result.artifacts else ""
+        return result.summary + (f"\n\nPatch:\n{patch}" if patch else "")
+
+    async def _workers(self, briefs: list[str], repo: str) -> str:
+        from pathlib import Path
+
+        from heare.reactive.agent.run_store import RunStore
+        from heare.reactive.agent.subagent import run_workers
+
+        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        results = await run_workers(
+            self.settings, self._toolbox, briefs, repo,
+            parent_run_id=self._chat.current_run_id, store=store,
+        )
+        parts = []
+        for index, result in enumerate(results, 1):
+            patch = result.artifacts[0] if result.artifacts else ""
+            parts.append(f"[worker {index}] {result.summary}" +
+                         (f"\n{patch}" if patch else ""))
+        return "\n\n".join(parts)
 
     async def _subagents(self, briefs: list[str], role: str) -> str:
         from pathlib import Path

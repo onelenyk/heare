@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 import pytest
 
@@ -121,3 +122,122 @@ async def test_reviewers_ask_two_independent_angles():
     assert len(calls[0][0]) == 2
     assert "correctness" in calls[0][0][0]
     assert "regressions" in calls[0][0][1]
+
+
+@pytest.mark.asyncio
+async def test_a_worker_writes_only_in_a_worktree_and_returns_a_patch(monkeypatch, tmp_path):
+    import subprocess
+
+    from heare.reactive.agent.contracts import Budget, TaskBrief
+    from heare.reactive.agent.run_store import RunStore
+    from heare.reactive.agent.subagent import run_worker
+
+    class _WritingBox:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, dict]] = []
+
+        def verbs(self):
+            async def run(args: dict) -> str:
+                self.calls.append(("write_file", dict(args)))
+                path = Path(str(args["path"]))
+                path.write_text(str(args["content"]))
+                return "written"
+
+            return {"write_file": (
+                {"type": "function", "function": {"name": "write_file"}}, run)}
+
+        def read_only(self, name: str) -> bool:
+            return False
+
+        def acknowledging(self) -> set[str]:
+            return set()
+
+    class _Settings:
+        deepseek_api_key = "test"
+        llm_provider = "deepseek"
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                  "commit", "-q", "-m", "seed"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+    turns = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turns
+        turns += 1
+        if turns == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "write_file",
+                   "arguments": '{"path": "calc.py", "content": "def add(a, b):\\n    return a + b\\n"}'}
+        else:
+            yield {"type": "delta", "text": "fixed"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    box = _WritingBox()
+    result = await run_worker(
+        _Settings(), box,
+        TaskBrief(role="worker", goal="fix add", budget=Budget(steps=4)),
+        str(repo), store=RunStore(tmp_path / "runs.sqlite"),
+    )
+
+    assert result.status == "done"
+    assert result.summary == "fixed"
+    assert "+    return a + b" in "".join(result.artifacts)
+    assert "def add(a, b):\n    return a - b\n" == (repo / "calc.py").read_text()
+    subprocess.run(["git", "apply", "--check", "-"], cwd=repo,
+                   input=result.artifacts[0], text=True, check=True)
+
+
+@pytest.mark.asyncio
+async def test_worker_fan_out_uses_one_worktree_per_child(monkeypatch, tmp_path):
+    import subprocess
+
+    from heare.reactive.agent.run_store import RunStore
+    from heare.reactive.agent.subagent import run_workers
+
+    class _Settings:
+        deepseek_api_key = "test"
+        llm_provider = "deepseek"
+
+    class _Box:
+        def verbs(self):
+            async def run(args: dict) -> str:
+                Path(str(args["path"])).write_text(str(args["content"]))
+                return "written"
+            return {"write_file": ({"type": "function", "function": {"name": "write_file"}}, run)}
+
+        def read_only(self, name: str) -> bool:
+            return False
+
+        def acknowledging(self) -> set[str]:
+            return set()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                  "commit", "-q", "-m", "seed"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        if not any(m.get("role") == "tool" for m in messages):
+            yield {"type": "tool_call", "id": "c1", "name": "write_file",
+                   "arguments": '{"path": "calc.py", "content": "def add(a, b):\\n    return a + b\\n"}'}
+        else:
+            yield {"type": "delta", "text": "fixed"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    store = RunStore(tmp_path / "runs.sqlite")
+    results = await run_workers(
+        _Settings(), _Box(), ["fix one", "fix two"], str(repo),
+        parent_run_id="root", store=store,
+    )
+
+    assert len(results) == 2 and all(result.status == "done" for result in results)
+    assert all("+    return a + b" in result.artifacts[0] for result in results)
+    assert len(store.children("root")) == 2
+    assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"

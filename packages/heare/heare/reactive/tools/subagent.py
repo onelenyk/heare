@@ -43,6 +43,27 @@ async def _reviewers(arguments: dict, ctx: ToolContext) -> str:
     return await ctx.subagents(briefs, "reviewer")
 
 
+async def _worker(arguments: dict, ctx: ToolContext) -> str:
+    brief = str(arguments.get("brief") or arguments.get("task") or "").strip()
+    repo = str(arguments.get("repo") or "").strip()
+    if not brief or not repo:
+        return "Failed: worker needs a brief and a repo."
+    if ctx.worker is None:
+        return "Failed: workers are not available here."
+    return await ctx.worker(brief, repo)
+
+
+async def _workers(arguments: dict, ctx: ToolContext) -> str:
+    raw = arguments.get("briefs")
+    briefs = [str(item).strip() for item in raw] if isinstance(raw, list) else []
+    repo = str(arguments.get("repo") or "").strip()
+    if not 2 <= len(briefs) <= 3 or not repo:
+        return "Failed: give two or three briefs and a repo."
+    if ctx.workers is None:
+        return "Failed: parallel workers are not available here."
+    return await ctx.workers(briefs, repo)
+
+
 TOOLS = (
     ToolSpec(
         name="subagent",
@@ -100,5 +121,42 @@ TOOLS = (
         run=_reviewers,
         read_only=True,
         enabled=lambda ctx: ctx.subagents is not None,
+    ),
+    ToolSpec(
+        name="worker",
+        description=(
+            "Run one writable coding worker in a disposable git worktree and "
+            "return its summary and patch. The main tree is never changed."
+        ),
+        parameters={
+            "type": "object",
+            "required": ["brief", "repo"],
+            "properties": {
+                "brief": {"type": "string", "description": "The coding task."},
+                "repo": {"type": "string", "description": "Git repository path."},
+            },
+        },
+        run=_worker,
+        read_only=False,
+        enabled=lambda ctx: ctx.worker is not None,
+    ),
+    ToolSpec(
+        name="workers",
+        description=(
+            "Run two or three independent writable coding workers in separate "
+            "worktrees and return their patches. Use only for disjoint changes."
+        ),
+        parameters={
+            "type": "object",
+            "required": ["briefs", "repo"],
+            "properties": {
+                "briefs": {"type": "array", "minItems": 2, "maxItems": 3,
+                           "items": {"type": "string"}},
+                "repo": {"type": "string", "description": "Git repository path."},
+            },
+        },
+        run=_workers,
+        read_only=False,
+        enabled=lambda ctx: ctx.workers is not None,
     ),
 )

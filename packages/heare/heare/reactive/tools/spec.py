@@ -33,6 +33,8 @@ class ToolContext:
     speak_aloud: Callable[[str], Awaitable[str]] | None = None
     subagent: Callable[[str, str], Awaitable[str]] | None = None
     subagents: Callable[[list[str], str], Awaitable[str]] | None = None
+    worker: Callable[[str, str], Awaitable[str]] | None = None
+    workers: Callable[[list[str], str], Awaitable[str]] | None = None
     sent_in_turn: int = 0
 
 

@@ -66,6 +66,8 @@ class Toolbox:
         speak_aloud: Callable[[str], Awaitable[str]] | None = None,
         subagent: Callable[[str, str], Awaitable[str]] | None = None,
         subagents: Callable[[list[str], str], Awaitable[str]] | None = None,
+        worker: Callable[[str, str], Awaitable[str]] | None = None,
+        workers: Callable[[list[str], str], Awaitable[str]] | None = None,
     ) -> None:
         self._bodies = bodies
         self._memory_tool = (
@@ -86,6 +88,8 @@ class Toolbox:
             speak_aloud=speak_aloud,
             subagent=subagent,
             subagents=subagents,
+            worker=worker,
+            workers=workers,
         )
         self._body_effects: dict[str, str] = {}
         self._body_tiers: dict[str, str] = {}
