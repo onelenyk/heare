@@ -11,6 +11,7 @@
   <header id="top">
     <button type="button" id="idbtn" data-t-title title="System" data-t-aria aria-label="System">
       <svg class="face" id="mob-face" viewBox="0 0 120 120" aria-hidden="true"><rect class="head" x="12" y="16" width="96" height="88" rx="30"/><rect class="eye" x="37" y="42" width="13" height="22" rx="6.5"/><rect class="eye" x="70" y="42" width="13" height="22" rx="6.5"/><g><rect class="bar" x="42" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="50" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="58" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="66" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="74" y="76" width="5" height="14" rx="2.5"/></g></svg>
+      <b id="mob-name">heare</b>
     </button>
     <button type="button" class="chatbtn" id="chatbtn" data-t-aria aria-label="Chats" data-t-title title="Chats">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -33,16 +34,6 @@
         <b id="name">heare</b>
         <span id="phase" hidden><i class="livedot" id="dot"></i><span id="nowtext">…</span></span>
         <span id="mneed" class="mneed" hidden></span>
-      </div>
-
-      <!-- Real-time 60fps Voice Visualizer + Timed Karaoke Subtitles -->
-      <div class="voice-box" id="voice-box" data-who="idle">
-        <div class="voice-top">
-          <span class="voice-state" id="voice-label"><i class="vdot"></i></span>
-          <span class="voice-mode" id="voice-mode"></span>
-        </div>
-        <canvas class="voice-canvas" id="voice-canvas"></canvas>
-        <div class="voice-last" id="voice-last"></div>
       </div>
 
       <!-- Stage Manager 66x66 rail: pinned [+] + fade-masked vertical stack -->
@@ -81,22 +72,41 @@
       <div id="pin-dock" aria-label="Pinned"></div>
       <div id="feed"><div id="flow"><div id="hold" hidden></div></div></div>
       <footer id="composer">
-        <div id="chips"></div>
-        <form id="say">
-          <button type="button" id="attach" class="tool" data-t-title title="attach a file">＋</button>
-          <input id="filepick" type="file" multiple hidden>
-          <input id="text" data-t-placeholder placeholder="Write…" autocomplete="off">
-          <button type="button" id="mic" class="tool vtool" aria-pressed="false" data-t-title title="dictate" data-t-aria aria-label="dictate">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
-          </button>
-          <button type="button" id="sound" class="tool vtool" aria-pressed="false" hidden data-t-title title="mute agent" data-t-aria aria-label="mute agent">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4Z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12"/></svg>
-          </button>
-          <button type="button" id="live-btn" class="livebtn" aria-pressed="false" data-t-title title="LIVE mode">
-            <i class="ldot" aria-hidden="true"></i><span data-t>LIVE</span>
-          </button>
-          <button type="submit" class="send" data-t-aria aria-label="send">→</button>
-        </form>
+        <!-- LIVE Voice Card: shown above composer only in LIVE mode -->
+        <div class="voice-box" id="voice-box" data-who="idle" hidden>
+          <div class="voice-top">
+            <span class="voice-state" id="voice-label"><i class="vdot"></i></span>
+            <span class="voice-mode" id="voice-mode"></span>
+            <div class="voice-actions">
+              <button type="button" id="live-mic" class="tool vtool" aria-pressed="true" data-t-title title="Mute microphone" data-t-aria aria-label="Mute microphone">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+              </button>
+              <button type="button" id="sound" class="tool vtool" aria-pressed="true" data-t-title title="Mute speaker" data-t-aria aria-label="Mute speaker">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4Z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12"/></svg>
+              </button>
+              <button type="button" id="live-hangup" class="hangup" data-t-title title="End LIVE" data-t-aria aria-label="End LIVE">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92Z" transform="rotate(135 12 12)"/></svg>
+              </button>
+            </div>
+          </div>
+          <canvas class="voice-canvas" id="voice-canvas"></canvas>
+          <div class="voice-last" id="voice-last"></div>
+        </div>
+        <div class="composer-bar" id="composer-bar">
+          <div id="chips"></div>
+          <form id="say">
+            <button type="button" id="attach" class="tool" data-t-title title="attach a file">＋</button>
+            <input id="filepick" type="file" multiple hidden>
+            <input id="text" data-t-placeholder placeholder="Write…" autocomplete="off">
+            <button type="button" id="mic" class="tool vtool" aria-pressed="false" data-t-title title="dictate" data-t-aria aria-label="dictate">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+            </button>
+            <button type="button" id="live-btn" class="livebtn" aria-pressed="false" data-t-title title="LIVE mode">
+              <i class="ldot" aria-hidden="true"></i><span data-t>LIVE</span>
+            </button>
+            <button type="submit" class="send" data-t-aria aria-label="send">→</button>
+          </form>
+        </div>
       </footer>
     </section>
   </div>

@@ -527,13 +527,10 @@ msgstr ""
 msgid "Chats"
 msgstr ""
 
-msgid "microphone"
-msgstr ""
-
-msgid "sound"
-msgstr ""
-
 msgid "New session"
+msgstr ""
+
+msgid "Settings"
 msgstr ""
 
 msgid "Archive"
@@ -548,7 +545,13 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
-msgid "Settings"
+msgid "Mute microphone"
+msgstr ""
+
+msgid "Mute speaker"
+msgstr ""
+
+msgid "End LIVE"
 msgstr ""
 
 msgid "attach a file"
@@ -558,9 +561,6 @@ msgid "Write…"
 msgstr ""
 
 msgid "dictate"
-msgstr ""
-
-msgid "mute agent"
 msgstr ""
 
 msgid "LIVE mode"
@@ -2122,7 +2122,7 @@ msgstr ""
 msgid "Unmute microphone"
 msgstr ""
 
-msgid "Mute microphone"
+msgid "Unmute speaker"
 msgstr ""
 
 msgid "could not learn where the keys come from"
@@ -2637,10 +2637,10 @@ msgstr ""
 msgid "Keep recordings"
 msgstr ""
 
-msgid "hearing"
+msgid "paused"
 msgstr ""
 
-msgid "paused"
+msgid "hearing"
 msgstr ""
 
 msgid "no recognition key: allow it on the page or add GROQ_API_KEY"

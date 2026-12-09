@@ -4,6 +4,7 @@ let modelListSeq = 0;
 let liveMode = false;
 let liveMicMuted = false;
 let lastVoiceMic = null;
+let lastNotifiedLive = false;
 let preLiveAloud = null;
 let settingsLoaded = false;
 let modelsDirty = false;
@@ -30,6 +31,8 @@ let deps = {
   stopBrowserLive: () => {},
   drawLast: () => {},
   turn: () => Promise.resolve(),
+  dockMeasure: () => {},
+  onLiveChange: () => {},
 };
 
 export function usesVoiceOut() {
@@ -179,30 +182,44 @@ export function drawTopbar() {
     : deps.isBrowserListening();
   const micMuted = liveMode && liveMicMuted;
   const aloud = usesVoiceOut() ? Boolean(voice && voice.speaker) : deps.getAloud();
+  const liveBox = $("voice-box");
+  if (liveBox) liveBox.hidden = !liveMode;
   const liveBtn = $("live-btn");
   if (liveBtn) {
+    liveBtn.hidden = liveMode;
     liveBtn.classList.toggle("on", liveMode);
     liveBtn.setAttribute("aria-pressed", String(liveMode));
     liveBtn.title = liveMode ? tr("Stop LIVE") : tr("LIVE mode");
   }
+  const liveMicBtn = $("live-mic");
+  if (liveMicBtn) {
+    liveMicBtn.classList.toggle("on", micOn);
+    liveMicBtn.classList.toggle("muted", micMuted);
+    liveMicBtn.setAttribute("aria-pressed", String(!micMuted));
+    liveMicBtn.title = micMuted ? tr("Unmute microphone") : tr("Mute microphone");
+  }
   const soundBtn = $("sound");
   if (soundBtn) {
-    soundBtn.hidden = !liveMode;
     soundBtn.classList.toggle("on", aloud);
     soundBtn.classList.toggle("muted", !aloud);
     soundBtn.setAttribute("aria-pressed", String(aloud));
+    soundBtn.title = aloud ? tr("Mute speaker") : tr("Unmute speaker");
   }
   const micBtn = $("mic");
   if (micBtn) {
+    micBtn.hidden = liveMode;
     micBtn.classList.toggle("on", micOn);
     micBtn.classList.toggle("muted", micMuted);
     micBtn.setAttribute("aria-pressed", String(micOn));
-    micBtn.title = liveMode
-      ? (micMuted ? tr("Unmute microphone") : tr("Mute microphone"))
-      : tr("dictate");
+    micBtn.title = tr("dictate");
   }
   drawAudioRouting();
   deps.drawLast();
+  deps.dockMeasure();
+  if (liveMode !== lastNotifiedLive) {
+    lastNotifiedLive = liveMode;
+    deps.onLiveChange(liveMode);
+  }
   const chip = $("modelchip"), model = $("model");
   if (chip) chip.textContent = model && model.textContent ? model.textContent.split(" · ")[0] : "";
 }
@@ -412,6 +429,8 @@ export function initSettings() {
   };
 
   if ($("live-btn")) $("live-btn").onclick = toggleLive;
+  if ($("live-hangup")) $("live-hangup").onclick = toggleLive;
+  if ($("live-mic")) $("live-mic").onclick = toggleMic;
   $("mic").onclick = toggleMic;
   $("sound").onclick = toggleSound;
   if ($("audio-in")) $("audio-in").onchange = () => {

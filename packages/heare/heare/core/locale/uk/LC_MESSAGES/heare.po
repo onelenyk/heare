@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-08 23:38+0200\n"
+"POT-Creation-Date: 2026-12-09 15:20+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -543,14 +543,11 @@ msgstr "Система"
 msgid "Chats"
 msgstr "Розмови"
 
-msgid "microphone"
-msgstr "мікрофон"
-
-msgid "sound"
-msgstr "звук"
-
 msgid "New session"
 msgstr "Нова сесія"
+
+msgid "Settings"
+msgstr "Налаштування"
 
 msgid "Archive"
 msgstr "Архівувати"
@@ -564,8 +561,14 @@ msgstr "Пам'ять"
 msgid "Details"
 msgstr "Деталі"
 
-msgid "Settings"
-msgstr "Налаштування"
+msgid "Mute microphone"
+msgstr "Замутити мікрофон"
+
+msgid "Mute speaker"
+msgstr "Вимкнути звук"
+
+msgid "End LIVE"
+msgstr "Завершити LIVE"
 
 msgid "attach a file"
 msgstr "додати файл"
@@ -575,9 +578,6 @@ msgstr "Написати…"
 
 msgid "dictate"
 msgstr "надиктувати"
-
-msgid "mute agent"
-msgstr "замутити агента"
 
 msgid "LIVE mode"
 msgstr "режим LIVE"
@@ -2147,8 +2147,8 @@ msgstr "Зупинити LIVE"
 msgid "Unmute microphone"
 msgstr "Увімкнути мікрофон"
 
-msgid "Mute microphone"
-msgstr "Замутити мікрофон"
+msgid "Unmute speaker"
+msgstr "Увімкнути звук"
 
 msgid "could not learn where the keys come from"
 msgstr "не вдалося дізнатися, звідки ключі"
@@ -2664,11 +2664,11 @@ msgstr "лише на своє ім’я"
 msgid "Keep recordings"
 msgstr "Зберігати записи"
 
-msgid "hearing"
-msgstr "слухаю"
-
 msgid "paused"
 msgstr "пауза"
+
+msgid "hearing"
+msgstr "слухаю"
 
 msgid "no recognition key: allow it on the page or add GROQ_API_KEY"
 msgstr "немає ключа розпізнавання: дозвольте на сторінці або додайте GROQ_API_KEY"
@@ -3495,4 +3495,13 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 
 #~ msgid "Set TELEGRAM_BOT_TOKEN under Keys above."
 #~ msgstr "Вкажіть TELEGRAM_BOT_TOKEN у розділі «Ключі» вище."
+
+#~ msgid "microphone"
+#~ msgstr "мікрофон"
+
+#~ msgid "sound"
+#~ msgstr "звук"
+
+#~ msgid "mute agent"
+#~ msgstr "замутити агента"
 

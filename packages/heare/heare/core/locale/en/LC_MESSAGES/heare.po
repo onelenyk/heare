@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-08 23:38+0200\n"
+"POT-Creation-Date: 2026-12-09 15:20+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -543,13 +543,10 @@ msgstr ""
 msgid "Chats"
 msgstr ""
 
-msgid "microphone"
-msgstr ""
-
-msgid "sound"
-msgstr ""
-
 msgid "New session"
+msgstr ""
+
+msgid "Settings"
 msgstr ""
 
 msgid "Archive"
@@ -564,7 +561,13 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
-msgid "Settings"
+msgid "Mute microphone"
+msgstr ""
+
+msgid "Mute speaker"
+msgstr ""
+
+msgid "End LIVE"
 msgstr ""
 
 msgid "attach a file"
@@ -574,9 +577,6 @@ msgid "Write…"
 msgstr ""
 
 msgid "dictate"
-msgstr ""
-
-msgid "mute agent"
 msgstr ""
 
 msgid "LIVE mode"
@@ -2138,7 +2138,7 @@ msgstr ""
 msgid "Unmute microphone"
 msgstr ""
 
-msgid "Mute microphone"
+msgid "Unmute speaker"
 msgstr ""
 
 msgid "could not learn where the keys come from"
@@ -2653,10 +2653,10 @@ msgstr ""
 msgid "Keep recordings"
 msgstr ""
 
-msgid "hearing"
+msgid "paused"
 msgstr ""
 
-msgid "paused"
+msgid "hearing"
 msgstr ""
 
 msgid "no recognition key: allow it on the page or add GROQ_API_KEY"
@@ -3486,5 +3486,14 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "Set TELEGRAM_BOT_TOKEN under Keys above."
+#~ msgstr ""
+
+#~ msgid "microphone"
+#~ msgstr ""
+
+#~ msgid "sound"
+#~ msgstr ""
+
+#~ msgid "mute agent"
 #~ msgstr ""
 

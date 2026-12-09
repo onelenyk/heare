@@ -334,7 +334,7 @@ function updateHeaderState() {
 
 function drawFrame(ts) {
   const canvas = $("voice-canvas");
-  if (!canvas) { rafId = 0; return; }
+  if (!canvas || !canvas.offsetParent) { rafId = 0; return; }
   const ctx = canvas.getContext("2d");
   if (!ctx) { rafId = 0; return; }
 
@@ -500,10 +500,14 @@ export function finishAgentSubtitles() {
   }
 }
 
+export function ensureVoiceCanvas() {
+  if (!rafId && $("voice-canvas") && $("voice-canvas").offsetParent) {
+    rafId = requestAnimationFrame(drawFrame);
+  }
+}
+
 export function initVoice() {
   updateHeaderState();
   renderSubtitles(-1);
-  if (!rafId && $("voice-canvas")) {
-    rafId = requestAnimationFrame(drawFrame);
-  }
+  ensureVoiceCanvas();
 }

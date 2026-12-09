@@ -98,7 +98,7 @@ export function show() {
 
 export function vitals(s) {
   const m = s.model || {};
-  if (m.name) { $("name").textContent = m.name; document.title = m.name + " · heare"; }
+  if (m.name) { $("name").textContent = m.name; if ($("mob-name")) $("mob-name").textContent = m.name; document.title = m.name + " · heare"; }
   const box = $("model"); box.replaceChildren();
   if (m.error) box.append(el("b", "bad", tr("no key for any model")));
   else {

@@ -40,7 +40,7 @@ import {
   show, spark, speak, speeds, turn,
 } from "./ui/panel.js";
 import {
-  configureVoice, finishAgentSubtitles, initVoice, isBrowserListening,
+  configureVoice, ensureVoiceCanvas, finishAgentSubtitles, initVoice, isBrowserListening,
   setVoiceHeard, setVoicePhase, startAgentSubtitles, startBrowserLive,
   stopBrowserLive, syncAgentSubtitleChar, toggleBrowserMic,
 } from "./ui/voice.js";
@@ -147,6 +147,13 @@ configureSettings({
   stopBrowserLive,
   drawLast,
   turn,
+  dockMeasure,
+  onLiveChange: (on) => {
+    if (on) {
+      ensureVoiceCanvas();
+      feedToEnd();
+    }
+  },
 });
 configureVoice({
   markAskedHere: () => setStateVars({askedHere: true}),
@@ -197,6 +204,7 @@ if (!DEMO) {
     }
     else if (e.kind === "said") {
       finishTrace();
+      if (writing) writing.remove();
       setWriting(null);
       const mine = askedHere;
       setStateVars({askedHere: false});
