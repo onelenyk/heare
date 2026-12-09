@@ -63,7 +63,9 @@ check_untyped_defs = true
 
 [tool.coverage.run]
 source = ["heare"]
-omit = ["*/test_*", "tests/*", ".venv/*"]
+# The voice body is a hardware/live surface: its routing tests stay here,
+# while microphone, speaker and edge-tts paths are exercised by live probes.
+omit = ["*/test_*", "tests/*", ".venv/*", "packages/heare-voice/*"]
 
 [tool.coverage.report]
 show_missing = true

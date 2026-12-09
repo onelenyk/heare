@@ -51,7 +51,7 @@ panel-test:
 # The hands and the bodies on a bench: a real brain on a temporary home,
 # native hands and virtual boards over 127.0.0.1, scripted models.
 bench:
-	uv run pytest tests/heare/test_bench.py -v
+	uv run pytest tests/heare/test_e2e_mcp.py -v
 
 # Which hands each phrase reaches, and how fast: the live heare, the real model.
 eval-route:
