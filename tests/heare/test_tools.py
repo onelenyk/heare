@@ -232,6 +232,16 @@ def test_plans_and_merge_are_offered_with_attention():
     assert plans.label == "податки"
 
 
+async def test_a_part_that_advertises_stop_is_asked_to_stop():
+    bodies = _Bodies({"omp@mac": {"name": "omp", "skills": [{"name": "stop"}]}},
+                     answer={"ok": True, "result": "Stopping."})
+    box = _with(bodies)
+    task = type("Task", (), {"id": 1, "executor": "omp@mac"})()
+
+    assert await box.cancel(task) is True
+    assert bodies.called == [("omp@mac", "stop", {})]
+
+
 async def test_body_skills_exposed_as_native_mcp_tools():
     bodies = _Bodies({
         "kitchen@mac": {

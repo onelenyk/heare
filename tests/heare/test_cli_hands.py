@@ -35,6 +35,35 @@ def test_the_price_says_what_the_turn_cost():
     assert hands._price(0.0, 17_373) == "17k"
 
 
+class _Answer:
+    status_code = 200
+
+    def __init__(self, data: dict) -> None:
+        self._data = data
+
+    def json(self) -> dict:
+        return self._data
+
+
+async def test_a_permission_is_shown_with_the_action_the_person_allowed():
+    seen: list[tuple] = []
+
+    class Wire:
+        async def post(self, path, body, timeout=None):
+            assert path == "/api/skills/permit"
+            assert body == {"job": 7, "what": "bash: pytest", "kind": "change",
+                            "detail": "pytest -q"}
+            return _Answer({"allow": True, "by": "person", "why": "asked"})
+
+    desk = hands._SkillDesk(Wire(), 7, "fix the test",
+                            lambda text: None,
+                            lambda *args: seen.append(args))
+    allowed = await desk.permit("bash: pytest", "change", "pytest -q")
+
+    assert allowed is True
+    assert seen == [("bash: pytest", True, "person", "asked")]
+
+
 class _Changed:
     """An agent whose task changed something, as far as the hands look."""
 

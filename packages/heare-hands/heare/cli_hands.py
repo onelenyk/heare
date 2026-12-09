@@ -361,7 +361,10 @@ class _SkillDesk:
             return False
         data = answer.json()
         allowed = bool(data.get("allow"))
-        self._on_permit(kind, what, allowed, str(data.get("by") or "person"))
+        self._on_permit(
+            what, allowed, str(data.get("by") or "person"),
+            str(data.get("why") or ""),
+        )
         return allowed
 
     async def ask(self, question: str) -> str:

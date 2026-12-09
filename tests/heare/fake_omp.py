@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 
 _SEQ = [0]
 
@@ -49,9 +50,10 @@ def _reply(command_id: str, command: str, data: dict | None = None) -> None:
     _send(frame)
 
 
-def _result(pid: str, status: str = "completed") -> None:
+def _result(pid: str, status: str = "completed", settled: bool | None = None) -> None:
     _send({"type": "prompt_result", "id": pid, "status": status,
-           "agentInvoked": True, "sessionSettled": status == "completed"})
+           "agentInvoked": True,
+           "sessionSettled": (status == "completed") if settled is None else settled})
 
 
 def _delta(text: str) -> None:
@@ -124,6 +126,15 @@ def _run_turn(pid: str, text: str) -> None:
                 _reply(str(frame.get("id") or ""), "abort")
                 _result(pid, "aborted")
                 return
+    elif "SETTLE" in text:
+        _delta("Зроблено.")
+        _result(pid, settled=False)
+        time.sleep(1.0)
+        _send({"type": "session_settled"})
+        return
+    elif "SLOW" in text:
+        time.sleep(0.05)
+        _delta("Зроблено.")
     elif "REPORT" in text:
         path = text.split("REPORT", 1)[1].strip().split()[0]
         try:

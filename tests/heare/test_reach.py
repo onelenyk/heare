@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -151,6 +153,48 @@ async def test_what_the_task_changed_is_read_from_git(tmp_path):
     agent = Agent(KNOWN, cwd=tmp_path, home=tmp_path, command=FAKE, env=None)
     # A folder that is not a repository has no diff to tell.
     assert await agent.changes() == []
+    await agent.close()
+
+
+def test_staged_and_untracked_changes_are_part_of_the_diff(tmp_path):
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *args],
+                       check=True, capture_output=True, text=True)
+
+    git("init")
+    git("config", "user.email", "test@example.test")
+    git("config", "user.name", "test")
+    (tmp_path / "tracked.txt").write_text("one\n", encoding="utf-8")
+    git("add", "tracked.txt")
+    git("commit", "-m", "first")
+    (tmp_path / "tracked.txt").write_text("one\ntwo\n", encoding="utf-8")
+    (tmp_path / "staged.txt").write_text("new\n", encoding="utf-8")
+    git("add", "staged.txt")
+    (tmp_path / "untracked.txt").write_text("fresh\nline\n", encoding="utf-8")
+
+    found = {item["file"]: item for item in agents._git_changes(tmp_path)}
+
+    assert found["tracked.txt"]["additions"] == 1
+    assert found["tracked.txt"]["deletions"] == 0
+    assert found["staged.txt"]["additions"] == 1
+    assert found["untracked.txt"]["additions"] == 2
+    assert "+two" in found["tracked.txt"]["patch"]
+    assert "+new" in found["staged.txt"]["patch"]
+    assert "+fresh" in found["untracked.txt"]["patch"]
+
+
+async def test_a_turn_waits_for_the_session_to_settle(tmp_path):
+    agent = Agent(KNOWN, cwd=tmp_path, home=tmp_path, command=FAKE, env=None)
+    started = time.monotonic()
+    assert await agent.run("SETTLE now", _Desk()) == "Зроблено."
+    assert time.monotonic() - started >= 0.9
+    await agent.close()
+
+
+async def test_a_long_turn_is_not_cut_by_the_command_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr(omp, "CALL_S", 0.01)
+    agent = Agent(KNOWN, cwd=tmp_path, home=tmp_path, command=FAKE, env=None)
+    assert await agent.run("SLOW down", _Desk()) == "Зроблено."
     await agent.close()
 
 

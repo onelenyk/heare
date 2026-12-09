@@ -1279,7 +1279,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         return web.json_response(core.state.snapshot()["tasks"])
 
     async def stop_task(request: web.Request) -> web.Response:
-        return web.json_response({"stopped": core.stop_task(int(request.match_info["id"]))})
+        stopped = await core.stop_task(int(request.match_info["id"]))
+        return web.json_response({"stopped": stopped})
 
     async def answer(request: web.Request) -> web.Response:
         """The person's words for an executor's open question."""

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import logging
 import pkgutil
 import re
 import time
@@ -23,6 +24,7 @@ from heare.reactive.tools.ports import Bodies, Plans, Reminders
 from heare.reactive.tools.spec import ToolContext, ToolSpec
 
 _SKIP_MODULES = frozenset({"__init__", "ports", "spec", "toolbox"})
+logger = logging.getLogger("heare.reactive.tools")
 
 
 def _discover_specs() -> dict[str, ToolSpec]:
@@ -162,6 +164,31 @@ class Toolbox:
     def requires_approval(self, name: str) -> bool:
         """Whether a tool needs approval_gate before running (acknowledging or change body skill)."""
         return name in self.acknowledging() or self._body_effects.get(name) == "change"
+
+    async def cancel(self, task: Any) -> bool:
+        """Ask the part that owns a task to stop it.
+
+        Only a part that advertises a ``stop`` skill is asked; a part without
+        one has no way to stop, and saying otherwise would be a lie.
+        """
+        bodies = self._bodies()
+        if bodies is None:
+            return False
+        pid = str(getattr(task, "executor", "") or "")
+        entry = bodies.skilled().get(pid) or {}
+        names = {
+            str(skill.get("name") or "")
+            for skill in entry.get("skills") or []
+            if isinstance(skill, dict)
+        }
+        if "stop" not in names:
+            return False
+        try:
+            answer = await bodies.call(pid, "stop", {})
+        except Exception:  # noqa: BLE001 — a part that cannot be reached did not stop
+            logger.exception("could not ask %s to stop task %s", pid, getattr(task, "id", "?"))
+            return False
+        return bool(answer.get("ok")) if isinstance(answer, dict) else False
 
     def allowed_names(self, toolset: str | None) -> frozenset[str] | None:
         if not toolset or toolset == "all":

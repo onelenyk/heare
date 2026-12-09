@@ -494,6 +494,27 @@ async def test_stop_is_heard_without_asking_the_model():
     await room.close()
 
 
+async def test_stop_all_asks_the_part_that_owns_each_running_task():
+    from heare.core.forms import Task
+
+    room = await open_room()
+    task = Task(id=3, request="fix", executor="hands@host", status="running")
+    room.core.state.tasks[3] = task
+    called: list[int] = []
+
+    class Tools:
+        async def cancel(self, found):
+            called.append(found.id)
+            return True
+
+    room.core._tools = Tools()
+
+    assert await room.core.stop_all() == 1
+    assert called == [3]
+    assert task.status == "stopped"
+    await room.close()
+
+
 def test_two_channels_keep_their_own_facts_and_the_newest_wins():
     state = State()
     assert state.note("eyes", "playing", ["Music"]) is True

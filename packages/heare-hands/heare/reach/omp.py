@@ -110,13 +110,20 @@ class Session:
     _started: float = 0.0
     _cancelled: bool = False
     _idle: asyncio.Event = field(default_factory=asyncio.Event)
+    _settled: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def prompt(self, text: str) -> str:
-        """Send one prompt and wait for the turn to end. Returns the reply."""
+        """Send one prompt and wait for the turn to end. Returns the reply.
+
+        ``prompt_result`` means the agent yielded; ``session_settled`` means
+        the session is really done (background jobs included). We report
+        completion only after the latter.
+        """
         self.text, self.answer, self.events = "", "", []
         self.status = "running"
         self._cancelled = False
         self._idle.clear()
+        self._settled.clear()
         self._started = time.monotonic()
         self.agent._current = self
         try:
@@ -128,7 +135,13 @@ class Session:
                     if isinstance(error, dict) else str(error or status)
                 self.status = "failed"
                 raise OmpError(f"{self.agent.name}: {message}")
-            self.status = "cancelled" if status == "aborted" else "done"
+            if status == "aborted":
+                self.status = "cancelled"
+            else:
+                self.status = "finishing"
+                if not bool(result.get("sessionSettled")):
+                    await self._settled.wait()
+                self.status = "done"
         except asyncio.CancelledError:
             self.status = "cancelled"
             raise
@@ -153,6 +166,7 @@ class Session:
         """The process is gone: whatever turn was running cannot go on."""
         self._cancelled = True
         self._idle.set()
+        self._settled.set()
 
     async def todo(self) -> list[dict]:
         """The agent's own plan, flattened from ``todoPhases`` to one step a line."""
@@ -316,16 +330,24 @@ class Agent:
             raise OmpError(f"{self.name} did not answer {frame.get('type')}") from None
 
     async def _prompt(self, text: str) -> dict:
-        """Send a prompt and await its ``prompt_result`` frame."""
+        """Send a prompt and await its ``prompt_result`` frame.
+
+        No fixed wall clock here: a coding turn can legitimately run for
+        minutes. Liveness belongs to the caller's idle/total guard, and a
+        dead process fails every pending future in ``_read``.
+        """
         pid = self._new_id()
+        key = "__prompt__:" + pid
         loop = asyncio.get_running_loop()
         fut: asyncio.Future = loop.create_future()
-        self._pending["__prompt__:" + pid] = fut
+        self._pending[key] = fut
         self._send({"id": pid, "type": "prompt", "message": text})
         try:
-            return await asyncio.wait_for(asyncio.shield(fut), CALL_S)
-        except TimeoutError:
-            raise OmpError(f"{self.name} did not finish the prompt") from None
+            return await asyncio.shield(fut)
+        finally:
+            self._pending.pop(key, None)
+            if not fut.done():
+                fut.cancel()
 
     async def _state(self) -> dict:
         found = await self._command({"type": "get_state"})
@@ -447,7 +469,10 @@ class Agent:
         session = self._current
         if session is None:
             return
-        if kind == "message_update":
+        if kind == "session_settled":
+            session._settled.set()
+            self._emit(session, Event("settled", "", self._elapsed(session)))
+        elif kind == "message_update":
             self._on_delta(session, frame)
         elif kind == "tool_execution_start":
             self._emit(session, Event("tool", _tool_text(frame), self._elapsed(session)))

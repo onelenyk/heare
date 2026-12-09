@@ -537,7 +537,9 @@ class AgentLoop:
         guard: StreamGuard | None = None,
         ttsr_retried: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
-        self._paused.pop(thread_id, None)
+        # A paused approval is not stale merely because another turn started:
+        # the person may still answer it, and dropping it here made the later
+        # resume silently do nothing.
         cfg = resolve_llm(self._settings, self._provider)
         resolved_toolset = toolset if toolset is not None else (
             "voice" if (is_urgent_voice or channel == "voice") else None

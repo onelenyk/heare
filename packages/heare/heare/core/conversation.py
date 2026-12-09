@@ -234,7 +234,7 @@ class Core:
         «стоп». Returns how many tasks were called off."""
         await self._interrupt()
         self._clear_interrupt()
-        called_off = self.stop_all()
+        called_off = await self.stop_all()
         self.state.emit("halted", tasks=called_off)
         self._refresh()
         return called_off
@@ -308,7 +308,7 @@ class Core:
         for output in held:
             output.stop()
         if verdict == "cancel" and self.words.is_halt(text, self.names):
-            self.stop_all()
+            asyncio.create_task(self.stop_all())
         return True
 
     def _resume(self) -> None:
@@ -451,7 +451,7 @@ class Core:
         Never sent to the model — a command has to work every time."""
         await self._interrupt()
         self._clear_interrupt()
-        called_off = self.stop_all()
+        called_off = await self.stop_all()
         await self._keep("user", message.text, message.channel)
         self.history.append({"role": "user", "content": message.text})
         line = _("Stopped.") if called_off else _("Okay.")
@@ -797,21 +797,36 @@ class Core:
 
     # -- work -------------------------------------------------------------
 
-    def stop_task(self, task_id: int) -> bool:
-        job = self._jobs.get(task_id)
-        if job is None or job.done():
-            return False
-        job.cancel()
+    async def stop_task(self, task_id: int) -> bool:
+        job = self._jobs.pop(task_id, None)
+        cancelled = job is not None and not job.done()
+        if cancelled:
+            job.cancel()
+        task = self.state.tasks.get(task_id)
+        if task is not None and task.status == "running":
+            cancel = getattr(self._tools, "cancel", None)
+            if cancel is not None:
+                try:
+                    cancelled = bool(await cancel(task)) or cancelled
+                except Exception:
+                    logger.exception("could not stop task %s", task_id)
+            if cancelled:
+                task.status, task.result, task.ended = "stopped", _("Stopped."), time.time()
+                self.state.emit("task", **task.view())
         # A question still waiting for this work is answered for it: no.
         # Hands across the door wait on it outside the job, and a question
         # that never times out would hold them for good.
         if self._permission is not None and self._permission.task == task_id:
             self.permit(self._permission.id, False)
-        return True
+        return cancelled
 
-    def stop_all(self) -> int:
+    async def stop_all(self) -> int:
         """Call off everything in flight. «Стоп» has to mean stop."""
-        return sum(self.stop_task(task_id) for task_id in list(self._jobs))
+        running = {
+            task.id for task in self.state.tasks.values() if task.status == "running"
+        }
+        ids = set(self._jobs) | running
+        return sum([await self.stop_task(task_id) for task_id in ids])
 
     def report_skill_task(self, pid: str, job_id: int | None, request: str, status: str,
                           result: str = "", step: str = "") -> int:

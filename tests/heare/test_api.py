@@ -592,6 +592,28 @@ async def test_the_stop_button_ends_the_reply_and_the_work_without_a_word(tmp_pa
     await _close(room, client)
 
 
+async def test_the_stop_button_reaches_the_part_that_owns_the_task(tmp_path):
+    from heare.core.forms import Task
+
+    room, client, auth, _ = await _open(tmp_path)
+    task = Task(id=7, request="fix the test", executor="hands@host", status="running")
+    room.core.state.tasks[7] = task
+    called: list[int] = []
+
+    class Tools:
+        async def cancel(self, found):
+            called.append(found.id)
+            return True
+
+    room.core._tools = Tools()
+
+    response = await client.post("/api/tasks/7/stop", headers=auth)
+    assert await response.json() == {"stopped": True}
+    assert called == [7]
+    assert task.status == "stopped"
+    await _close(room, client)
+
+
 async def test_the_state_carries_the_model_the_tally_and_recent_history(tmp_path):
     from heare.api.server import build as build_api
 

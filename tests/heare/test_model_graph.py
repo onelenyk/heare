@@ -433,6 +433,42 @@ async def test_interrupt_and_resume_persists_across_restart(tmp_path, monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_another_turn_does_not_drop_a_paused_approval(monkeypatch):
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "tool_call", "id": "d1", "name": "delegate",
+                   "arguments": '{"task": "delete old logs"}'}
+        elif turn == 2:
+            yield {"type": "delta", "text": "Another answer."}
+        else:
+            assert any(m.get("role") == "tool" and "delegated" in m.get("content", "")
+                       for m in messages)
+            yield {"type": "delta", "text": "Done, delegated."}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    tools = _FakeTools(lookup_names={"recall"})
+
+    async def gate(name: str, args: dict):
+        return False, f"Allow {name}?"
+
+    chat = Chat(_FakeSettings(), tools=tools, approval_gate=gate)
+    ev1 = [ev async for ev in chat.reply([{"role": "user", "content": "clean logs"}], [])]
+    thread_id = [e for e in ev1 if e["type"] == "interrupt"][0]["thread_id"]
+
+    ev2 = [ev async for ev in chat.reply([{"role": "user", "content": "never mind"}], [])]
+    assert "".join(e["text"] for e in ev2 if e["type"] == "delta") == "Another answer."
+
+    ev3 = [ev async for ev in chat.resume("так", thread_id=thread_id)]
+    assert "".join(e["text"] for e in ev3 if e["type"] == "delta") == "Done, delegated."
+    assert tools.calls == [("delegate", {"task": "delete old logs"})]
+    await chat.aclose()
+
+
+@pytest.mark.asyncio
 async def test_node_tools_runs_batch_concurrently(monkeypatch):
     turn = 0
     first_entered = asyncio.Event()
