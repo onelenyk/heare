@@ -35,8 +35,10 @@ document.addEventListener("click", ev => {
     }
     api("input", {method: "POST", body: {
       kind: "heard", channel: "screen", text: task, addressed: true,
-    }}).then(() => toast(tr("Rerun requested.")))
-      .catch(why => { button.disabled = false; toast(String(why).slice(0, 140)); });
+    }}).then(() => {
+      toast(tr("Rerun requested."));
+      button.closest(".review-bar")?.remove();
+    }).catch(why => { button.disabled = false; toast(String(why).slice(0, 140)); });
     return;
   }
   const name = action === "rerun" ? "code" : "review";
@@ -45,6 +47,7 @@ document.addEventListener("click", ev => {
     .then(answer => {
       const said = String((answer && answer.result) || "").trim();
       toast(said.length > 140 ? said.slice(0, 137) + "…" : said || tr("Done."));
+      button.closest(".review-bar")?.remove();
     })
     .catch(why => {
       button.disabled = false;

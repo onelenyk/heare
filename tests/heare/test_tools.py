@@ -428,6 +428,11 @@ async def test_native_review_shows_a_card_and_rejects_the_diff(tmp_path):
     review_id = next(iter(native_hands._REVIEWS))
 
     ok, said = await native_hands.run_direct_skill(
+        {"action": "open", "cwd": str(repo), "task": "fix add"}, "review", wire=wire)
+    assert ok is True and "already open" in said
+    assert len(wire.calls) == 1
+
+    ok, said = await native_hands.run_direct_skill(
         {"action": "reject", "run": review_id}, "review")
     assert ok is True and "reverted" in said
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"

@@ -646,6 +646,9 @@ async def _review_skill(args: dict, wire: object | None = None) -> tuple[bool, s
         files = await asyncio.to_thread(git_changes, cwd)
         if not files:
             return True, "No changes to review."
+        for existing_id, existing in _REVIEWS.items():
+            if existing.get("cwd") == str(cwd) and existing.get("files") == files:
+                return True, f"Review {existing_id} already open."
         run_id = f"native-{time.time_ns()}"
         task = str(args.get("task") or "").strip()
         _REVIEWS[run_id] = {"files": files, "cwd": str(cwd), "task": task}
@@ -666,6 +669,7 @@ async def _review_skill(args: dict, wire: object | None = None) -> tuple[bool, s
     if found is None:
         return False, "Failed: no review to act on."
     if action == "accept":
+        _REVIEWS.pop(run_id, None)
         return True, f"Accepted review {run_id}."
     if action == "reject":
         cwd = Path(str(found["cwd"]))
