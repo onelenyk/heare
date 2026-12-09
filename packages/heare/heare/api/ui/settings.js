@@ -1,96 +1,146 @@
-import { $, api, el, narrow, toast, tr } from "./core.js";
+import { $, api, el, tr } from "./core.js";
 
 let modelListSeq = 0;
+let liveMode = false;
+let liveMicMuted = false;
+let lastVoiceMic = null;
+let lastNotifiedLive = false;
+let preLiveAloud = null;
+let settingsLoaded = false;
+let modelsDirty = false;
+let audioIn = localStorage.getItem("heare.audio.in") === "voice" ? "voice" : "web";
+let audioOut = localStorage.getItem("heare.audio.out") === "voice" ? "voice" : "web";
 
 let deps = {
   getState: () => null,
   refresh: () => Promise.resolve(),
   featureLoad: () => Promise.resolve(),
-  mindClose: () => {},
+  onOpenMemory: () => {},
+  onCloseMemory: () => {},
   previewHide: () => {},
-  openSessions: () => {},
+  drawSessionRows: () => {},
   openDetails: () => {},
-  openChatMenu: () => {},
-  closeChatMenu: () => {},
   newSession: () => {},
-  isChatOpen: () => false,
   setSessionOpen: () => {},
   setAloud: () => {},
   getAloud: () => false,
   getVoice: () => null,
+  isBrowserListening: () => false,
+  toggleBrowserMic: () => false,
+  startBrowserLive: () => false,
+  stopBrowserLive: () => {},
   drawLast: () => {},
   turn: () => Promise.resolve(),
+  dockMeasure: () => {},
+  onLiveChange: () => {},
 };
+
+export function usesVoiceOut() {
+  return audioOut === "voice" && Boolean(voicePid());
+}
+
+export function isMicActive() {
+  const voice = deps.getVoice();
+  if (liveMode) {
+    return !liveMicMuted && (useVoiceIn() ? Boolean(voice && voice.mic) : deps.isBrowserListening());
+  }
+  if (deps.isBrowserListening()) return true;
+  return Boolean(voicePid() && voice && voice.mic);
+}
 
 export function configureSettings(next) {
   deps = {...deps, ...next};
 }
 
-export const anyOpen = () =>
-  deps.isChatOpen() || ["system", "mind", "settings", "sheet"].some(id => $(id).classList.contains("on"));
+const DIALOG_PANELS = {
+  sys: "system",
+  mem: "mind",
+  ctx: "stage",
+  general: "set-general",
+  model: "set-model",
+  keys: "set-keys",
+  connect: "set-connect",
+  sessions: "sessions-panel",
+};
 
-export function systemClose() {
-  const was = $("system").classList.contains("on");
-  $("system").classList.remove("on");
-  $("system").inert = true;
-  $("system").setAttribute("aria-hidden", "true");
-  document.body.classList.remove("sysopen");
-  $("idbtn").setAttribute("aria-expanded", "false");
-  if (!anyOpen()) $("veil").classList.remove("on");
-  if (was) $("idbtn").focus();
-}
+const DIALOG_TITLES = {
+  sys: () => tr("System"),
+  mem: () => tr("Memory"),
+  ctx: () => tr("Details"),
+  general: () => tr("General"),
+  model: () => tr("Model"),
+  keys: () => tr("Keys"),
+  connect: () => tr("Connections"),
+  sessions: () => tr("Chats"),
+};
 
-export function systemOpen() {
-  shut();
-  $("system").classList.add("on");
-  $("system").inert = false;
-  $("system").setAttribute("aria-hidden", "false");
-  document.body.classList.add("sysopen");
-  $("idbtn").setAttribute("aria-expanded", "true");
-  $("veil").classList.add("on");
-  setTimeout(() => $("systemclose").focus(), 30);
-}
+const SETTINGS_TABS = new Set(["general", "model", "keys", "connect"]);
 
-export function openSheet(title, which = "screen") {
+export const anyOpen = () => $("sheet").classList.contains("on");
+
+export function systemClose() { closeSheet(); }
+export function systemOpen() { openDialog("sys"); }
+export function rightShut() { closeSheet(); }
+
+export function openDialog(tabKey = "sys", title = "") {
   deps.previewHide();
-  if (narrow.matches && $("system").classList.contains("on")) systemClose();
-  deps.mindClose();
-  $("settings").classList.remove("on");
-  $("settings").setAttribute("aria-hidden", "true");
-  deps.setSessionOpen(which === "sessions");
-  $("sheettitle").textContent = title;
-  $("sessions-panel").hidden = which !== "sessions";
-  $("stage").hidden = which === "sessions" || which === "parts";
-  $("sheet").classList.toggle("wide", which === "details");
+  const mapped = tabKey === "set" ? "general" : tabKey;
+  const key = DIALOG_PANELS[mapped] ? mapped : "sys";
+  deps.setSessionOpen(key === "sessions");
+  if (key !== "mem") deps.onCloseMemory();
+
+  $("sheettitle").textContent = title || DIALOG_TITLES[key]();
+  for (const btn of document.querySelectorAll("#dialog-tabs .dtab")) {
+    const active = btn.dataset.dtab === key;
+    btn.classList.toggle("on", active);
+    btn.setAttribute("aria-selected", String(active));
+    btn.tabIndex = active ? 0 : -1;
+    if (active) btn.scrollIntoView({inline: "nearest", block: "nearest"});
+  }
+  for (const [k, panelId] of Object.entries(DIALOG_PANELS)) {
+    const node = $(panelId);
+    if (node) node.hidden = k !== key;
+  }
+  $("page-context").hidden = key !== "ctx";
+  $("sheet").classList.toggle("wide", key === "mem" || key === "ctx");
+
+  if (SETTINGS_TABS.has(key)) {
+    drawAudioRouting();
+    if (!settingsLoaded || (key === "model" && modelsDirty)) {
+      loadSettingsData();
+      settingsLoaded = true;
+      modelsDirty = false;
+    } else if (key === "keys") {
+      keys();
+    }
+  }
+  if (key === "mem") deps.onOpenMemory();
+  if (key === "sessions") deps.drawSessionRows();
+
   $("sheet").classList.add("on");
   $("sheet").setAttribute("aria-hidden", "false");
   $("sheet").inert = false;
+  setTimeout(() => { if (!$("sheet").inert) $("sheetclose")?.focus(); }, 20);
   $("veil").classList.add("on");
+}
+
+export function openSheet(title, which = "screen") {
+  const map = {sessions: "sessions", details: "ctx", system: "sys", memory: "mem", settings: "set"};
+  openDialog(map[which] || "ctx", title);
 }
 
 export function closeSheet() {
   deps.setSessionOpen(false);
+  deps.onCloseMemory();
   $("page-context").hidden = true;
   $("sheet").classList.remove("on");
   $("sheet").setAttribute("aria-hidden", "true");
   $("sheet").inert = true;
-  if (!anyOpen()) $("veil").classList.remove("on");
-}
-
-export function rightShut() {
-  deps.mindClose();
-  closeSheet();
-  $("settings").classList.remove("on");
-  $("settings").setAttribute("aria-hidden", "true");
-  if (!anyOpen()) $("veil").classList.remove("on");
+  $("veil").classList.remove("on");
 }
 
 export function shut() {
-  deps.mindClose();
   closeSheet();
-  systemClose();
-  for (const id of ["veil", "settings"]) $(id).classList.remove("on");
-  $("settings").setAttribute("aria-hidden", "true");
 }
 
 function voicePid() {
@@ -99,20 +149,77 @@ function voicePid() {
   return part ? part[0] : null;
 }
 
+function useVoiceIn() {
+  return audioIn === "voice" && Boolean(voicePid());
+}
+
+function drawAudioRouting() {
+  const inSel = $("audio-in"), outSel = $("audio-out"), note = $("audionote");
+  if (inSel) inSel.value = audioIn;
+  if (outSel) outSel.value = audioOut;
+  if (note) {
+    const pid = voicePid();
+    note.textContent = pid
+      ? tr("Voice part is connected.")
+      : tr("Voice part is offline — Web page audio is used.");
+  }
+}
+
 export function drawTopbar() {
-  const mic = $("mic"), sound = $("sound");
   const voice = deps.getVoice();
-  if (mic) {
-    const on = !!(voice && voice.mic);
-    mic.classList.toggle("on", on);
-    mic.setAttribute("aria-pressed", String(on));
+  const curVoiceMic = voice ? Boolean(voice.mic) : null;
+  if (useVoiceIn() && curVoiceMic !== null && curVoiceMic !== lastVoiceMic) {
+    if (curVoiceMic && !liveMode) {
+      liveMode = true;
+      liveMicMuted = false;
+    } else if (!curVoiceMic && liveMode && !liveMicMuted) {
+      liveMode = false;
+    }
   }
-  if (sound) {
-    const aloud = deps.getAloud();
-    sound.classList.toggle("on", aloud);
-    sound.setAttribute("aria-pressed", String(aloud));
+  lastVoiceMic = curVoiceMic;
+  const micOn = liveMode
+    ? !liveMicMuted && (useVoiceIn() ? Boolean(voice && voice.mic) : deps.isBrowserListening())
+    : deps.isBrowserListening();
+  const micMuted = liveMode && liveMicMuted;
+  const aloud = usesVoiceOut() ? Boolean(voice && voice.speaker) : deps.getAloud();
+  const liveBox = $("voice-box");
+  if (liveBox) liveBox.hidden = !liveMode;
+  const liveBtn = $("live-btn");
+  if (liveBtn) {
+    liveBtn.hidden = liveMode;
+    liveBtn.classList.toggle("on", liveMode);
+    liveBtn.setAttribute("aria-pressed", String(liveMode));
+    liveBtn.title = liveMode ? tr("Stop LIVE") : tr("LIVE mode");
   }
+  const liveMicBtn = $("live-mic");
+  if (liveMicBtn) {
+    liveMicBtn.classList.toggle("on", micOn);
+    liveMicBtn.classList.toggle("muted", micMuted);
+    liveMicBtn.setAttribute("aria-pressed", String(!micMuted));
+    liveMicBtn.title = micMuted ? tr("Unmute microphone") : tr("Mute microphone");
+  }
+  const soundBtn = $("sound");
+  if (soundBtn) {
+    soundBtn.classList.toggle("on", aloud);
+    soundBtn.classList.toggle("muted", !aloud);
+    soundBtn.setAttribute("aria-pressed", String(aloud));
+    soundBtn.title = aloud ? tr("Mute speaker") : tr("Unmute speaker");
+  }
+  const micBtn = $("mic");
+  if (micBtn) {
+    micBtn.hidden = liveMode;
+    micBtn.classList.toggle("on", micOn);
+    micBtn.classList.toggle("muted", micMuted);
+    micBtn.setAttribute("aria-pressed", String(micOn));
+    micBtn.title = tr("dictate");
+  }
+  drawAudioRouting();
   deps.drawLast();
+  deps.dockMeasure();
+  if (liveMode !== lastNotifiedLive) {
+    lastNotifiedLive = liveMode;
+    deps.onLiveChange(liveMode);
+  }
   const chip = $("modelchip"), model = $("model");
   if (chip) chip.textContent = model && model.textContent ? model.textContent.split(" · ")[0] : "";
 }
@@ -207,11 +314,9 @@ function fillProviders() {
   $("provider").value = chosen && offers.includes(chosen) ? chosen : (m.wanted || m.provider || "");
 }
 
-export function openSettings() {
-  rightShut();
+function loadSettingsData() {
   fillProviders();
   $("modelcustom").value = "";
-  $("tgnote").textContent = tr("Set TELEGRAM_BOT_TOKEN under Keys above.");
   api("settings").then(s => {
     loadModels(s[$("provider").value + "_model"] || "");
     $("tg-enabled").checked = s.telegram_enabled !== false;
@@ -226,42 +331,145 @@ export function openSettings() {
   };
   $("pair-code-box").hidden = true;
   $("pair-code-note").textContent = "";
+  drawAudioRouting();
   keys();
   deps.featureLoad();
-  $("settings").classList.add("on");
-  $("settings").setAttribute("aria-hidden", "false");
-  $("veil").classList.add("on");
+}
+
+export function openSettings(tab = "general") {
+  openDialog(tab);
 }
 
 export function initSettings() {
   $("veil").onclick = shut;
+  $("sheetclose").onclick = closeSheet;
+  $("sheet").inert = true;
   document.addEventListener("keydown", e => { if (e.key === "Escape") shut(); });
 
-  $("mic").onclick = () => {
-    const pid = voicePid(), voice = deps.getVoice();
-    if (!pid || !voice) { toast(tr("no microphone")); return; }
-    deps.turn(pid, "mic", !voice.mic);
+  for (const btn of document.querySelectorAll("#dialog-tabs .dtab")) {
+    btn.onclick = () => {
+      if (btn.dataset.dtab === "ctx") deps.openDetails();
+      else openDialog(btn.dataset.dtab);
+    };
+  }
+  const tabBar = $("dialog-tabs");
+  if (tabBar) {
+    tabBar.onkeydown = ev => {
+      if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+      const visible = [...tabBar.querySelectorAll(".dtab")].filter(b => b.offsetParent !== null);
+      const idx = visible.indexOf(document.activeElement);
+      if (idx < 0) return;
+      ev.preventDefault();
+      const next = visible[(idx + (ev.key === "ArrowRight" ? 1 : -1) + visible.length) % visible.length];
+      next.focus();
+      next.click();
+    };
+  }
+  if ($("go-keys")) $("go-keys").onclick = () => openDialog("keys");
+
+  const toggleLive = () => {
+    const pid = voicePid();
+    if (!liveMode) {
+      let ok = true;
+      if (useVoiceIn() && pid) {
+        deps.stopBrowserLive();
+        deps.turn(pid, "mic", true);
+      } else {
+        ok = deps.startBrowserLive();
+      }
+      if (!ok) {
+        liveMode = false;
+        drawTopbar();
+        return;
+      }
+      liveMode = true;
+      liveMicMuted = false;
+      preLiveAloud = deps.getAloud();
+      if (usesVoiceOut() && pid) {
+        deps.turn(pid, "speaker", true);
+      } else {
+        deps.setAloud(true);
+      }
+    } else {
+      liveMode = false;
+      liveMicMuted = false;
+      deps.stopBrowserLive();
+      const voice = deps.getVoice();
+      if (pid && (audioIn === "voice" || (voice && voice.mic))) deps.turn(pid, "mic", false);
+      if (preLiveAloud !== null) {
+        deps.setAloud(preLiveAloud);
+        preLiveAloud = null;
+      }
+    }
+    drawTopbar();
   };
-  $("sound").onclick = () => deps.setAloud(!deps.getAloud());
-  $("idbtn").onclick = () => { if ($("system").classList.contains("on")) systemClose(); else systemOpen(); };
-  $("systemclose").onclick = () => systemClose();
-  $("opensettings").onclick = () => openSettings();
-  $("settingsclose").onclick = () => shut();
-  $("sheetclose").onclick = closeSheet;
+  const toggleMic = () => {
+    if (!liveMode) {
+      deps.toggleBrowserMic("dictate");
+      return;
+    }
+    liveMicMuted = !liveMicMuted;
+    const pid = voicePid();
+    if (useVoiceIn() && pid) {
+      deps.turn(pid, "mic", !liveMicMuted);
+    } else if (liveMicMuted) {
+      deps.stopBrowserLive();
+    } else {
+      deps.startBrowserLive();
+    }
+    drawTopbar();
+  };
+  const toggleSound = () => {
+    const pid = voicePid(), voice = deps.getVoice();
+    if (usesVoiceOut() && pid) {
+      deps.turn(pid, "speaker", !(voice && voice.speaker));
+      return;
+    }
+    deps.setAloud(!deps.getAloud());
+  };
+
+  if ($("live-btn")) $("live-btn").onclick = toggleLive;
+  if ($("live-hangup")) $("live-hangup").onclick = toggleLive;
+  if ($("live-mic")) $("live-mic").onclick = toggleMic;
+  $("mic").onclick = toggleMic;
+  $("sound").onclick = toggleSound;
+  if ($("audio-in")) $("audio-in").onchange = () => {
+    audioIn = $("audio-in").value === "voice" ? "voice" : "web";
+    localStorage.setItem("heare.audio.in", audioIn);
+    if (liveMode && !liveMicMuted) {
+      const pid = voicePid();
+      if (useVoiceIn() && pid) {
+        deps.stopBrowserLive();
+        deps.turn(pid, "mic", true);
+      } else {
+        if (pid) deps.turn(pid, "mic", false);
+        deps.startBrowserLive();
+      }
+    }
+    drawTopbar();
+  };
+  if ($("audio-out")) $("audio-out").onchange = () => {
+    audioOut = $("audio-out").value === "voice" ? "voice" : "web";
+    localStorage.setItem("heare.audio.out", audioOut);
+    if (liveMode) {
+      const pid = voicePid();
+      if (usesVoiceOut() && pid) {
+        deps.setAloud(false);
+        deps.turn(pid, "speaker", true);
+      } else {
+        deps.setAloud(true);
+      }
+    }
+    drawTopbar();
+  };
+
+  $("idbtn").onclick = () => openDialog("sys");
+  $("dock-sys").onclick = () => openDialog("sys");
+  $("opensettings").onclick = () => openDialog("sys");
   $("detbtn").onclick = () => deps.openDetails();
-  $("setbtn").onclick = openSettings;
-  $("sessionsbtn").onclick = () => deps.openSessions();
-  $("chatbtn").onclick = () => (deps.isChatOpen() ? deps.closeChatMenu() : deps.openChatMenu());
-  $("chatnew").onclick = () => { deps.closeChatMenu(); deps.newSession(); };
-  $("chatall").onclick = () => { deps.closeChatMenu(); deps.openSessions(); };
-  document.addEventListener("pointerdown", ev => {
-    if (deps.isChatOpen() && !ev.target.closest(".chatwrap")) deps.closeChatMenu();
-  });
-  document.addEventListener("keydown", ev => {
-    if (deps.isChatOpen() && ev.key === "Escape") { ev.preventDefault(); deps.closeChatMenu(); }
-  });
-  $("system").inert = true;
-  $("sheet").inert = true;
+  $("setbtn").onclick = () => openSettings("general");
+  if ($("modelchip")) $("modelchip").onclick = () => openSettings("model");
+  $("chatbtn").onclick = () => openDialog("sessions", tr("Chats"));
 
   $("save-tg").onclick = () => {
     const change = {
@@ -288,12 +496,8 @@ export function initSettings() {
       .then(() => {
         $("keynote").textContent = tr("{name} is saved. It counts from the next reply.", {name});
         keys();
-        deps.refresh().then(() => {
-          if (!$("settings").classList.contains("on")) return;
-          fillProviders();
-          api("settings").then(s => loadModels(s[$("provider").value + "_model"] || ""))
-            .catch(() => loadModels(""));
-        }, () => {});
+        modelsDirty = true;
+        deps.refresh().then(() => { fillProviders(); }, () => {});
       })
       .catch(why => { $("keynote").textContent = tr("Not saved: {why}", {why}); });
   };

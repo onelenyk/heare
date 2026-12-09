@@ -61,6 +61,18 @@ def register_session_routes(
         core.state.emit("sessions", active=sessions.active)
         return web.json_response({"ok": True})
 
+    async def session_meta(request: web.Request) -> web.Response:
+        session = session_of(request)
+        data = await read_body(request)
+        sessions.update(
+            session,
+            pinned=bool(data["pinned"]) if "pinned" in data else None,
+            archived=bool(data["archived"]) if "archived" in data else None,
+            project=str(data["project"]).strip() if "project" in data else None,
+        )
+        core.state.emit("sessions", active=sessions.active)
+        return web.json_response({"ok": True})
+
     async def session_delete(request: web.Request) -> web.Response:
         session = session_of(request)
         idle()
@@ -167,6 +179,7 @@ def register_session_routes(
             web.post("/api/sessions", session_new),
             web.post("/api/sessions/{id}/open", session_open),
             web.post("/api/sessions/{id}/rename", session_rename),
+            web.post("/api/sessions/{id}/meta", session_meta),
             web.delete("/api/sessions/{id}", session_delete),
             web.get("/api/sessions/{id}/turns", session_turns),
             web.get("/api/pins", pins_list),

@@ -28,8 +28,8 @@ PY_FILE="cpython-3.12.11+${PY_RELEASE}-${PY_ARCH}-apple-darwin-install_only.tar.
 PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/${PY_RELEASE}/${PY_FILE}"
 
 DEFAULT_ID=$(sed -n '/CFBundleIdentifier/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' "$HERE/Info.plist")
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/packages/heare-core/pyproject.toml" | head -1)
-[ -n "$VERSION" ] || { echo "no version in heare-core" >&2; exit 1; }
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/packages/heare/pyproject.toml" | head -1)
+[ -n "$VERSION" ] || { echo "no version in packages/heare" >&2; exit 1; }
 
 say() { printf '\n== %s\n' "$*"; }
 
@@ -56,7 +56,7 @@ sed -e "s/@VERSION@/$VERSION/g" \
     "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 cp "$HERE/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 # The shell's words: the same catalog as the brain's (scripts/po_strings.py).
-for po in "$ROOT"/packages/heare-core/heare/core/locale/*/LC_MESSAGES/heare.po; do
+for po in "$ROOT"/packages/heare/heare/core/locale/*/LC_MESSAGES/heare.po; do
     lang=$(basename "$(dirname "$(dirname "$po")")")
     python3 "$ROOT/scripts/po_strings.py" "$po" "$APP/Contents/Resources/$lang.lproj/Localizable.strings"
 done
@@ -92,8 +92,9 @@ find "$APP" -type d -name __pycache__ -prune -exec rm -rf {} +
 say "check"
 "$PY" -I -B -c '
 import importlib
-for name in ("heare.keeper", "heare.brain", "heare.eyes", "heare.sources", "heare.voice",
-             "heare.cli_hands", "heare.native_hands", "heare.chat", "heare.machine"):
+for name in ("heare.brain", "heare.memory.cli", "heare.hands",
+             "heare.cli_hands", "heare.native_hands", "heare.gateway_cli",
+             "heare.voice"):
     importlib.import_module(name)
 print("every part imports")'
 

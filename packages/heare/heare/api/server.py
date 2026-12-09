@@ -321,6 +321,9 @@ class VoiceOut:
         self._speaking = False
         self._sounding = False
         self._stop = False
+        # The switches the body last reported; `speaker` is the one that
+        # decides whether a tool's words would be heard (see Brain.speak).
+        self.values: dict = {}
 
     @property
     def speaking(self) -> bool:
@@ -602,7 +605,23 @@ def build(core: Core, settings: Any, vitals: Any = None,
                               files=metas, channel="screen")
         if kept is not None:
             kept.files = []
-        core.hear(Message(text=(text or "(see attached)") + attached, channel="screen"))
+        requested = str(data.get("reply_on") or "").strip()
+        if requested in ("voice", "screen"):
+            reply_on = "voice" if (requested == "voice" and "voice" in core.outputs) else ""
+        else:
+            mic_on = (
+                bool(data.get("mic"))
+                if "mic" in data
+                else any(
+                    b.get("channel") == "voice"
+                    and b.get("state") == "approved"
+                    and (b.get("values") or {}).get("mic") is True
+                    for b in registry.known.values()
+                )
+            )
+            reply_on = "voice" if (mic_on and "voice" in core.outputs) else ""
+        core.hear(Message(text=(text or "(see attached)") + attached,
+                          channel="screen", reply_on=reply_on))
         return web.json_response({"ok": True, "session_id": session_id, "message": person})
 
     async def follow_tasks(app: web.Application) -> None:
@@ -992,9 +1011,10 @@ def build(core: Core, settings: Any, vitals: Any = None,
             if entry is None:
                 raise web.HTTPNotFound(text="no such part")
             entry["values"].update(values)
-            if "speaking" in values:
-                out = core.outputs.get(channel)
-                if isinstance(out, VoiceOut):
+            out = core.outputs.get(channel)
+            if isinstance(out, VoiceOut):
+                out.values.update(values)
+                if "speaking" in values:
                     out.sounding(bool(values["speaking"]))
                     if not values["speaking"]:
                         # Without this the phase stayed «speaking» until the

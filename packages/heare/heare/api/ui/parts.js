@@ -334,6 +334,7 @@ function partWidget(pid, b) {
 function machineWishes() {
   const byPid = new Map(), byChannel = new Map();
   for (const machine of deps.getMachineList()) {
+    if (!machine.reported || machine.state !== "online") continue;
     for (const part of machine.parts || []) {
       const want = part.desired === true || part.desired === false ? part.desired : null;
       if (want === null) continue;
@@ -352,7 +353,7 @@ function withTransitions(map) {
     body.stopping = want === false;
   }
   for (const machine of deps.getMachineList()) {
-    if (machine.state !== "online") continue;
+    if (machine.state !== "online" || !machine.reported) continue;
     for (const part of machine.parts || []) {
       if (part.desired !== true || part.why_not || part.state === "unwell") continue;
       const live = b => map[b] && ["approved", "pending"].includes(map[b].state);

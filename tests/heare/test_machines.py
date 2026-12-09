@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from heare.api.machines import Machines
+from heare.api.machines import AWAY_AFTER_S, Machines
 
 
 def report(**over: object) -> dict:
@@ -174,3 +174,18 @@ def test_a_paired_machine_can_be_named_before_it_reports(tmp_path):
     machines = Machines(tmp_path / "machines.json")
     assert machines.rename("machine@ghost", "Комора")
     assert machines.view({}, now=0.0, paired=("machine@ghost",))[0]["alias"] == "Комора"
+
+
+def test_a_stale_report_is_not_marked_as_freshly_reported(tmp_path):
+    machines = Machines(tmp_path / "machines.json")
+    data = report(parts=[{"name": "voice", "channel": "voice", "on": True, "state": "running"}])
+    machines.report("machine@mac", data, now=100.0)
+
+    fresh = machines.view({}, now=110.0)[0]
+    assert fresh["reported"] is True
+    assert fresh["parts"][0]["reported"] is True
+
+    stale = machines.view({}, now=100.0 + AWAY_AFTER_S + 5.0)[0]
+    assert stale["state"] == "away"
+    assert stale["reported"] is False
+    assert stale["parts"][0]["reported"] is False

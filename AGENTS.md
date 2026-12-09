@@ -3,12 +3,12 @@
 macOS voice assistant: it listens, decides when to answer, and acts
 through an agent (omp, over its stdio RPC) without blocking the
 conversation.
-The app is three distributions under `packages/` sharing one `heare`
-namespace (`heare`, `heare-hands`, `heare-gateway`); the old app that
+The app is four distributions under `packages/` sharing one `heare`
+namespace (`heare`, `heare-hands`, `heare-gateway`, `heare-voice`); the old app that
 lived in `src/` was removed on 18 October 2026 and its last commit is
 tagged `legacy-app`.
 
-## THE APP (`packages/`, three distributions)
+## THE APP (`packages/`, four distributions)
 
 One core and five kinds of part: **input, output, model, memory,
 executor** (`packages/heare/heare/core/forms.py`). A channel (voice, text) is an input,
