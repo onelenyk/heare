@@ -30,6 +30,19 @@ async def _scouts(arguments: dict, ctx: ToolContext) -> str:
     return await ctx.subagents(briefs, role)
 
 
+async def _reviewers(arguments: dict, ctx: ToolContext) -> str:
+    change = str(arguments.get("diff") or arguments.get("task") or "").strip()
+    if not change:
+        return "Failed: give a diff or a task to review."
+    if ctx.subagents is None:
+        return "Failed: parallel reviewers are not available here."
+    briefs = [
+        "Review this change for correctness and likely bugs; cite evidence.\n\n" + change,
+        "Review this change for regressions, missing tests, and edge cases; cite evidence.\n\n" + change,
+    ]
+    return await ctx.subagents(briefs, "reviewer")
+
+
 TOOLS = (
     ToolSpec(
         name="subagent",
@@ -67,6 +80,24 @@ TOOLS = (
             },
         },
         run=_scouts,
+        read_only=True,
+        enabled=lambda ctx: ctx.subagents is not None,
+    ),
+    ToolSpec(
+        name="reviewers",
+        description=(
+            "Run two independent read-only reviewers over a diff or task and "
+            "return their findings. Use before accepting a risky change."
+        ),
+        parameters={
+            "type": "object",
+            "required": ["diff"],
+            "properties": {
+                "diff": {"type": "string", "description": "The diff or a short task to review."},
+                "task": {"type": "string", "description": "Alias for diff."},
+            },
+        },
+        run=_reviewers,
         read_only=True,
         enabled=lambda ctx: ctx.subagents is not None,
     ),

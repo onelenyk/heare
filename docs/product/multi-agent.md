@@ -405,7 +405,7 @@ O: spawn(tasks=[T1..Tn])
 | **M0** | Orchestrator + `Run` + `TaskBrief`/`AgentResult` | **зроблено контракти й `RunStore`**: `contracts.py`, `run_store.py`; root/child tree, lease, recovery; один run без дітей. Оркестратор поки `Chat`/`AgentLoop`, не окремий `WorkLoop`. |
 | **M1** | Scout (read-only), 1 дитина | **scout/reviewer уже в `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, secret-скан; `TaskBrief`/`Run`-дерево (M0) ще ні |
 | **M2** | 2–3 паралельні read-only | **`scouts` tool зроблено**: `run_children` через `asyncio.gather`, 2–3 brief, спільний parent Run; speedup-метрика ще не знята |
-| **M3** | Reviewer panel (2 незалежні) | після M2; ≥1 реальна знахідка на 5 рев'ю; false-positive ≤20% |
+| **M3** | Reviewer panel (2 незалежні) | **`reviewers` tool зроблено**: дві незалежні read-only ролі (correctness / regressions), спільний parent Run; метрики findings/false-positive ще не зняті |
 | **M4** | Worker у worktree + patch review | після P3; 5/5 патчів застосовуються чисто; тести на merge commit |
 | **M5** | Обмежений swarm (map-reduce) | після M4; ≥1.5× speedup на 6 незалежних задачах; ціна ≤2× single |
 

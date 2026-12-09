@@ -6,6 +6,7 @@ import asyncio
 
 import pytest
 
+from heare.core.state import State
 from heare.reactive.agent.run_store import RunStore
 from heare.reactive.agent.subagent import ReadOnlyTools, run_children, run_read_only
 
@@ -95,3 +96,28 @@ async def test_two_scouts_run_in_parallel_and_share_a_parent(tmp_path):
     children = store.children("root")
     assert len(children) == 2
     assert all(child.state == "done" for child in children)
+
+
+@pytest.mark.asyncio
+async def test_reviewers_ask_two_independent_angles():
+    from heare.reactive.tools.subagent import _reviewers
+    from heare.reactive.tools.spec import ToolContext
+
+    calls: list[tuple[list[str], str]] = []
+
+    async def fan_out(briefs, role):
+        calls.append((briefs, role))
+        return "finding 1\n\nfinding 2"
+
+    ctx = ToolContext(
+        memory=None, state=State(), reminders=None, now=lambda: 0.0,
+        plans=None, pins=None, memory_tool=None, skills_dir=None,
+        record_said=None, subagents=fan_out,
+    )
+    answer = await _reviewers({"diff": "- old\n+ new"}, ctx)
+
+    assert answer.startswith("finding 1")
+    assert calls[0][1] == "reviewer"
+    assert len(calls[0][0]) == 2
+    assert "correctness" in calls[0][0][0]
+    assert "regressions" in calls[0][0][1]
