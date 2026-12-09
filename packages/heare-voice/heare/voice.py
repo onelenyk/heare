@@ -303,6 +303,8 @@ class _Speaker:
         self._reply: _Reply | None = None
         self._sounded = False
         self._mic_lock = asyncio.Lock()
+        # Held so an in-flight mic change is not collected mid-await.
+        self._mic_tasks: set[asyncio.Task] = set()
 
     def feed(self, event: dict) -> None:
         if event.get("channel") != CHANNEL:
@@ -367,7 +369,9 @@ class _Speaker:
             except RuntimeError:
                 pass
             else:
-                asyncio.create_task(self._apply_mic(bool(value)))
+                task = asyncio.create_task(self._apply_mic(bool(value)))
+                self._mic_tasks.add(task)
+                task.add_done_callback(self._mic_tasks.discard)
                 return
         try:
             self._voice.set_control(name, value)
@@ -381,7 +385,8 @@ class _Speaker:
     async def _apply_mic(self, enabled: bool) -> None:
         async with self._mic_lock:
             try:
-                await self._voice.set_mic(enabled)
+                if not await self._voice.set_mic(enabled):
+                    logger.warning("the microphone did not reopen; staying paused")
             except Exception as exc:  # noqa: BLE001
                 logger.warning("the voice refused 'mic': %s", exc)
             if self._port is not None:

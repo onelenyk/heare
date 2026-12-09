@@ -2,9 +2,9 @@ import { DEMO, $, emit, initPairing, toast, tr } from "./ui/core.js";
 import { setControlSender } from "./ui/controls.js";
 import { featureLoad, initFeatures } from "./ui/features.js";
 import {
-  closeChatMenu, configureSessions, drawChatRows, drawSessionRows,
-  getSession, initSessions, isChatOpen, loadSessions, newSession,
-  openChatMenu, openSessions, setChatTitle, setSession, setSessionList,
+  configureSessions, drawChatRows, drawSessionRows,
+  getSession, initSessions, loadSessions, newSession,
+  openSessions, setChatTitle, setSession, setSessionList,
   setSessionOpen,
 } from "./ui/sessions.js";
 import {

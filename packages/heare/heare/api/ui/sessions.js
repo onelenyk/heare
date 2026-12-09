@@ -37,9 +37,6 @@ export function setSession(id) { session = id; }
 export function getSessionList() { return sessionList; }
 export function setSessionList(list) { sessionList = list; }
 export function setSessionOpen(open) { sessionOpen = open; }
-export function isChatOpen() { return false; }
-export function openChatMenu() { deps.openSheet(tr("Chats"), "sessions"); }
-export function closeChatMenu() {}
 
 export function sessionName(s) {
   const name = s.title || (s.earlier ? tr("Earlier") : tr("New session"));

@@ -165,13 +165,16 @@ class Voice:
         else:
             raise KeyError(name)
 
-    async def set_mic(self, enabled: bool) -> None:
-        """Enable or disable the microphone, opening or closing the OS stream."""
+    async def set_mic(self, enabled: bool) -> bool:
+        """Enable or disable the microphone, opening or closing the OS stream.
+
+        False when it was asked to listen and the stream did not come back;
+        the controls then still say muted, because they would be lying."""
         setter = getattr(self.device, "set_input_enabled", None)
-        if setter is not None:
-            await setter(bool(enabled))
-        else:
+        if setter is None:
             self.set_control("mic", bool(enabled))
+            return True
+        return bool(await setter(bool(enabled)))
 
     # -- input ------------------------------------------------------------
 

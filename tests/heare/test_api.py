@@ -790,6 +790,13 @@ async def test_the_voice_body_says_when_the_sound_has_stopped(tmp_path):
         "kind": "state", "channel": "voice",
         "values": {"speaking": False}}, headers=voice)
     assert out.speaking is False
+
+    # The switches it reports are kept on the mouth itself: the speak tool
+    # asks them whether a word would be heard at all.
+    await client.post("/api/input", json={
+        "kind": "state", "channel": "voice",
+        "values": {"speaker": False}}, headers=voice)
+    assert out.values["speaker"] is False
     await _close(room, client)
 
 

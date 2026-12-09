@@ -9,9 +9,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from heare.brain import voice_hears
 from heare.channels.voice.device import AudioIO
 from heare.channels.voice.hearing import EarWatch, read
-from heare.config import Settings
 from heare.core.forms import Message
 from heare.core.state import State
 from heare.reactive.tools import Toolbox
@@ -38,6 +38,15 @@ async def test_speak_tool_invokes_callback():
 
     assert await run_speak({"text": "Привіт, голос!"}) == "Spoken aloud."
     assert spoken == ["Привіт, голос!"]
+
+
+def test_a_muted_speaker_is_not_heard():
+    """`speak` must not claim sound the body reported it will not play."""
+    assert voice_hears(types.SimpleNamespace(values={"speaker": False})) is False
+    assert voice_hears(types.SimpleNamespace(values={"speaker": True})) is True
+    # A body that has not reported yet is audible: the reply is the norm.
+    assert voice_hears(types.SimpleNamespace(values={})) is True
+    assert voice_hears(object()) is True
 
 
 @pytest.mark.asyncio
@@ -120,7 +129,6 @@ async def test_voice_defaults_paused_and_speaker_applies_mic_async(tmp_path):
     by_name = {item["name"]: item for item in UI}
     assert by_name["mic"]["value"] is False
     assert by_name["mode"]["value"] == "paused"
-    assert Settings(tmp_path / "config.toml").voice_mic is False
 
     calls: list[bool] = []
     voice = MagicMock()

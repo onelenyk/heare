@@ -40,6 +40,17 @@ from heare.mind import Mind
 logger = logging.getLogger("heare.brain")
 
 
+def voice_hears(out: object) -> bool:
+    """Whether saying through *out* would actually reach the room.
+
+    A body reports its own switches (`speaker`), and a muted speaker is
+    silence even though ``say`` returns happily. Nothing reported yet means
+    audible: the reply is the common case and the tool must not refuse it.
+    """
+    values = getattr(out, "values", None) or {}
+    return values.get("speaker") is not False
+
+
 def model_info(settings: Settings) -> dict:
     """Which model is answering — and whether it is the one that was chosen.
 
@@ -206,6 +217,9 @@ class Brain:
 
         async def _speak_aloud(text: str) -> str:
             out = self.core.outputs.get("voice")
+            if out is not None and not voice_hears(out):
+                return ("The speaker is muted, so nothing was heard. Say it in chat "
+                        "instead, or ask the person to turn the sound back on.")
             if out is not None:
                 async def _one():
                     yield text

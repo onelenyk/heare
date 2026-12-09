@@ -321,6 +321,9 @@ class VoiceOut:
         self._speaking = False
         self._sounding = False
         self._stop = False
+        # The switches the body last reported; `speaker` is the one that
+        # decides whether a tool's words would be heard (see Brain.speak).
+        self.values: dict = {}
 
     @property
     def speaking(self) -> bool:
@@ -1008,9 +1011,10 @@ def build(core: Core, settings: Any, vitals: Any = None,
             if entry is None:
                 raise web.HTTPNotFound(text="no such part")
             entry["values"].update(values)
-            if "speaking" in values:
-                out = core.outputs.get(channel)
-                if isinstance(out, VoiceOut):
+            out = core.outputs.get(channel)
+            if isinstance(out, VoiceOut):
+                out.values.update(values)
+                if "speaking" in values:
                     out.sounding(bool(values["speaking"]))
                     if not values["speaking"]:
                         # Without this the phase stayed «speaking» until the

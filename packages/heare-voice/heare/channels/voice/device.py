@@ -358,9 +358,17 @@ class AudioIO:
                 await asyncio.to_thread(self._close_streams, [old])
             return True
         self.mute_input_user = False
-        if self._loop is None or self._input_stream is not None:
+        if self._loop is None:
             return True
-        return await self.restart_input()
+        if self._input_stream is not None:
+            return True
+        if await self.restart_input():
+            return True
+        # The stream did not come back. Saying the microphone is on would
+        # hide exactly the failure this class exists to make visible, so
+        # the flag goes back to muted and the page keeps showing paused.
+        self.mute_input_user = True
+        return False
 
     async def restart_input(self) -> bool:
         """Reopen the microphone stream. True when it came back.
