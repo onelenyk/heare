@@ -35,7 +35,6 @@ class Chat:
         stream_rules: tuple[StreamRule, ...] = DEFAULT_RULES,
     ) -> None:
         """provider: pin this place to one provider; None follows settings."""
-        del checkpoint_db
         self._settings = settings
         self._provider = provider
         self._session_id = session_id
@@ -45,12 +44,15 @@ class Chat:
         self._stream_rules = tuple(stream_rules)
         self._pending_interrupt: dict[str, Any] | None = None
         self._last_channel: str = ""
+        tokens = int(getattr(settings, "context_tokens", 0) or 0)
         self._runtime = AgentLoop(
             settings,
             provider=provider,
             tools=tools,
+            checkpoint_db=checkpoint_db,
             on_verb=on_verb,
             approval_gate=approval_gate,
+            context_chars=max(16_000, tokens * 4) if tokens else 48_000,
         )
 
     def add_stream_rule(self, rule: StreamRule) -> None:

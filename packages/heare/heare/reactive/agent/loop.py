@@ -10,8 +10,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any
 
 from heare.core.forms import Tools
@@ -21,6 +23,7 @@ from heare.reactive.agent.graph_state import (
     build_handoff_summary,
     canonical_tool_args,
     compact_messages,
+    prune_tool_results,
     split_system_context,
 )
 from heare.reactive.agent.llm import resolve_llm, stream_chat_events
@@ -133,6 +136,53 @@ def _assistant_tool_call_msg(text: str, tool_calls: list[dict[str, Any]]) -> dic
     }
 
 
+class _PausedStore:
+    """Paused runs that survive a brain restart, in the same SQLite file."""
+
+    def __init__(self, path: Path | str) -> None:
+        self.path = str(path)
+
+    def _connect(self) -> sqlite3.Connection:
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.path, timeout=5)
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS paused_runs ("
+            "thread_id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated REAL NOT NULL)"
+        )
+        return db
+
+    def save(self, thread_id: str, run: "_PausedRun") -> None:
+        payload = json.dumps(asdict(run), ensure_ascii=False)
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO paused_runs(thread_id, payload, updated) VALUES (?,?,strftime('%s','now')) "
+                "ON CONFLICT(thread_id) DO UPDATE SET payload=excluded.payload, updated=excluded.updated",
+                (thread_id, payload),
+            )
+
+    def load(self, thread_id: str) -> "_PausedRun | None":
+        try:
+            with self._connect() as db:
+                row = db.execute(
+                    "SELECT payload FROM paused_runs WHERE thread_id=?", (thread_id,)
+                ).fetchone()
+        except sqlite3.Error:
+            return None
+        if row is None:
+            return None
+        try:
+            return _PausedRun(**json.loads(row[0]))
+        except (TypeError, ValueError, KeyError):
+            return None
+
+    def drop(self, thread_id: str) -> None:
+        try:
+            with self._connect() as db:
+                db.execute("DELETE FROM paused_runs WHERE thread_id=?", (thread_id,))
+        except sqlite3.Error:
+            pass
+
+
 @dataclass
 class _PausedRun:
     wire_messages: list[dict[str, Any]]
@@ -169,9 +219,11 @@ class AgentLoop:
         max_keep: int = 8,
         handoff_messages: int = 24,
         handoff_chars: int = 48_000,
+        context_chars: int = 48_000,
     ) -> None:
-        del checkpoint_db
         self._settings = settings
+        self._paused_store = _PausedStore(checkpoint_db) if checkpoint_db else None
+        self._context_chars = max(8_000, int(context_chars or 0))
         self._provider = provider
         self._tools = tools
         self._on_verb = on_verb
@@ -179,6 +231,7 @@ class AgentLoop:
         self._max_tool_steps = max_tool_steps
         self._max_work_steps = max_work_steps
         self._max_keep = max_keep
+        self._context_chars = max(8_000, int(context_chars or 0))
         self._handoff_messages = handoff_messages
         self._handoff_chars = handoff_chars
         self._nudges: dict[str, NudgeTracker] = {}
@@ -337,6 +390,8 @@ class AgentLoop:
         finalized = False
         failed_tools = _failed_tool_names(wire_messages)
         while True:
+            if self._context_chars:
+                wire_messages = prune_tool_results(wire_messages, self._context_chars)
             cfg = resolve_llm(self._settings, self._provider)
             offered = None if force_answer else (verbs or None)
             text_parts: list[str] = []
@@ -418,7 +473,7 @@ class AgentLoop:
                     args = _parse_tool_args(tc.get("arguments"))
                     allowed, reason = await self._approval_gate(name, args)
                     if not allowed:
-                        self._paused[thread_id] = _PausedRun(
+                        paused = _PausedRun(
                             wire_messages=wire_messages,
                             verbs=verbs,
                             toolset=toolset,
@@ -435,6 +490,7 @@ class AgentLoop:
                             acted=acted,
                             work=work,
                         )
+                        self._remember_paused(thread_id, paused)
                         yield {
                             "type": "interrupt",
                             "thread_id": thread_id,
@@ -660,6 +716,15 @@ class AgentLoop:
         ):
             yield ev
 
+    def _remember_paused(self, thread_id: str, run: _PausedRun) -> None:
+        self._paused[thread_id] = run
+        if self._paused_store is not None:
+            self._paused_store.save(thread_id, run)
+
+    def _forget_paused(self, thread_id: str) -> None:
+        if thread_id not in self._paused and self._paused_store is not None:
+            self._paused_store.drop(thread_id)
+
     async def resume(
         self,
         answer: Any,
@@ -668,6 +733,8 @@ class AgentLoop:
         guard: StreamGuard | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         paused = self._paused.pop(thread_id, None)
+        if paused is None and self._paused_store is not None:
+            paused = self._paused_store.load(thread_id)
         if paused is None:
             return
         verbs_map = self._verbs_map(paused.toolset)
@@ -692,7 +759,7 @@ class AgentLoop:
                 allowed, reason = await self._approval_gate(name, args)
                 if not allowed:
                     paused.pending_idx = idx
-                    self._paused[thread_id] = paused
+                    self._remember_paused(thread_id, paused)
                     yield {
                         "type": "interrupt",
                         "thread_id": thread_id,
@@ -736,6 +803,7 @@ class AgentLoop:
             )
             if handoff is not None:
                 yield handoff
+            self._forget_paused(thread_id)
             return
 
         async for ev in self._run_loop(
@@ -757,3 +825,4 @@ class AgentLoop:
             ),
         ):
             yield ev
+        self._forget_paused(thread_id)

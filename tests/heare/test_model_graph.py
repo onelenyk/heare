@@ -1000,3 +1000,47 @@ async def test_final_answer_names_a_failed_tool(monkeypatch):
 
     events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], verbs)]
     assert "failed" in "".join(e["text"] for e in events if e["type"] == "delta")
+
+
+def test_pruning_keeps_the_evidence_and_the_tail():
+    from heare.reactive.agent.graph_state import prune_tool_results
+
+    body = "path=/tmp/calc.py\n" + "x" * 5000 + "\ncommand=pytest -q\nerror: expected 5\n" + "y" * 5000
+    messages = [{"role": "user", "content": "go"},
+                {"role": "tool", "name": "run", "content": body}]
+    pruned = prune_tool_results(messages, 2000)
+
+    assert len(pruned[1]["content"]) < len(body)
+    assert "path=/tmp/calc.py" in pruned[1]["content"]
+    assert "command=pytest -q" in pruned[1]["content"]
+    assert "error: expected 5" in pruned[1]["content"]
+    assert pruned[1]["content"].endswith("y" * 100)
+
+
+@pytest.mark.asyncio
+async def test_a_paused_run_survives_a_new_loop(monkeypatch, tmp_path):
+    turns = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turns
+        turns += 1
+        if turns == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "delegate",
+                   "arguments": '{"query": "x"}'}
+        else:
+            yield {"type": "delta", "text": "Done."}
+
+    async def gate(name, args):
+        return False, "ask"
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    tools = _FakeTools(lookup_names={"recall"})
+    db = tmp_path / "ckpt.sqlite"
+    first = Chat(_FakeSettings(), tools=tools, checkpoint_db=db, approval_gate=gate)
+    events = [ev async for ev in first.reply([{"role": "user", "content": "go"}], [])]
+    assert any(ev.get("type") == "interrupt" for ev in events)
+
+    second = Chat(_FakeSettings(), tools=tools, checkpoint_db=db)
+    resumed = [ev async for ev in second.resume(True, thread_id="default:0")]
+    assert "".join(ev["text"] for ev in resumed if ev["type"] == "delta") == "Done."
+    assert tools.calls == [("delegate", {"query": "x"})]
