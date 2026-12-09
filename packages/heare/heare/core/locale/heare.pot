@@ -1922,7 +1922,26 @@ msgstr ""
 msgid "stopped"
 msgstr ""
 
+#, python-brace-format
+msgid "run {id}"
+msgstr ""
+
 msgid "stop"
+msgstr ""
+
+msgid "plan"
+msgstr ""
+
+msgid "Steer this run…"
+msgstr ""
+
+msgid "steer"
+msgstr ""
+
+msgid "Steered."
+msgstr ""
+
+msgid "That run could not be steered."
 msgstr ""
 
 msgid "unfinished"
@@ -2204,6 +2223,9 @@ msgid "I do not know that action."
 msgstr ""
 
 msgid "That did not work. Try again."
+msgstr ""
+
+msgid "Interrupted."
 msgstr ""
 
 msgid "the judge did not answer"

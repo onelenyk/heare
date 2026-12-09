@@ -171,22 +171,35 @@ class Toolbox:
         Only a part that advertises a ``stop`` skill is asked; a part without
         one has no way to stop, and saying otherwise would be a lie.
         """
+        return await self._ask_part(task, "stop", {})
+
+    async def steer(self, task: Any, text: str) -> bool:
+        """Send more words into the running work, through its own part."""
+        return await self._ask_part(task, "steer", {"text": text})
+
+    async def interrupt(self, task: Any) -> bool:
+        """Cut the running turn short without ending the work."""
+        return await self._ask_part(task, "interrupt", {})
+
+    async def _ask_part(self, task: Any, skill: str, args: dict) -> bool:
+        """Only a part that advertises the skill is asked; a part without
+        one cannot do it, and saying otherwise would be a lie."""
         bodies = self._bodies()
         if bodies is None:
             return False
         pid = str(getattr(task, "executor", "") or "")
         entry = bodies.skilled().get(pid) or {}
         names = {
-            str(skill.get("name") or "")
-            for skill in entry.get("skills") or []
-            if isinstance(skill, dict)
+            str(s.get("name") or "")
+            for s in entry.get("skills") or []
+            if isinstance(s, dict)
         }
-        if "stop" not in names:
+        if skill not in names:
             return False
         try:
-            answer = await bodies.call(pid, "stop", {})
-        except Exception:  # noqa: BLE001 — a part that cannot be reached did not stop
-            logger.exception("could not ask %s to stop task %s", pid, getattr(task, "id", "?"))
+            answer = await bodies.call(pid, skill, args)
+        except Exception:  # noqa: BLE001 — a part that cannot be reached did not act
+            logger.exception("could not ask %s to %s task %s", pid, skill, getattr(task, "id", "?"))
             return False
         return bool(answer.get("ok")) if isinstance(answer, dict) else False
 

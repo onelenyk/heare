@@ -349,6 +349,23 @@ class Agent:
         except omp.OmpError:
             return []
 
+    def _conversation(self) -> omp.Session:
+        if self._session is None:
+            raise omp.OmpError(f"{self.name}: no running session")
+        return self._session
+
+    async def steer(self, text: str) -> None:
+        """Say something into the turn that is running."""
+        await self._conversation().steer(text)
+
+    async def follow_up(self, text: str) -> None:
+        """Give the agent the next piece of work once this turn yields."""
+        await self._conversation().follow_up(text)
+
+    async def abort_and_prompt(self, text: str) -> None:
+        """Interrupt the turn and start one with ``text``."""
+        await self._conversation().abort_and_prompt(text)
+
     async def price(self) -> dict:
         """What the last task cost: omp keeps the bill per session."""
         if self._agent is None or self._session is None:

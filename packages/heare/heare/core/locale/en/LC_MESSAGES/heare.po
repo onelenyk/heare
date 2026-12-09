@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 15:20+0200\n"
+"POT-Creation-Date: 2026-12-09 22:16+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -1938,7 +1938,26 @@ msgstr ""
 msgid "stopped"
 msgstr ""
 
+#, python-brace-format
+msgid "run {id}"
+msgstr ""
+
 msgid "stop"
+msgstr ""
+
+msgid "plan"
+msgstr ""
+
+msgid "Steer this run…"
+msgstr ""
+
+msgid "steer"
+msgstr ""
+
+msgid "Steered."
+msgstr ""
+
+msgid "That run could not be steered."
 msgstr ""
 
 msgid "unfinished"
@@ -2220,6 +2239,9 @@ msgid "I do not know that action."
 msgstr ""
 
 msgid "That did not work. Try again."
+msgstr ""
+
+msgid "Interrupted."
 msgstr ""
 
 msgid "the judge did not answer"

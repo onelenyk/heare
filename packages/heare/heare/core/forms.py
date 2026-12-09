@@ -241,6 +241,8 @@ class Task:
     explicit: bool = False
     verb: str = ""  # an order a hand knows by name, not a sentence to route
     session: str = ""  # which of its sessions a hand should go on with
+    run_id: str = ""  # the part's own name for this run
+    plan: str = ""  # the run's plan, one step a line
 
     def view(self) -> dict:
         return {
@@ -248,6 +250,7 @@ class Task:
             "status": self.status, "step": self.step, "result": self.result,
             "allowed": self.allowed, "follows": self.follows,
             "started": self.started, "ended": self.ended,
+            "run_id": self.run_id, "plan": self.plan,
         }
 
 

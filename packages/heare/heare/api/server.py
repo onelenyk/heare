@@ -129,6 +129,8 @@ REMOTE_WINDOW_ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/intents/\d+/drop$")),
     ("POST", re.compile(r"^/api/stop$")),
     ("POST", re.compile(r"^/api/tasks/\d+/stop$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/steer$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/interrupt$")),
     ("POST", re.compile(r"^/api/permission/\d+$")),
     ("POST", re.compile(r"^/api/answer/\d+$")),
     ("POST", re.compile(r"^/api/mind/journal/forget$")),
@@ -1235,6 +1237,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
             pid, job_id, str(data.get("request") or ""),
             str(data.get("status") or "running"),
             str(data.get("result") or ""), str(data.get("step") or ""),
+            str(data.get("run") or ""), str(data.get("plan") or ""),
         )
         return web.json_response({"ok": True, "job": task_id})
 
@@ -1281,6 +1284,16 @@ def build(core: Core, settings: Any, vitals: Any = None,
     async def stop_task(request: web.Request) -> web.Response:
         stopped = await core.stop_task(int(request.match_info["id"]))
         return web.json_response({"stopped": stopped})
+
+    async def steer_task(request: web.Request) -> web.Response:
+        data = await body(request)
+        steered = await core.steer_task(
+            int(request.match_info["id"]), str(data.get("text") or ""))
+        return web.json_response({"steered": steered})
+
+    async def interrupt_task(request: web.Request) -> web.Response:
+        interrupted = await core.interrupt_task(int(request.match_info["id"]))
+        return web.json_response({"interrupted": interrupted})
 
     async def answer(request: web.Request) -> web.Response:
         """The person's words for an executor's open question."""
@@ -1473,6 +1486,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.post("/api/stop", stop),
         web.get("/api/tasks", tasks),
         web.post("/api/tasks/{id:\\d+}/stop", stop_task),
+        web.post("/api/tasks/{id:\\d+}/steer", steer_task),
+        web.post("/api/tasks/{id:\\d+}/interrupt", interrupt_task),
         web.post("/api/permission/{id:\\d+}", permit),
         web.post("/api/answer/{id:\\d+}", answer),
         web.get("/api/settings", get_settings),

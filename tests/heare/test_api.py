@@ -614,6 +614,57 @@ async def test_the_stop_button_reaches_the_part_that_owns_the_task(tmp_path):
     await _close(room, client)
 
 
+async def test_steer_and_interrupt_reach_the_part_that_owns_the_task(tmp_path):
+    from heare.core.forms import Task
+
+    room, client, auth, _ = await _open(tmp_path)
+    task = Task(id=8, request="fix the test", executor="hands@host", status="running")
+    room.core.state.tasks[8] = task
+    called: list[tuple] = []
+
+    class Tools:
+        async def steer(self, found, text):
+            called.append(("steer", found.id, text))
+            return True
+
+        async def interrupt(self, found):
+            called.append(("interrupt", found.id))
+            return True
+
+    room.core._tools = Tools()
+
+    steered = await client.post(
+        "/api/tasks/8/steer", json={"text": "focus on the failing test"}, headers=auth)
+    assert await steered.json() == {"steered": True}
+    assert called == [("steer", 8, "focus on the failing test")]
+    assert task.status == "running"
+
+    interrupted = await client.post("/api/tasks/8/interrupt", headers=auth)
+    assert await interrupted.json() == {"interrupted": True}
+    assert called[-1] == ("interrupt", 8)
+    assert task.status == "stopped"
+
+    missing = await client.post(
+        "/api/tasks/99/steer", json={"text": "nobody"}, headers=auth)
+    assert await missing.json() == {"steered": False}
+    await _close(room, client)
+
+
+async def test_a_skill_report_carries_the_run_and_plan_to_the_page(tmp_path):
+    room, client, auth, _ = await _open(tmp_path)
+    answer = await client.post("/api/skills/report", json={
+        "request": "fix the test", "status": "running",
+        "run": "run-2", "plan": "read the test\nfix it"}, headers=auth)
+    job = (await answer.json())["job"]
+    task = room.core.state.tasks[job]
+    assert (task.run_id, task.plan) == ("run-2", "read the test\nfix it")
+
+    state = await (await client.get("/api/state", headers=auth)).json()
+    shown = next(t for t in state["tasks"] if t["id"] == job)
+    assert shown["run_id"] == "run-2" and shown["plan"] == "read the test\nfix it"
+    await _close(room, client)
+
+
 async def test_the_state_carries_the_model_the_tally_and_recent_history(tmp_path):
     from heare.api.server import build as build_api
 
@@ -1085,6 +1136,8 @@ def test_a_remote_window_keeps_the_pult_and_not_the_powers():
         ("POST", "/api/intents/12/drop"),
         ("POST", "/api/stop"),
         ("POST", "/api/tasks/12/stop"),
+        ("POST", "/api/tasks/12/steer"),
+        ("POST", "/api/tasks/12/interrupt"),
         ("POST", "/api/permission/12"),
         ("POST", "/api/answer/12"),
         ("POST", "/api/mind/journal/forget"),

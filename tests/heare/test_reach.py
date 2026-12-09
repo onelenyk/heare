@@ -374,3 +374,85 @@ async def test_a_rerun_of_the_harness_does_not_leak_a_child_process(tmp_path):
     second_proc = second._proc
     await agent.close()
     assert second_proc.returncode is not None
+
+
+async def _until(check, timeout: float = 10.0) -> None:
+    """Wait for a child process frame to be handled; never about speed."""
+    deadline = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < deadline, "the fake process never said it"
+        await asyncio.sleep(0.02)
+
+
+class _Steps(_Desk):
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def step(self, text: str) -> None:
+        self.seen.append(text)
+
+
+async def test_steer_and_follow_up_reach_the_running_turn(tmp_path):
+    agent = Agent(KNOWN, cwd=tmp_path, home=tmp_path, command=FAKE, env=None)
+    desk = _Steps()
+    turn = asyncio.create_task(agent.run("HANG forever", desk))
+    await _until(lambda: desk.seen)
+
+    await agent.steer("use the cache")
+    await agent.follow_up("then run the tests")
+    await _until(lambda: any("steer · use the cache" in s for s in desk.seen)
+                 and any("followup · then run the tests" in s for s in desk.seen))
+
+    await agent._session.cancel()
+    assert await asyncio.wait_for(turn, WAIT_S) == "Stopped."
+    await agent.close()
+
+
+async def test_abort_and_prompt_replaces_the_turn_that_is_running(tmp_path):
+    agent = Agent(KNOWN, cwd=tmp_path, home=tmp_path, command=FAKE, env=None)
+    desk = _Steps()
+    turn = asyncio.create_task(agent.run("HANG forever", desk))
+    await _until(lambda: desk.seen)
+
+    await agent.abort_and_prompt("start over")
+    await _until(lambda: any("interrupt · start over" in s for s in desk.seen))
+
+    assert await asyncio.wait_for(turn, WAIT_S) == "Stopped."
+    await agent.close()
+
+
+async def test_turn_policy_modes_are_sent_to_the_process():
+    sent: list[dict] = []
+
+    def tap(direction: str, frame: dict) -> None:
+        if direction == "out":
+            sent.append(frame)
+
+    agent = omp.Agent("fake", on_permission=lambda *_: "allow",
+                      command=FAKE, tap=tap)
+    await agent.start()
+    try:
+        session = await agent.session()
+        await session.set_modes(steering="all", follow_up="one-at-a-time",
+                                interrupt="immediate")
+    finally:
+        await agent.close()
+
+    found = [(str(frame.get("type")), str(frame.get("mode")))
+             for frame in sent if str(frame.get("type") or "").startswith("set_")]
+    assert found == [
+        ("set_steering_mode", "all"),
+        ("set_follow_up_mode", "one-at-a-time"),
+        ("set_interrupt_mode", "immediate"),
+    ]
+
+
+async def test_steering_without_a_turn_says_so(tmp_path):
+    agent = Agent(KNOWN, home=tmp_path)
+
+    with pytest.raises(omp.OmpError, match="no running session"):
+        await agent.steer("x")
+    with pytest.raises(omp.OmpError, match="no running session"):
+        await agent.follow_up("x")
+    with pytest.raises(omp.OmpError, match="no running session"):
+        await agent.abort_and_prompt("x")

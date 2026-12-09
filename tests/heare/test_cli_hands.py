@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import sys
+import time
 from pathlib import Path
 
 from heare import cli_hands as hands, keys
 from heare.config import Settings
+from heare.reach import agents
+
+FAKE = [sys.executable, str(Path(__file__).with_name("fake_omp.py"))]
+KNOWN = agents.Known("fake", sys.executable, tuple(FAKE), "нічого не робить")
 
 
 def test_a_call_is_one_readable_line():
@@ -344,3 +351,113 @@ def test_hands_sweep_away_sockets_of_hands_that_are_gone(tmp_path):
 
     assert not gone.exists()
     assert mine.exists() and odd.exists()
+
+
+async def _until(check, timeout: float = 10.0) -> None:
+    """Wait for the fake process's event to be handled, not for speed."""
+    deadline = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < deadline, "the fake process never said it"
+        await asyncio.sleep(0.02)
+
+
+class _Desk:
+    """A desk the fake omp can work against without a page."""
+
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+        self.stopped = False
+
+    def step(self, text: str) -> None:
+        self.seen.append(text)
+
+    async def permit(self, what: str, kind: str = "change",
+                     detail: str = "") -> bool:
+        return True
+
+    async def ask(self, question: str) -> str:
+        return "тут"
+
+
+def _fake_agent(tmp_path: Path) -> agents.Agent:
+    return agents.Agent(KNOWN, cwd=tmp_path, home=tmp_path,
+                        command=FAKE, env=None)
+
+
+def test_the_status_names_the_run_its_state_plan_and_price():
+    runs = hands._Runs(None, price=lambda: "$0.0001 · 15")
+    assert runs.status_text().startswith("run: —\nstate: idle\nplan:\n(none)")
+
+    runs.run = hands._Run(run_id="run-7", task="x", plan=[
+        {"content": "шукати", "status": "completed"},
+        {"content": "писати", "status": "in_progress"},
+    ])
+
+    assert runs.status_text() == (
+        "run: run-7\nstate: running\nplan:\n✓ шукати\n▸ писати\n"
+        "usage: $0.0001 · 15")
+
+
+async def test_wait_with_no_run_says_so():
+    assert await hands._Runs(None).wait(0.1) == "Nothing is running."
+
+
+async def test_code_during_a_run_steers_and_queues_on_the_same_run(tmp_path):
+    agent = _fake_agent(tmp_path)
+    desk = _Desk()
+    runs = hands._Runs(agent)
+    run = hands._Run(run_id="run-3", task="HANG forever", desk=desk)
+    runs.begin(run, agent.run(run.task, desk))
+    try:
+        await _until(lambda: desk.seen)
+
+        assert await runs.code("use the cache", mode="steer") \
+            == "Steered run run-3."
+        await _until(lambda: any("steer · use the cache" in s for s in desk.seen))
+
+        assert await runs.code("then run the tests", mode="followup") \
+            == "Queued for after run run-3."
+        await _until(lambda: any("followup · then run the tests" in s
+                                 for s in desk.seen))
+
+        assert (await runs.wait(0.05)).startswith("run: run-3\nstate: running")
+    finally:
+        assert await runs.stop() == "Stopping active task."
+        assert run.state == "stopped"
+        await agent.close()
+
+
+async def test_code_interrupt_replaces_the_running_turn(tmp_path):
+    agent = _fake_agent(tmp_path)
+    desk = _Desk()
+    runs = hands._Runs(agent)
+    run = hands._Run(run_id="run-4", task="HANG forever", desk=desk)
+    runs.begin(run, agent.run(run.task, desk))
+    try:
+        await _until(lambda: desk.seen)
+
+        assert await runs.code("start over", mode="interrupt") \
+            == "Interrupted run run-4."
+        await _until(lambda: any("interrupt · start over" in s for s in desk.seen))
+
+        await asyncio.wait({run.task_obj}, timeout=10)
+        assert run.state == "stopped"
+        assert (await runs.wait(0.1)).startswith("run: run-4\nstate: stopped")
+    finally:
+        await agent.close()
+
+
+async def test_interrupt_cancels_the_run_and_names_it(tmp_path):
+    agent = _fake_agent(tmp_path)
+    desk = _Desk()
+    runs = hands._Runs(agent)
+    run = hands._Run(run_id="run-5", task="HANG forever", desk=desk)
+    runs.begin(run, agent.run(run.task, desk))
+    try:
+        await _until(lambda: desk.seen)
+
+        assert await runs.interrupt() == "Interrupted run run-5."
+        assert run.state == "stopped"
+        assert await runs.interrupt() == "No task is running."
+    finally:
+        await agent.close()

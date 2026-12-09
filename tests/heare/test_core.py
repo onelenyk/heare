@@ -515,6 +515,59 @@ async def test_stop_all_asks_the_part_that_owns_each_running_task():
     await room.close()
 
 
+async def test_a_task_carries_its_run_and_plan_into_the_view_and_the_known_record():
+    room = await open_room()
+    plan = "\n".join(f"step {i}" for i in range(8))
+    task_id = room.core.report_skill_task(
+        "omp@mac", None, "fix the tests", "running",
+        step="editing", run="run-7", plan=plan)
+    task = room.core.state.tasks[task_id]
+
+    assert (task.run_id, task.plan) == ("run-7", plan)
+    assert task.view()["run_id"] == "run-7" and task.view()["plan"] == plan
+    known = room.core._known()
+    assert "run-7" in known
+    for step in (0, 5):
+        assert f"step {step}" in known
+    assert "step 6" not in known
+
+    room.core.report_skill_task("omp@mac", task_id, "fix the tests", "stopped",
+                                result="done")
+    assert task.status == "stopped"
+    assert (task.run_id, task.plan) == ("run-7", plan)
+    await room.close()
+
+
+async def test_core_steers_and_interrupts_through_the_part_that_owns_the_task():
+    from heare.core.forms import Task
+
+    room = await open_room()
+    task = Task(id=11, request="fix", executor="hands@host", status="running")
+    room.core.state.tasks[11] = task
+    called: list[tuple] = []
+
+    class Tools:
+        async def steer(self, found, text):
+            called.append(("steer", found.id, text))
+            return True
+
+        async def interrupt(self, found):
+            called.append(("interrupt", found.id))
+            return True
+
+    room.core._tools = Tools()
+
+    assert await room.core.steer_task(11, "focus on the failing test") is True
+    assert task.status == "running"
+    assert await room.core.interrupt_task(11) is True
+    assert called == [("steer", 11, "focus on the failing test"),
+                      ("interrupt", 11)]
+    assert task.status == "stopped"
+    assert await room.core.steer_task(99, "nobody") is False
+    assert await room.core.interrupt_task(99) is False
+    await room.close()
+
+
 def test_two_channels_keep_their_own_facts_and_the_newest_wins():
     state = State()
     assert state.note("eyes", "playing", ["Music"]) is True

@@ -21,6 +21,8 @@ import subprocess
 import sys
 import time
 import webbrowser
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from heare import keys, layout, logs, part
@@ -302,13 +304,63 @@ _CLI_SKILLS = [
                 "task": {"type": "string", "description": "Clear, complete task description."},
                 "continues": {"type": "boolean", "description": "Continue the previous agent session."},
                 "plan": {"type": "boolean", "description": "Plan only without editing files."},
+                "mode": {
+                    "type": "string",
+                    "enum": ["steer", "followup", "interrupt"],
+                    "description": (
+                        "When a run is active: steer it (default), queue the task "
+                        "for after it, or interrupt and replace it."
+                    ),
+                },
             },
         },
     },
     {
         "name": "status",
-        "about": "Check current CLI agent task status, plan/todo progress, and token usage.",
+        "about": "Check the current run: id, state, plan, and price.",
         "effect": "read",
+        "params": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "wait",
+        "about": "Wait for the current run to finish or stop, then report its state.",
+        "effect": "read",
+        "params": {
+            "type": "object",
+            "properties": {
+                "timeout": {"type": "number", "description": "Seconds to wait; default 30."},
+            },
+        },
+    },
+    {
+        "name": "steer",
+        "about": "Tell the running task something without starting another.",
+        "effect": "harmless",
+        "params": {
+            "type": "object",
+            "required": ["text"],
+            "properties": {
+                "text": {"type": "string", "description": "The instruction to add."},
+                "instruction": {"type": "string", "description": "Alias for text."},
+            },
+        },
+    },
+    {
+        "name": "followup",
+        "about": "Queue a task to run after the current one finishes.",
+        "effect": "harmless",
+        "params": {
+            "type": "object",
+            "required": ["task"],
+            "properties": {
+                "task": {"type": "string", "description": "The task to run next."},
+            },
+        },
+    },
+    {
+        "name": "interrupt",
+        "about": "Stop the current run without starting another.",
+        "effect": "harmless",
         "params": {"type": "object", "properties": {}},
     },
     {
@@ -326,13 +378,189 @@ _CLI_SKILLS = [
 ]
 
 
+_TERMINAL = ("done", "failed", "partial", "stopped")
+
+
+@dataclass
+class _Run:
+    """One piece of hands work, as the skills and the brain name it."""
+
+    run_id: str
+    task: str
+    job: int = 0
+    executor: str = "omp"
+    state: str = "running"
+    started: float = field(default_factory=time.monotonic)
+    ended: float | None = None
+    plan: list[dict] = field(default_factory=list)
+    step: str = ""
+    result: dict = field(default_factory=lambda: {
+        "text": "", "files": [], "tests": [], "verified": False, "error": "",
+    })
+    usage: dict = field(default_factory=lambda: {"input": 0, "output": 0, "cost": 0.0})
+    changes: list[dict] = field(default_factory=list)
+    desk: object | None = None
+    task_obj: asyncio.Task | None = None
+
+    @property
+    def terminal(self) -> bool:
+        return self.state in _TERMINAL
+
+
+class _Runs:
+    """One active run at a time, and the words the skills use to control it."""
+
+    def __init__(self, agent: Agent | None, *,
+                 price: Callable[[], str] | None = None) -> None:
+        self.agent = agent
+        self.run: _Run | None = None
+        self._price = price or (lambda: "")
+
+    def begin(self, run: _Run, work: Awaitable[str]) -> _Run:
+        """Make ``run`` the active one and do its work in the background."""
+        self.run = run
+        run.task_obj = asyncio.create_task(self._track(run, work), name=run.run_id)
+        return run
+
+    async def _track(self, run: _Run, work: Awaitable[str]) -> None:
+        cancelled = False
+        try:
+            text = await work
+        except asyncio.CancelledError:
+            cancelled = True
+            run.state = "stopped"
+            run.result["text"] = run.result["text"] or "Stopped."
+            raise
+        except Exception as exc:  # noqa: BLE001 — the run's own failure is news
+            run.state = "failed"
+            run.result["error"] = str(exc)
+            run.result["text"] = f"Failed: {exc}"
+        else:
+            if not run.terminal:
+                stopped = (bool(getattr(run.desk, "stopped", False))
+                           or (text or "").strip() == "Stopped.")
+                run.state = "stopped" if stopped else "done"
+            if text and not run.result["text"]:
+                run.result["text"] = text
+        finally:
+            run.ended = run.ended or time.monotonic()
+            if not cancelled:
+                await self._after(run)
+
+    async def _after(self, run: _Run) -> None:
+        """Fill in what the run cost and what its plan came to."""
+        if self.agent is None:
+            return
+        run.plan = await self.agent.todo()
+        found = await self.agent.price()
+        tokens = found.get("tokens") if isinstance(found, dict) else {}
+        tokens = tokens if isinstance(tokens, dict) else {}
+        run.usage = {
+            "input": int(tokens.get("input") or 0),
+            "output": int(tokens.get("output") or 0),
+            "cost": float(found.get("cost") or 0.0) if isinstance(found, dict) else 0.0,
+        }
+
+    def active(self) -> _Run | None:
+        run = self.run
+        return run if run is not None and not run.terminal else None
+
+    def status_text(self) -> str:
+        run = self.run
+        price = self._price() or "—"
+        if run is None:
+            return f"run: —\nstate: idle\nplan:\n(none)\nusage: {price}"
+        return "\n".join([
+            f"run: {run.run_id}",
+            f"state: {run.state}",
+            "plan:",
+            _todo_lines(run.plan) or "(none)",
+            f"usage: {price}",
+        ])
+
+    async def wait(self, timeout: float = 30.0) -> str:
+        """Wait for the current run to end; a timeout returns it as it is."""
+        run = self.run
+        if run is None:
+            return "Nothing is running."
+        task = run.task_obj
+        if task is not None and not task.done():
+            await asyncio.wait({task}, timeout=max(0.0, timeout))
+        return self.status_text()
+
+    async def steer(self, text: str) -> str:
+        run = self.active()
+        if run is None or self.agent is None:
+            return "Nothing is running."
+        await self.agent.steer(text)
+        run.step = text
+        return f"Steered run {run.run_id}."
+
+    async def followup(self, text: str) -> str:
+        run = self.active()
+        if run is None or self.agent is None:
+            return "Nothing is running."
+        await self.agent.follow_up(text)
+        return f"Queued for after run {run.run_id}."
+
+    async def interrupt_prompt(self, text: str) -> str:
+        """Replace the running turn with one that starts from ``text``."""
+        run = self.active()
+        if run is None or self.agent is None:
+            return "Nothing is running."
+        await self.agent.abort_and_prompt(text)
+        return f"Interrupted run {run.run_id}."
+
+    async def interrupt(self) -> str:
+        run = self.active()
+        if run is None:
+            return "No task is running."
+        run_id = run.run_id
+        await self._cancel(run)
+        return f"Interrupted run {run_id}."
+
+    async def stop(self) -> str:
+        run = self.active()
+        if run is None:
+            return "No task is running."
+        await self._cancel(run)
+        return "Stopping active task."
+
+    async def _cancel(self, run: _Run) -> None:
+        if run.desk is not None:
+            run.desk.stopped = True
+        run.state = "stopped"
+        task = run.task_obj
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def code(self, task: str, *, mode: str = "steer") -> str | None:
+        """``code`` while a run is active: steer, queue, or interrupt.
+
+        None means nothing is active, so the caller may start a run.
+        """
+        if self.active() is None:
+            return None
+        if mode == "followup":
+            return await self.followup(task)
+        if mode == "interrupt":
+            return await self.interrupt_prompt(task)
+        return await self.steer(task)
+
+
 class _SkillDesk:
     """Desk adapter for an autonomous CLI skill run over /api/skills/*."""
 
     def __init__(self, wire: part.Wire, job_id: int, request: str,
-                 on_step, on_permit) -> None:
+                 on_step, on_permit, *, run_id: str = "",
+                 plan: Callable[[], str] | None = None,
+                 on_state: Callable[[str], None] | None = None) -> None:
         self._wire = wire
         self._job_id = job_id
+        self._run_id = run_id
+        self._plan = plan
+        self._on_state = on_state
         self.asked = request
         self.follows = False
         self.stopped = False
@@ -347,16 +575,23 @@ class _SkillDesk:
     async def _post_step(self, text: str) -> None:
         try:
             await self._wire.post("/api/skills/report", {
-                "job": self._job_id, "status": "running",
-                "request": self.asked, "step": text,
+                "job": self._job_id, "run": self._run_id,
+                "status": "running", "request": self.asked,
+                "step": text, "plan": self._plan() if self._plan else "",
             })
         except Exception:  # noqa: BLE001 — progress step is best-effort
             pass
 
     async def permit(self, what: str, kind: str = "change", detail: str = "") -> bool:
-        answer = await self._wire.post("/api/skills/permit", {
-            "job": self._job_id, "what": what, "kind": kind, "detail": detail[:4000],
-        }, timeout=None)
+        if self._on_state is not None:
+            self._on_state("waiting_approval")
+        try:
+            answer = await self._wire.post("/api/skills/permit", {
+                "job": self._job_id, "what": what, "kind": kind, "detail": detail[:4000],
+            }, timeout=None)
+        finally:
+            if self._on_state is not None:
+                self._on_state("running")
         if answer.status_code != 200:
             return False
         data = answer.json()
@@ -376,16 +611,21 @@ class _SkillDesk:
         return str(answer.json().get("answer") or "")
 
 
-async def _shown_changes(agent: Agent, show) -> str:
-    """What the task changed: a card in the chat, and one sentence to say."""
+async def _taken_changes(agent: Agent, show) -> tuple[list[dict], str]:
+    """What the task changed, and one sentence to say about it."""
     found = await agent.changes()
     if not found:
-        return ""
+        return [], ""
     try:
         await show(changes.card(found))
     except Exception:  # noqa: BLE001 — a card is a nicety, not the work
         logger.warning("the changes card was not shown")
-    return changes.said(found)
+    return found, changes.said(found)
+
+
+async def _shown_changes(agent: Agent, show) -> str:
+    """What the task changed: a card in the chat, and one sentence to say."""
+    return (await _taken_changes(agent, show))[1]
 
 
 def _agent(settings: Settings, tap, show) -> Agent | None:
@@ -482,8 +722,6 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
         if answer.status_code != 200:
             raise RuntimeError(answer.text[:200] or "the page did not take it")
         return answer.json()
-
-    current: dict = {"job": 0, "task": None, "desk": None}
 
     async def show_card(request: dict) -> str:
         """The agent's ``heare_show`` call, as the door takes it."""
@@ -623,14 +861,18 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
         held["wire"] = wire
         wire.report(values)
         sent = 0
+        runs = _Runs(agent, price=lambda: str(values.get("usage") or ""))
 
         async def refresh_card() -> None:
             nonlocal sent, told
             ticks = 0
 
             async def refresh_plan() -> None:
-                values["plan"] = _todo_lines(await agent.todo()) \
-                    if agent is not None else ""
+                found = await agent.todo() if agent is not None else []
+                values["plan"] = _todo_lines(found)
+                run = runs.active()
+                if run is not None:
+                    run.plan = found
 
             async def refresh_sessions() -> None:
                 values["sessions"] = _session_lines(await agent.recent()) \
@@ -652,15 +894,19 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
                     values["usage"] = _price(**usage) or values["usage"]
                     wire.report(values)
 
-        async def _finish_code(wire: part.Wire, task_req: str, chosen: str,
-                               plan_only: bool, desk: _SkillDesk, job_id: int,
-                               inline_flag: dict[str, bool]) -> str:
+        async def _finish_code(wire: part.Wire, run: _Run, chosen: str,
+                               plan_only: bool) -> str:
             nonlocal resume, told
             status = "done"
+            out = ""
+            desk = run.desk
             try:
-                result = await agent.run(task_req, desk, resume=chosen, plan=plan_only)
-                said = await _shown_changes(agent, show)
+                result = await agent.run(run.task, desk, resume=chosen, plan=plan_only)
+                found, said = await _taken_changes(agent, show)
+                run.changes = found
                 out = f"{result} {said}".strip() if said else result
+                if result.strip() == "Stopped." or getattr(desk, "stopped", False):
+                    status = "stopped"
             except asyncio.CancelledError:
                 status = "stopped"
                 out = "Stopped."
@@ -671,10 +917,13 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
                 out = f"Failed: {exc}"
                 await _shown_changes(agent, show)
             finally:
-                screen.end(status, out if "out" in locals() else "")
-                current["job"] = 0
-                current["task"] = None
-                current["desk"] = None
+                screen.end(status, out)
+                run.state = status
+                run.result["text"] = out
+                run.result["error"] = out if status == "failed" else ""
+                run.result["files"] = [item.get("file") for item in run.changes
+                                       if item.get("file")]
+                run.ended = time.monotonic()
                 told += 1
                 if agent is not None and agent.last_session:
                     resume = agent.last_session
@@ -684,14 +933,17 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
                         pass
                 if not restart.is_set():
                     values["work"] = N_("waiting")
+                if agent is not None:
+                    run.plan = await agent.todo()
                 wire.report(values)
                 asyncio.create_task(refresh_price())
                 await asyncio.sleep(0)
-                if job_id and not inline_flag["done"]:
+                if run.job:
                     try:
                         await wire.post("/api/skills/report", {
-                            "job": job_id, "request": task_req,
-                            "status": status, "result": out if "out" in locals() else "",
+                            "job": run.job, "run": run.run_id,
+                            "request": run.task, "status": status,
+                            "result": out, "plan": _todo_lines(run.plan),
                         })
                     except Exception:  # noqa: BLE001
                         pass
@@ -710,53 +962,82 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
                 if agent is None:
                     ok, result = False, "Failed: no CLI agent is configured."
                 elif sname == "status":
-                    result = f"state: {values.get('work')}\nusage: {values.get('usage')}\nplan:\n{values.get('plan') or '(none)'}"
+                    result = runs.status_text()
+                elif sname == "wait":
+                    timeout = args.get("timeout")
+                    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+                        timeout = 30.0
+                    result = await runs.wait(float(timeout))
                 elif sname == "recent":
                     found = await agent.recent()
                     result = ("Recent work, newest first:\n" + _recent_lines(found)) if found else "No recent sessions."
                 elif sname == "stop":
-                    running = current.get("task")
-                    desk_obj = current.get("desk")
-                    if running is not None and not running.done():
-                        if desk_obj is not None:
-                            desk_obj.stopped = True
-                        running.cancel()
-                        result = "Stopping active task."
+                    result = await runs.stop()
+                elif sname == "interrupt":
+                    result = await runs.interrupt()
+                elif sname == "steer":
+                    text = str(args.get("text") or args.get("instruction") or "").strip()
+                    if not text:
+                        ok, result = False, "Failed: empty instruction."
                     else:
-                        result = "No task is running."
+                        result = await runs.steer(text)
+                elif sname == "followup":
+                    task_req = str(args.get("task") or "").strip()
+                    if not task_req:
+                        ok, result = False, "Failed: empty task."
+                    else:
+                        result = await runs.followup(task_req)
                 elif sname == "code":
-                    if not values.get("taking"):
+                    task_req = str(args.get("task") or "").strip()
+                    mode = str(args.get("mode") or "steer").strip().lower()
+                    if not task_req:
+                        ok, result = False, "Failed: empty task."
+                    elif (held_text := await runs.code(task_req, mode=mode)) is not None:
+                        result = held_text
+                    elif not values.get("taking"):
                         ok, result = False, "CLI hands are paused (Take work is off)."
-                    elif current.get("task") is not None and not current["task"].done():
-                        ok, result = False, "CLI hands are already working on a task. Check status or stop it first."
                     else:
-                        task_req = str(args.get("task") or "").strip()
-                        if not task_req:
-                            ok, result = False, "Failed: empty task."
-                        else:
-                            continues = args.get("continues") is True
-                            plan_only = args.get("plan") is True
-                            chosen = resume if (continues and resume) else (str(settings.executor_session or "").strip() if continues else "")
-                            rep = await wire.post("/api/skills/report", {"request": task_req, "status": "running"})
-                            job_id = int(rep.json().get("job") or 0) if rep.status_code == 200 else 0
-                            values["work"] = f"working: {task_req[:50]}"
-                            wire.report(values)
-                            screen.begin(task_req, new=not continues, asked=task_req)
-                            desk_obj = _SkillDesk(
-                                wire, job_id, task_req,
-                                on_step=lambda text: wire.report({**values, "work": f"working: {text[:45]}"}),
-                                on_permit=screen.permit,
-                            )
-                            inline_flag = {"done": False}
-                            bg = asyncio.create_task(_finish_code(wire, task_req, chosen, plan_only, desk_obj, job_id, inline_flag))
-                            current["job"] = job_id
-                            current["task"] = bg
-                            current["desk"] = desk_obj
+                        continues = args.get("continues") is True
+                        plan_only = args.get("plan") is True
+                        chosen = resume if (continues and resume) else (str(settings.executor_session or "").strip() if continues else "")
+                        rep = await wire.post("/api/skills/report", {"request": task_req, "status": "running"})
+                        job_id = int(rep.json().get("job") or 0) if rep.status_code == 200 else 0
+                        run_id = f"run-{job_id}"
+                        if job_id:
                             try:
-                                result = await asyncio.wait_for(asyncio.shield(bg), INLINE_WAIT_S)
-                                inline_flag["done"] = True
-                            except TimeoutError:
-                                result = f"Running in background (job #{job_id}). You can keep talking; I will report when it finishes."
+                                await wire.post("/api/skills/report", {
+                                    "job": job_id, "run": run_id,
+                                    "request": task_req, "status": "running",
+                                })
+                            except Exception:  # noqa: BLE001 — the run goes on
+                                pass
+                        values["work"] = f"working: {task_req[:50]}"
+                        wire.report(values)
+                        screen.begin(task_req, new=not continues, asked=task_req)
+                        run = _Run(run_id=run_id, task=task_req, job=job_id)
+
+                        def on_state(state: str, run: _Run = run) -> None:
+                            if not run.terminal:
+                                run.state = state
+
+                        run.desk = _SkillDesk(
+                            wire, job_id, task_req,
+                            on_step=lambda text: wire.report({**values, "work": f"working: {text[:45]}"}),
+                            on_permit=screen.permit,
+                            run_id=run_id,
+                            plan=lambda: _todo_lines(run.plan),
+                            on_state=on_state,
+                        )
+                        runs.begin(run, _finish_code(wire, run, chosen, plan_only))
+                        try:
+                            result = await asyncio.wait_for(
+                                asyncio.shield(run.task_obj), INLINE_WAIT_S)
+                            result = f"{result} (run {run_id})".strip()
+                        except TimeoutError:
+                            result = (
+                                f"Running in background ({run_id}, job #{job_id}). "
+                                "You can keep talking; I will report when it finishes."
+                            )
                 else:
                     ok, result = False, f"unknown skill: {sname}"
             except Exception as exc:

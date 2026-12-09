@@ -706,8 +706,14 @@ class Core:
                       "stopped": "stopped"}.get(task.status, task.status)
             line = f"- {status}: {task.request[:90]}"
             # What it is at and what came of it: without, «що ти знайшов?» had no answer.
-            if task.status == "running" and task.step:
-                line += f" — now: {task.step[:80]}"
+            if task.status == "running":
+                if task.step:
+                    line += f" — now: {task.step[:80]}"
+                if task.run_id:
+                    line += f"\n  run: {task.run_id}"
+                steps = [step.strip() for step in task.plan.splitlines() if step.strip()]
+                if steps:
+                    line += "\n  plan:\n" + "\n".join(f"    {step}" for step in steps[:6])
             elif task.result:
                 line += f"\n  result: {' '.join(task.result.split())[:400]}"
             lines.append(line)
@@ -828,12 +834,51 @@ class Core:
         ids = set(self._jobs) | running
         return sum([await self.stop_task(task_id) for task_id in ids])
 
+    async def steer_task(self, task_id: int, text: str) -> bool:
+        """Send the person's words into a running task, through its part."""
+        task = self.state.tasks.get(task_id)
+        if task is None or task.status != "running":
+            return False
+        steer = getattr(self._tools, "steer", None)
+        if steer is None:
+            return False
+        try:
+            return bool(await steer(task, text))
+        except Exception:
+            logger.exception("could not steer task %s", task_id)
+            return False
+
+    async def interrupt_task(self, task_id: int) -> bool:
+        """Cut a running task's current turn short, through its part."""
+        task = self.state.tasks.get(task_id)
+        if task is None or task.status != "running":
+            return False
+        interrupt = getattr(self._tools, "interrupt", None)
+        if interrupt is None:
+            return False
+        try:
+            interrupted = bool(await interrupt(task))
+        except Exception:
+            logger.exception("could not interrupt task %s", task_id)
+            return False
+        if interrupted:
+            task.status, task.result, task.ended = "stopped", _("Interrupted."), time.time()
+            self.state.emit("task", **task.view())
+            if self._permission is not None and self._permission.task == task_id:
+                self.permit(self._permission.id, False)
+        return interrupted
+
     def report_skill_task(self, pid: str, job_id: int | None, request: str, status: str,
-                          result: str = "", step: str = "") -> int:
+                          result: str = "", step: str = "", run: str = "",
+                          plan: str = "") -> int:
         task = self.state.tasks.get(job_id) if job_id is not None else None
         if task is None:
             task = Task(next(self._ids), request, pid, status="running", started=time.time())
             self.state.tasks[task.id] = task
+        if run:
+            task.run_id = run
+        if plan:
+            task.plan = plan
         if status == "running":
             task.step = step
             self.state.emit("task", **task.view())

@@ -251,6 +251,15 @@ def test_what_waits_is_a_card_at_the_foot_of_the_feed():
     assert "#hold { display:grid;" in STYLE
 
 
+def test_a_running_task_shows_its_run_plan_and_a_way_to_steer_it():
+    card = SCRIPT.split("function taskCard(t)")[1].split("function intentCard")[0]
+    assert "t.run_id" in card and 'tr("run {id}"' in card
+    assert "t.plan" in card and 'el("details"' in card and 'tr("plan")' in card
+    assert "tasks/${t.id}/steer" in card and "body: {text}" in card
+    assert 'tr("Steer this run…")' in card and 'tr("steer")' in card
+    assert 'tr("stop")' in card and "tasks/${t.id}/stop" in card
+
+
 def test_a_message_with_a_script_runs_in_a_sealed_frame():
     """The page cannot run a card's script where it stands; a card that
     carries one is a sealed frame of its own, sized by its bridge."""

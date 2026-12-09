@@ -59,10 +59,12 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # knows by name, not a sentence for a model to route and reword — and for the
 # session a task goes on with: «продовж ту, де був нотпад» names one.
 # +20 for Stage 2 LangGraph interrupt/resume routing in Core before Stage 4 cleanup.
-# +12 on 9 December 2026: stopping a task now asks the part that owns it,
-# instead of cancelling a `_jobs` map that was never filled. The core keeps
-# the person's «стоп» honest; see stop_task/stop_all in conversation.py.
-CORE_LINES = 1420
+# +70 on 9 December 2026: P0 made «стоп» reach the part that owns the task
+# (instead of a `_jobs` map that was never filled), and P1 added the run
+# mirror: run_id/plan on Task, steer/interrupt through the part, and the
+# run's plan in _known. See stop_task/steer_task/interrupt_task and
+# report_skill_task in conversation.py.
+CORE_LINES = 1470
 
 
 def _imports(path: Path) -> set[str]:

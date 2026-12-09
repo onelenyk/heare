@@ -242,6 +242,31 @@ async def test_a_part_that_advertises_stop_is_asked_to_stop():
     assert bodies.called == [("omp@mac", "stop", {})]
 
 
+async def test_steer_and_interrupt_reach_a_part_that_advertises_them():
+    bodies = _Bodies({"omp@mac": {"name": "omp", "skills": [
+        {"name": "steer"}, {"name": "interrupt"}]}},
+        answer={"ok": True, "result": "ok"})
+    box = _with(bodies)
+    task = type("Task", (), {"id": 2, "executor": "omp@mac"})()
+
+    assert await box.steer(task, "focus on the tests") is True
+    assert await box.interrupt(task) is True
+    assert bodies.called == [
+        ("omp@mac", "steer", {"text": "focus on the tests"}),
+        ("omp@mac", "interrupt", {}),
+    ]
+
+
+async def test_a_part_without_steer_or_interrupt_is_not_asked():
+    bodies = _Bodies(_KITCHEN)
+    box = _with(bodies)
+    task = type("Task", (), {"id": 3, "executor": "kitchen@mac"})()
+
+    assert await box.steer(task, "focus") is False
+    assert await box.interrupt(task) is False
+    assert bodies.called == []
+
+
 async def test_body_skills_exposed_as_native_mcp_tools():
     bodies = _Bodies({
         "kitchen@mac": {

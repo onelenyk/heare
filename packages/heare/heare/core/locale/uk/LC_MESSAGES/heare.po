@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 15:20+0200\n"
+"POT-Creation-Date: 2026-12-09 22:16+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -1947,8 +1947,27 @@ msgstr "не вдалося"
 msgid "stopped"
 msgstr "зупинено"
 
+#, python-brace-format
+msgid "run {id}"
+msgstr "запуск {id}"
+
 msgid "stop"
 msgstr "зупинити"
+
+msgid "plan"
+msgstr "план"
+
+msgid "Steer this run…"
+msgstr "Підказати цьому запуску…"
+
+msgid "steer"
+msgstr "підказати"
+
+msgid "Steered."
+msgstr "Підказано."
+
+msgid "That run could not be steered."
+msgstr "Не вдалося підказати цьому запуску."
 
 msgid "unfinished"
 msgstr "не завершено"
@@ -2230,6 +2249,9 @@ msgstr "Такої дії я не знаю."
 
 msgid "That did not work. Try again."
 msgstr "Не вийшло. Спробуй ще раз."
+
+msgid "Interrupted."
+msgstr "Перервано."
 
 msgid "the judge did not answer"
 msgstr "суддя не відповів"

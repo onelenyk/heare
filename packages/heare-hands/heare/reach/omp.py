@@ -162,6 +162,33 @@ class Session:
         with contextlib.suppress(OmpError):
             await self.agent._command({"type": "abort"})
 
+    async def steer(self, text: str) -> None:
+        """Say something into the turn that is already running."""
+        await self.agent._command({"type": "steer", "message": text})
+
+    async def follow_up(self, text: str) -> None:
+        """Give the agent the next piece of work once this turn yields."""
+        await self.agent._command({"type": "follow_up", "message": text})
+
+    async def abort_and_prompt(self, text: str) -> None:
+        """Interrupt the turn that is running and start one with ``text``."""
+        await self.agent._command({"type": "abort_and_prompt", "message": text})
+
+    async def set_modes(
+        self,
+        *,
+        steering: str = "one-at-a-time",
+        follow_up: str = "one-at-a-time",
+        interrupt: str = "immediate",
+    ) -> None:
+        """How omp queues what arrives while the agent is working."""
+        for command, mode in (
+            ("set_steering_mode", steering),
+            ("set_follow_up_mode", follow_up),
+            ("set_interrupt_mode", interrupt),
+        ):
+            await self.agent._command({"type": command, "mode": mode})
+
     def stopped(self) -> None:
         """The process is gone: whatever turn was running cannot go on."""
         self._cancelled = True
@@ -385,6 +412,21 @@ class Agent:
         state = await self._state()
         session_id = str(state.get("sessionId") or f"session-{self._new_id()}")
         return Session(self, session_id, on_event)
+
+    def _turn(self) -> Session:
+        session = self._current
+        if session is None:
+            raise OmpError(f"{self.name}: no running session")
+        return session
+
+    async def steer(self, text: str) -> None:
+        await self._turn().steer(text)
+
+    async def follow_up(self, text: str) -> None:
+        await self._turn().follow_up(text)
+
+    async def abort_and_prompt(self, text: str) -> None:
+        await self._turn().abort_and_prompt(text)
 
     async def _last_text(self) -> str:
         found = await self._command({"type": "get_last_assistant_text"})

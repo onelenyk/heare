@@ -14,6 +14,7 @@ a ``response`` per command, ``prompt_result`` after a prompt, approval as
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -32,6 +33,10 @@ class World:
         self.session_id = f"s-fake-{os.getpid()}"
         self.todo: list[dict] = [{"content": "щось", "status": "completed"}]
         self.last_text = ""
+        self.modes: dict[str, str] = {}
+        self.steers: list[str] = []
+        self.followups: list[str] = []
+        self.interrupts: list[str] = []
 
 
 WORLD = World()
@@ -90,6 +95,58 @@ def _ask() -> str:
     return str(answers[0])
 
 
+def _stepped(name: str, text: str) -> None:
+    """One command the fake received, as an event the client can see."""
+    _send({"type": "tool_execution_start", "toolCallId": f"{name}-{_seq()}",
+           "toolName": name, "args": {"command": text}})
+
+
+def _control(pid: str, want: str = "") -> None:
+    """Stay inside a turn and answer what arrives while it runs.
+
+    ``want`` names the command that ends the turn when it arrives; with no
+    ``want`` the turn runs until aborted, as a long command would.
+    """
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            _result(pid, "aborted")
+            return
+        try:
+            frame = json.loads(line)
+        except ValueError:
+            continue
+        kind = str(frame.get("type") or "")
+        rid = str(frame.get("id") or "")
+        text = str(frame.get("message") or "")
+        if kind == "abort":
+            _reply(rid, "abort")
+            _result(pid, "aborted")
+            return
+        if kind == "steer":
+            WORLD.steers.append(text)
+            _reply(rid, "steer", {"accepted": True})
+            _stepped("steer", text)
+            if want == "steer":
+                _result(pid)
+                return
+        elif kind == "follow_up":
+            WORLD.followups.append(text)
+            _reply(rid, "follow_up", {"queued": True})
+            _stepped("followup", text)
+            if want == "followup":
+                _result(pid)
+                return
+        elif kind == "abort_and_prompt":
+            WORLD.interrupts.append(text)
+            _reply(rid, "abort_and_prompt")
+            _stepped("interrupt", text)
+            _result(pid, "aborted")
+            return
+        else:
+            _reply(rid, kind)
+
+
 def _run_turn(pid: str, text: str) -> None:
     """One prompt: the events it makes, then the prompt_result."""
     if "DIE" in text:
@@ -113,19 +170,14 @@ def _run_turn(pid: str, text: str) -> None:
         # A command that runs: a step is told, then work until aborted.
         _send({"type": "tool_execution_start", "toolCallId": "hang",
                "toolName": "bash", "args": {"command": "sleep 999"}})
-        while True:
-            line = sys.stdin.readline()
-            if not line:
-                _result(pid, "aborted")
-                return
-            try:
-                frame = json.loads(line)
-            except ValueError:
-                continue
-            if frame.get("type") == "abort":
-                _reply(str(frame.get("id") or ""), "abort")
-                _result(pid, "aborted")
-                return
+        _control(pid)
+        return
+    elif "STEER" in text:
+        _control(pid, want="steer")
+        return
+    elif "FOLLOWUP" in text:
+        _control(pid, want="followup")
+        return
     elif "SETTLE" in text:
         _delta("Зроблено.")
         _result(pid, settled=False)
@@ -133,7 +185,11 @@ def _run_turn(pid: str, text: str) -> None:
         _send({"type": "session_settled"})
         return
     elif "SLOW" in text:
-        time.sleep(0.05)
+        rest = text.split("SLOW", 1)[1].strip().split()
+        delay = 0.05
+        with contextlib.suppress(ValueError):
+            delay = float(rest[0]) if rest else delay
+        time.sleep(max(0.0, delay))
         _delta("Зроблено.")
     elif "REPORT" in text:
         path = text.split("REPORT", 1)[1].strip().split()[0]
@@ -164,6 +220,18 @@ def main() -> None:
             _run_turn(pid, str(frame.get("message") or ""))
         elif kind == "abort":
             _reply(pid, "abort")
+        elif kind in ("set_steering_mode", "set_follow_up_mode", "set_interrupt_mode"):
+            WORLD.modes[kind] = str(frame.get("mode") or "")
+            _reply(pid, kind, {"mode": WORLD.modes[kind]})
+        elif kind == "steer":
+            WORLD.steers.append(str(frame.get("message") or ""))
+            _reply(pid, "steer", {"accepted": True})
+        elif kind == "follow_up":
+            WORLD.followups.append(str(frame.get("message") or ""))
+            _reply(pid, "follow_up", {"queued": True})
+        elif kind == "abort_and_prompt":
+            WORLD.interrupts.append(str(frame.get("message") or ""))
+            _reply(pid, "abort_and_prompt")
         elif kind == "get_state":
             _reply(pid, "get_state", {
                 "sessionId": WORLD.session_id,

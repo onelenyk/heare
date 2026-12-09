@@ -205,7 +205,9 @@ async def test_cli_hands_skills_and_report_routes(tmp_path: Path):
     from heare.api import skills
 
     checked = skills.checked(cli_hands._CLI_SKILLS)
-    assert [s["name"] for s in checked] == ["code", "status", "stop", "recent"]
+    assert [s["name"] for s in checked] == [
+        "code", "status", "wait", "steer", "followup", "interrupt", "stop", "recent",
+    ]
     assert checked[0]["effect"] == "change"
 
     host = "e2e-cli"

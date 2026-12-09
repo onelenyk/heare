@@ -335,6 +335,7 @@ function taskCard(t) {
   const how = {running: t.step || tr("working"), done: tr("done"), failed: tr("failed"), stopped: tr("stopped")}[t.status];
   const secs = Math.round((t.ended || Date.now() / 1000) - t.started);
   line.append(el("i", "sdot"), el("b", "", t.executor || tr("Hands")), el("span", "", [how, tr("{s} s", {s: secs})].filter(Boolean).join(" · ")));
+  if (t.run_id) line.append(el("span", "", tr("run {id}", {id: t.run_id})));
   if (t.status === "running") {
     const stop = el("button", "mini", tr("stop"));
     stop.type = "button";
@@ -343,6 +344,14 @@ function taskCard(t) {
   }
   card.append(line);
   if (t.request) card.append(el("p", "taskwhat", t.request));
+  if (t.plan) {
+    // A plan is folded: its steps are there when wanted, not before the work.
+    const plan = el("details", "tsteps");
+    plan.append(el("summary", "", tr("plan")));
+    for (const step of String(t.plan).split("\n").map(line => line.trim()).filter(Boolean))
+      plan.append(el("div", "", step));
+    card.append(plan);
+  }
   const logged = stepLog.get(`${t.id}`);
   if (logged && logged.request === t.request) {
     // The title already carries the step in flight; the trail holds the
@@ -354,6 +363,28 @@ function taskCard(t) {
       for (const step of steps) trail.append(el("div", "", `· ${step.step}`));
       card.append(trail);
     }
+  }
+  if (t.status === "running") {
+    const field = el("input");
+    field.placeholder = tr("Steer this run…");
+    field.autocomplete = "off";
+    const steer = el("button", "mini", tr("steer"));
+    steer.type = "button";
+    const send = () => {
+      const text = field.value.trim();
+      if (!text) return;
+      steer.disabled = true;
+      api(`tasks/${t.id}/steer`, {method: "POST", body: {text}}).then(answer => {
+        steer.disabled = false;
+        if (answer && answer.steered) { field.value = ""; toast(tr("Steered.")); }
+        else toast(tr("That run could not be steered."));
+      }).catch(() => { steer.disabled = false; toast(tr("That run could not be steered.")); });
+    };
+    steer.onclick = send;
+    field.onkeydown = e => { if (e.key === "Enter") send(); };
+    const row = el("div", "pair");
+    row.append(field, steer);
+    card.append(row);
   }
   return card;
 }
