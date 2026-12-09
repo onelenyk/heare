@@ -293,10 +293,27 @@ class Brain:
             record_said=_record_said,
             speak_aloud=_speak_aloud,
             subagent=self._subagent,
+            subagents=self._subagents,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)
         self._chat.attach_tools(toolbox)
+
+    async def _subagents(self, briefs: list[str], role: str) -> str:
+        from pathlib import Path
+
+        from heare.reactive.agent.run_store import RunStore
+        from heare.reactive.agent.subagent import run_children
+
+        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        results = await run_children(
+            self.settings, self._toolbox, briefs,
+            role=role, parent_run_id=self._chat.current_run_id, store=store,
+        )
+        return "\n\n".join(
+            f"[{role} {index}] {result.summary}"
+            for index, result in enumerate(results, 1)
+        )
 
     async def _subagent(self, brief: str, role: str) -> str:
         from pathlib import Path

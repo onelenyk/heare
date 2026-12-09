@@ -7,6 +7,7 @@ never write. The parent sees one compressed answer, not the child's log.
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 from typing import Any
@@ -15,7 +16,7 @@ from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
 from heare.reactive.agent.loop import AgentLoop
 from heare.reactive.agent.run_store import Run, RunStore
 
-_READ_ONLY_NAME = "subagent"
+_READ_ONLY_NAMES = frozenset({"subagent", "scouts"})
 _SECRET = re.compile(
     r"(^|[/\\])(\.ssh|\.aws|\.gnupg|\.env(?:\.[\w.-]+)?|id_rsa|id_ed25519|"
     r"Library/Keychains)([/\\]|$)|(^|[/\\])\.heare[/\\](machine|memory)([/\\]|$)",
@@ -33,7 +34,7 @@ class ReadOnlyTools:
     def _names(self) -> set[str]:
         return {
             name for name in self._box.verbs()
-            if name != _READ_ONLY_NAME and self._box.read_only(name)
+            if name not in _READ_ONLY_NAMES and self._box.read_only(name)
         }
 
     def verbs(self):
@@ -113,6 +114,32 @@ async def run_child(
     if store is not None:
         store.finish(rid, result.status, result.to_dict())
     return result
+
+
+async def run_children(
+    settings: Any,
+    box: Any,
+    briefs: list[str],
+    *,
+    role: str = "scout",
+    parent_run_id: str = "",
+    store: RunStore | None = None,
+    max_steps: int = 6,
+) -> list[AgentResult]:
+    """Run a bounded fan-out of two or three read-only children."""
+    goals = [str(goal).strip() for goal in briefs if str(goal).strip()]
+    if not 2 <= len(goals) <= 3:
+        raise ValueError("fan-out takes two or three briefs")
+    tasks = [
+        run_child(
+            settings, box,
+            TaskBrief(role=role, goal=goal, parent_run_id=parent_run_id,
+                      budget=Budget(steps=max_steps)),
+            store=store,
+        )
+        for goal in goals
+    ]
+    return list(await asyncio.gather(*tasks))
 
 
 async def run_read_only(
