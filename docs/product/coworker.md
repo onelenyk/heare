@@ -685,8 +685,10 @@ native-адаптер, `success/steps/seconds/verified/false_success`, offline �
 **P4b (частково):** native-скіл `verify` повертає команду, exit і хвіст
 виводу як доказ; `verify_command` у Settings змушує omp-хід після «done»
 прогнати перевірку, покласти `tests`/`verified` у `Run.result` і перевести
-хід у `failed`, якщо перевірка не пройшла. Ще лишились повний diff з
-accept/reject/rerun, порівняння native vs omp і `work_executor`.
+хід у `failed`, якщо перевірка не пройшла. Живий native-прогін 9 грудня:
+bug — 6 кроків/5.6 с, test repair — 7/7.9 с, feature — 8/12.6 с; усі
+`verified`, без false-success. Ще лишились повний diff з accept/reject/rerun,
+порівняння native vs omp і `work_executor`.
 
 ### P5 — Контекст і стійкість (3–5 днів)
 
