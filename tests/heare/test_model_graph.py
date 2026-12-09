@@ -1090,3 +1090,25 @@ def test_chat_reports_runs_left_by_a_dead_process(tmp_path):
     chat = Chat(_FakeSettings(), checkpoint_db=db)
 
     assert chat.recovered_runs[0]["run_id"] == "thread-2"
+
+
+@pytest.mark.asyncio
+async def test_a_dead_provider_falls_back_to_the_next_key(monkeypatch):
+    seen: list[str] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        seen.append(cfg.provider)
+        if cfg.provider == "deepseek":
+            raise httpx.TransportError("down")
+        yield {"type": "delta", "text": "from openrouter"}
+
+    class _TwoKeys(_FakeSettings):
+        openrouter_api_key = "or-key"
+        llm_retry_backoff = 0.0
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_TwoKeys())
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], [])]
+
+    assert "".join(ev["text"] for ev in events if ev["type"] == "delta") == "from openrouter"
+    assert seen == ["deepseek", "deepseek", "openrouter"]

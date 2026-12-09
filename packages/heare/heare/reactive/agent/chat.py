@@ -15,6 +15,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 import httpx
 
 from heare.core.forms import Tools
+from heare.reactive.agent.llm import provider_chain
 from heare.reactive.agent.loop import AgentLoop
 from heare.reactive.agent.ttsr import DEFAULT_RULES, StreamGuard, StreamRule
 
@@ -147,72 +148,87 @@ class Chat:
         ttsr_retried = False
         retries = max(1, int(getattr(self._settings, "llm_retries", 2) or 2))
         backoff = max(0.0, float(getattr(self._settings, "llm_retry_backoff", 0.25) or 0.0))
-        for attempt in range(1, retries + 1):
-            started = False
-            guard = StreamGuard(
-                rules=self._stream_rules,
-                channel="voice" if is_urgent_voice else channel,
-            )
-            correction_rule: StreamRule | None = None
-            thread_id = f"{self._session_id}:{self._session_epoch}"
-            try:
-                async for ev in self._runtime.run(
-                    effective_messages,
-                    effective_verbs,
-                    thread_id=thread_id,
-                    session_id=self._session_id,
-                    session_epoch=self._session_epoch,
-                    handoff_summary=self._handoff_summary,
-                    pinned_invariants=list(self._pinned_invariants),
-                    channel=channel,
-                    is_urgent_voice=is_urgent_voice,
-                    is_background=is_background,
-                    guard=guard,
-                    ttsr_retried=ttsr_retried,
-                ):
-                    kind = ev.get("type")
-                    if kind == "_ttsr_retry":
-                        correction_rule = ev["rule"]
-                        break
-                    if kind == "_handoff":
-                        new_epoch = int(ev.get("session_epoch") or self._session_epoch)
-                        if new_epoch > self._session_epoch:
-                            self._session_epoch = new_epoch
-                            self._handoff_summary = str(ev.get("handoff_summary") or "")
-                        continue
-                    if kind == "interrupt":
-                        self._pending_interrupt = {
-                            "thread_id": ev.get("thread_id", thread_id),
-                            "payload": ev.get("payload"),
-                        }
-                    if kind in ("delta", "acted", "interrupt"):
-                        started = True
-                    yield ev
-                if correction_rule is not None:
-                    ttsr_retried = True
-                    logger.info(
-                        "TTSR rule %r triggered; retrying with inline correction",
-                        correction_rule.id,
-                    )
-                    effective_messages = [
-                        *effective_messages,
-                        {
-                            "role": "system",
-                            "content": f"[stream_correction]{correction_rule.correction}[/stream_correction]",
-                        },
-                    ]
-                    continue
-                return
-            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
-                if started or attempt == retries:
-                    raise
-                delay = backoff * (2 ** (attempt - 1))
-                logger.warning(
-                    "model connection failed (%s) — retry %s/%s in %.2fs",
-                    exc, attempt, retries, delay,
+        providers = provider_chain(self._settings, self._provider)
+        last_exc: Exception | None = None
+        for provider_name in providers:
+            self._runtime._provider = provider_name
+            for attempt in range(1, retries + 1):
+                started = False
+                guard = StreamGuard(
+                    rules=self._stream_rules,
+                    channel="voice" if is_urgent_voice else channel,
                 )
-                if delay:
-                    await asyncio.sleep(delay)
+                correction_rule: StreamRule | None = None
+                thread_id = f"{self._session_id}:{self._session_epoch}"
+                try:
+                    async for ev in self._runtime.run(
+                        effective_messages,
+                        effective_verbs,
+                        thread_id=thread_id,
+                        session_id=self._session_id,
+                        session_epoch=self._session_epoch,
+                        handoff_summary=self._handoff_summary,
+                        pinned_invariants=list(self._pinned_invariants),
+                        channel=channel,
+                        is_urgent_voice=is_urgent_voice,
+                        is_background=is_background,
+                        guard=guard,
+                        ttsr_retried=ttsr_retried,
+                    ):
+                        kind = ev.get("type")
+                        if kind == "_ttsr_retry":
+                            correction_rule = ev["rule"]
+                            break
+                        if kind == "_handoff":
+                            new_epoch = int(ev.get("session_epoch") or self._session_epoch)
+                            if new_epoch > self._session_epoch:
+                                self._session_epoch = new_epoch
+                                self._handoff_summary = str(ev.get("handoff_summary") or "")
+                            continue
+                        if kind == "interrupt":
+                            self._pending_interrupt = {
+                                "thread_id": ev.get("thread_id", thread_id),
+                                "payload": ev.get("payload"),
+                            }
+                        if kind in ("delta", "acted", "interrupt"):
+                            started = True
+                        yield ev
+                    if correction_rule is not None:
+                        ttsr_retried = True
+                        logger.info(
+                            "TTSR rule %r triggered; retrying with inline correction",
+                            correction_rule.id,
+                        )
+                        effective_messages = [
+                            *effective_messages,
+                            {
+                                "role": "system",
+                                "content": f"[stream_correction]{correction_rule.correction}[/stream_correction]",
+                            },
+                        ]
+                        continue
+                    self._provider = provider_name
+                    return
+                except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                    if started:
+                        raise
+                    last_exc = exc
+                    if attempt == retries:
+                        logger.warning(
+                            "provider %s failed after %s attempts: %s",
+                            provider_name, retries, exc,
+                        )
+                        break
+                    delay = backoff * (2 ** (attempt - 1))
+                    logger.warning(
+                        "model connection failed (%s) — retry %s/%s in %.2fs",
+                        exc, attempt, retries, delay,
+                    )
+                    if delay:
+                        await asyncio.sleep(delay)
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("no model provider could answer")
 
     async def resume(
         self, answer: Any, *, thread_id: str | None = None
