@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 22:16+0200\n"
+"POT-Creation-Date: 2026-12-09 22:41+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -396,8 +396,11 @@ msgstr ""
 msgid "The brain does not answer at {url}"
 msgstr ""
 
+msgid "(no arguments)"
+msgstr ""
+
 #, python-brace-format
-msgid "Allow {name}{detail}?"
+msgid "Allow {tier} {name}{detail}?"
 msgstr ""
 
 #, python-brace-format
@@ -1919,7 +1922,23 @@ msgid "{who} wants to: {what}"
 msgstr ""
 
 #, python-brace-format
+msgid "This is a {tier} action."
+msgstr ""
+
+#, python-brace-format
 msgid "I ask because {why}"
+msgstr ""
+
+msgid "Allow once"
+msgstr ""
+
+msgid "Allow for this task"
+msgstr ""
+
+msgid "Allow for this session"
+msgstr ""
+
+msgid "Deny"
 msgstr ""
 
 msgid "HANDS"
@@ -2354,9 +2373,6 @@ msgstr ""
 
 #, python-brace-format
 msgid "Permission required: {what}"
-msgstr ""
-
-msgid "Deny"
 msgstr ""
 
 msgid "Your input is needed."
@@ -3517,5 +3533,8 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "mute agent"
+#~ msgstr ""
+
+#~ msgid "Allow {name}{detail}?"
 #~ msgstr ""
 

@@ -20,6 +20,7 @@ from heare.api import server as api_server
 from heare.api.server import Screen, VoiceOut, build
 from heare.config import Settings
 from heare.core import PROTOCOL
+from heare.core.forms import grant_key
 from heare.providers import PROVIDERS
 from tests.heare.fakes import open_room
 
@@ -2869,4 +2870,51 @@ async def test_a_part_that_cannot_run_here_says_why_on_the_page(tmp_path):
     machines = (await (await client.get("/api/machines", headers=owner)).json())["machines"]
     part = machines[0]["parts"][0]
     assert part["why_not"] == "only on a Mac" and part["on"] is False
+    await _close(room, client)
+
+
+async def test_a_button_scopes_the_yes_it_gives(tmp_path):
+    room, client, auth, _ = await _open(tmp_path)
+    job_id = room.core.report_skill_task("omp@mac", None, "пиши", "running")
+    waiter = asyncio.create_task(room.core.ask_skill_permission(
+        "omp@mac", job_id, "write a", "change", "a.txt"))
+    await room.until(lambda: room.core.state.permission is not None)
+    asked = room.core.state.permission
+    assert (asked.tier, asked.detail) == ("write", "a.txt")
+
+    answer = await client.post(
+        f"/api/permission/{asked.id}",
+        json={"allow": True, "scope": "session"}, headers=auth)
+
+    assert (await answer.json()) == {"answered": True}
+    allowed, _by, _why = await waiter
+    assert allowed is True
+    assert room.core.state.grants == {grant_key("omp@mac", "write", "write a")}
+    await _close(room, client)
+
+
+async def test_a_part_permit_reports_and_honours_scope_tier_and_detail(tmp_path):
+    room, client, auth, _ = await _open(tmp_path)
+    room.core.state.grants.add(grant_key("omp@mac", "write", "write a"))
+
+    answer = await client.post("/api/skills/permit", json={
+        "part": "omp@mac", "what": "write a", "kind": "change",
+        "detail": "a.txt", "scope": "session"}, headers=auth)
+    body = await answer.json()
+    assert body["allow"] is True
+    assert (body["tier"], body["detail"], body["scope"]) == ("write", "a.txt", "session")
+
+    # A write without a detail says what it is allowing, never blank.
+    room.core.state.grants.add(grant_key("omp@mac", "write", "write b"))
+    bare = await client.post("/api/skills/permit", json={
+        "part": "omp@mac", "what": "write b", "kind": "change"}, headers=auth)
+    bare_body = await bare.json()
+    assert (bare_body["tier"], bare_body["detail"]) == ("write", "write b")
+
+    # A read is free, has the read tier, and has no detail of its own.
+    read = await client.post("/api/skills/permit", json={
+        "part": "omp@mac", "what": "list", "kind": "read", "scope": "once"}, headers=auth)
+    read_body = await read.json()
+    assert read_body["allow"] is True
+    assert (read_body["tier"], read_body["detail"], read_body["scope"]) == ("read", "", "once")
     await _close(room, client)

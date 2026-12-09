@@ -263,10 +263,41 @@ class Permission:
     executor: str
     what: str
     why: str = ""  # the gate's reason for asking, when it was the gate
+    # The exact thing being allowed, and how much it can touch: never empty
+    # for a write or an exec.
+    detail: str = ""
+    tier: str = "write"
 
     def view(self) -> dict:
         return {"id": self.id, "task": self.task, "executor": self.executor,
-                "what": self.what, "why": self.why}
+                "what": self.what, "why": self.why,
+                "detail": self.detail, "tier": self.tier}
+
+
+# What a permission may touch, and how long a yes lasts. The words the wire,
+# the core and the page all agree on.
+TIERS = ("read", "write", "exec")
+SCOPES = ("once", "task", "session")
+_KIND_TIERS = {"read": "read", "change": "write", "exec": "exec"}
+
+
+def tier_for(kind: str, tier: str = "") -> str:
+    """The tier of an action, from an explicit tier or the older kind."""
+    if tier in TIERS:
+        return tier
+    return _KIND_TIERS.get(kind, "write")
+
+
+def ask_detail(tier: str, what: str, detail: str = "") -> str:
+    """The exact thing being allowed; a write or exec never asks blank."""
+    if detail:
+        return detail
+    return what if tier in ("write", "exec") else ""
+
+
+def grant_key(executor: str, tier: str, what: str) -> str:
+    """One session-wide yes, for one executor, tier and action."""
+    return f"{executor}|{tier}|{what}"
 
 
 @dataclass

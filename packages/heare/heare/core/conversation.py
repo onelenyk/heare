@@ -19,12 +19,13 @@ from collections import deque
 import itertools
 import json
 import logging
+import re
 import time
 from typing import AsyncIterator, Awaitable, Callable
 
 from heare.core.forms import (
     Gate, Input, Memory, Message, Model, Output,
-    Permission, Question, Task, Tools,
+    Permission, Question, SCOPES, Task, Tools, ask_detail, grant_key, tier_for,
 )
 from heare.core.i18n import N_, _
 from heare.core.state import State
@@ -68,6 +69,23 @@ PERMISSION_REMINDER_S = 60.0
 # An executor's question waits this long; the agent's own idle guard is 5 min.
 QUESTION_TIMEOUT_S = 240.0
 SAY_CHARS = 70
+
+# What a yes may never keep, whatever scope was chosen: keys, secrets and
+# the machine's own trust store. Each is asked about and forgotten again.
+_RESTRICTED = (
+    re.compile(r"(?:^|[\s/\\'\"=:(])\.ssh(?:[/\\\s'\"):]|$)", re.IGNORECASE),
+    re.compile(r"(?:^|[\s/\\'\"=:(])\.env(?:\.[\w.-]+)?(?:$|[\s'\"):,])", re.IGNORECASE),
+    re.compile(r"(?:^|[\s/\\'\"=:(])id_rsa(?:$|[\s'\".,):])", re.IGNORECASE),
+    re.compile(r"(?:^|[\s/\\'\"=:(])\.aws(?:[/\\\s'\"):]|$)", re.IGNORECASE),
+    re.compile(r"(?:^|[\s/\\'\"=:(])\.gnupg(?:[/\\\s'\"):]|$)", re.IGNORECASE),
+    re.compile(r"\.heare[/\\]machine(?:$|[/\\\s'\".,):])", re.IGNORECASE),
+    re.compile(r"keychain", re.IGNORECASE),
+)
+
+
+def _restricted(detail: str) -> bool:
+    """Whether a detail touches a path that is always asked and never kept."""
+    return any(pattern.search(detail) for pattern in _RESTRICTED)
 
 
 class NoWords:
@@ -174,6 +192,7 @@ class Core:
         self._jobs: dict[int, asyncio.Task] = {}
         self._permission: Permission | None = None
         self._answered: asyncio.Future | None = None
+        self._answered_scope = "once"
         self._question: Question | None = None
         self._spoken: asyncio.Future | None = None
         self._asking = asyncio.Lock()
@@ -888,24 +907,46 @@ class Core:
         return task.id
 
     async def ask_skill_permission(self, pid: str, job_id: int, what: str, kind: str = "change",
-                                   detail: str = "") -> tuple[bool, str, str]:
-        return await self._ask(self.state.tasks.get(job_id) or Task(job_id or next(self._ids), what, pid), what, kind, detail)
+                                   detail: str = "", scope: str = "once",
+                                   tier: str = "") -> tuple[bool, str, str]:
+        task = self.state.tasks.get(job_id) or Task(job_id or next(self._ids), what, pid)
+        return await self._ask(task, what, kind, detail, scope=scope, tier=tier)
 
     async def ask_skill_question(self, pid: str, job_id: int, question: str) -> str:
         return await self._question_of(self.state.tasks.get(job_id) or Task(job_id or next(self._ids), question, pid), question)
 
     # -- permission -------------------------------------------------------
 
+    def _granted(self, executor: str, tier: str, what: str) -> bool:
+        """Whether a session-wide yes already covers this action. A write
+        grant covers a read of the same thing; never the reverse, and exec
+        is its own tier."""
+        if grant_key(executor, tier, what) in self.state.grants:
+            return True
+        return tier == "read" and grant_key(executor, "write", what) in self.state.grants
+
     async def _ask(self, task: Task, what: str, kind: str,
-                   detail: str = "") -> tuple[bool, str, str]:
+                   detail: str = "", *, scope: str = "once",
+                   tier: str = "") -> tuple[bool, str, str]:
         """Reading is free; a change waits for the person's yes, unless the
-        gate finds it plainly what they asked for. The yes is caught by code
-        from the person's own lane, never read out of a model's reply.
+        gate finds it plainly what they asked for, or a yes already covers
+        it for this action or this session. The yes is caught by code from
+        the person's own lane, never read out of a model's reply.
         Returns (allowed, by whom, why)."""
-        if kind == "read":
+        tier = tier_for(kind, tier)
+        detail = ask_detail(tier, what, detail)
+        scope = scope if scope in SCOPES else "once"
+        # Keys and secret stores are always asked about, and never kept.
+        restricted = _restricted(detail)
+        if tier == "read" and not restricted:
             return True, "person", ""
+        if not restricted:
+            if (what, detail) in task.approved:
+                return True, "person", ""
+            if self._granted(task.executor, tier, what):
+                return True, "person", ""
         why = ""
-        if kind == "judge" and self.gate is not None:
+        if not restricted and kind == "judge" and self.gate is not None:
             try:  # a gate that fails has said: ask
                 allowed, why = await self.gate.decide(
                     task, self.history[-CONTEXT_TURNS:], what, detail)
@@ -916,14 +957,12 @@ class Core:
             if allowed:
                 return True, "judge", why
         async with self._asking:
-            # A yes is kept for the exact action it was said about; a
-            # different change is a new question. A no holds for the task.
-            if kind != "judge":
-                if task.allowed is False:
-                    return False, "person", ""
-                if (what, detail) in task.approved:
-                    return True, "person", ""
-            permission = Permission(next(self._ids), task.id, task.executor, what, why)
+            # A no holds for the task. A different action is a new question.
+            if kind != "judge" and task.allowed is False:
+                return False, "person", ""
+            permission = Permission(next(self._ids), task.id, task.executor, what, why,
+                                    detail=detail, tier=tier)
+            self._answered_scope = scope
             self._answered = asyncio.get_running_loop().create_future()
             self._permission = self.state.permission = permission
             self.state.emit("permission", **permission.view())
@@ -950,17 +989,23 @@ class Core:
             finally:
                 if kind != "judge":
                     task.allowed = allowed
-                    if allowed:
+                # The scope the person chose at the moment of their yes.
+                if allowed and not restricted:
+                    if self._answered_scope == "task":
                         task.approved.add((what, detail))
+                    elif self._answered_scope == "session":
+                        self.state.grants.add(grant_key(task.executor, tier, what))
                 self._permission = self.state.permission = None
                 self.state.emit("permission_closed", id=permission.id, allowed=allowed)
             return allowed, "person", why
 
-    def permit(self, permission_id: int, allowed: bool) -> bool:
+    def permit(self, permission_id: int, allowed: bool, scope: str = "") -> bool:
         """Answer the open question — by voice, by text, or by a button."""
         permission, answered = self._permission, self._answered
         if permission is None or permission.id != permission_id:
             return False
+        if scope in SCOPES:
+            self._answered_scope = scope
         if answered is not None and not answered.done():
             answered.set_result(bool(allowed))
         return True

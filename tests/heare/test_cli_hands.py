@@ -15,6 +15,26 @@ FAKE = [sys.executable, str(Path(__file__).with_name("fake_omp.py"))]
 KNOWN = agents.Known("fake", sys.executable, tuple(FAKE), "нічого не робить")
 
 
+def test_hands_skills_say_what_they_do_and_who_asks():
+    from heare.api import skills
+
+    meta = {s["name"]: (s.get("tier"), s.get("approval")) for s in hands._CLI_SKILLS}
+    assert meta == {
+        "code": ("exec", "part"),
+        "steer": ("exec", "part"),
+        "followup": ("exec", "part"),
+        "interrupt": ("exec", "part"),
+        "stop": ("exec", "part"),
+        "status": ("read", "none"),
+        "wait": ("read", "none"),
+        "recent": ("read", "none"),
+    }
+    # The knock keeps the part's own metadata: name, effect, tier, approval.
+    kept = {s["name"]: s for s in skills.checked(hands._CLI_SKILLS)}
+    assert kept["code"]["tier"] == "exec" and kept["code"]["approval"] == "part"
+    assert kept["status"]["approval"] == "none"
+
+
 def test_a_call_is_one_readable_line():
     assert hands._line("out", {"type": "prompt", "message": "зроби щось"}) == (
         "→ prompt · зроби щось")

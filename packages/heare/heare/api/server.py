@@ -38,6 +38,7 @@ from heare.api.routes_mind import register_mind_routes
 from heare.api.routes_sessions import register_session_routes
 from heare.api.update import Updates
 from heare.core import PROTOCOL, Core, Event, Message
+from heare.core.forms import SCOPES, ask_detail, tier_for
 from heare import words
 from heare.api import auth
 from heare.api import notify
@@ -1253,11 +1254,19 @@ def build(core: Core, settings: Any, vitals: Any = None,
         data = await body(request)
         pid = str(request.get("part") or data.get("part") or "")
         job_id = int(data.get("job") or 0)
+        what = str(data.get("what") or "")
+        kind = str(data.get("kind") or "change")
+        scope = str(data.get("scope") or "once")
+        scope = scope if scope in SCOPES else "once"
+        tier = tier_for(kind, str(data.get("tier") or ""))
+        detail = ask_detail(tier, what, str(data.get("detail") or "")[:4000])
         allow, by, why = await core.ask_skill_permission(
-            pid, job_id, str(data.get("what") or ""),
-            str(data.get("kind") or "change"), str(data.get("detail") or "")[:4000],
+            pid, job_id, what, kind, detail, scope=scope, tier=tier,
         )
-        return web.json_response({"allow": bool(allow), "by": by, "why": why})
+        return web.json_response({
+            "allow": bool(allow), "by": by, "why": why,
+            "tier": tier, "detail": detail, "scope": scope,
+        })
 
     async def skill_ask(request: web.Request) -> web.Response:
         data = await body(request)
@@ -1302,12 +1311,14 @@ def build(core: Core, settings: Any, vitals: Any = None,
         return web.json_response({"ok": bool(ok)})
 
     async def permit(request: web.Request) -> web.Response:
-        allow = bool((await body(request)).get("allow"))
+        data = await body(request)
+        allow = bool(data.get("allow"))
         if request.get("part") and not allow:
             # A button can say yes; no is the person's, by voice or page.
             raise web.HTTPForbidden(text="a part only says yes")
         return web.json_response(
-            {"answered": core.permit(int(request.match_info["id"]), allow)}
+            {"answered": core.permit(
+                int(request.match_info["id"]), allow, str(data.get("scope") or "once"))}
         )
 
     # -- settings and keys ------------------------------------------------

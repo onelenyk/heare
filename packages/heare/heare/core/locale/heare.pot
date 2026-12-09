@@ -380,8 +380,11 @@ msgstr ""
 msgid "The brain does not answer at {url}"
 msgstr ""
 
+msgid "(no arguments)"
+msgstr ""
+
 #, python-brace-format
-msgid "Allow {name}{detail}?"
+msgid "Allow {tier} {name}{detail}?"
 msgstr ""
 
 #, python-brace-format
@@ -1903,7 +1906,23 @@ msgid "{who} wants to: {what}"
 msgstr ""
 
 #, python-brace-format
+msgid "This is a {tier} action."
+msgstr ""
+
+#, python-brace-format
 msgid "I ask because {why}"
+msgstr ""
+
+msgid "Allow once"
+msgstr ""
+
+msgid "Allow for this task"
+msgstr ""
+
+msgid "Allow for this session"
+msgstr ""
+
+msgid "Deny"
 msgstr ""
 
 msgid "HANDS"
@@ -2338,9 +2357,6 @@ msgstr ""
 
 #, python-brace-format
 msgid "Permission required: {what}"
-msgstr ""
-
-msgid "Deny"
 msgstr ""
 
 msgid "Your input is needed."

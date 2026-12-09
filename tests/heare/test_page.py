@@ -297,3 +297,19 @@ def test_a_saved_key_refills_the_providers_without_reopening():
     assert "function fillProviders()" in SCRIPT
     save = SCRIPT.split('$("save-key").onclick')[1].split('$("lang").value')[0]
     assert "refresh().then" in save and "fillProviders()" in save
+
+
+def test_the_permission_card_shows_detail_and_tier_with_all_four_answers():
+    card = SCRIPT.split("function permissionCard(permission)")[1].split("function approvalCard")[0]
+    assert "permission.detail" in card and "permission.tier" in card
+    for words in ("Allow once", "Allow for this task", "Allow for this session", "Deny"):
+        assert f'tr("{words}")' in card
+    for scope in ("once", "task", "session"):
+        assert f'answer(true, "{scope}")' in card
+    assert 'answer(false, "once")' in card
+
+
+def test_the_permission_card_still_answers_an_old_payload():
+    card = SCRIPT.split("function permissionCard(permission)")[1].split("function approvalCard")[0]
+    assert 'tr("Allow")' in card and 'tr("Not now")' in card
+    assert "} else {" in card

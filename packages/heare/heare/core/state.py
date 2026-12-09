@@ -47,6 +47,9 @@ class State:
     around: dict[tuple[str, str], object] = field(default_factory=dict)
     # The newest value of each key, whichever part said it last.
     _latest: dict[str, tuple[str, object]] = field(default_factory=dict)
+    # Session-wide yeses, keyed ``executor|tier|what``. A write grant covers
+    # a read of the same thing, never the reverse; exec is its own tier.
+    grants: set[str] = field(default_factory=set)
     journal: deque = field(default_factory=lambda: deque(maxlen=JOURNAL))
     dropped: int = 0
     _readers: list[asyncio.Queue] = field(default_factory=list)

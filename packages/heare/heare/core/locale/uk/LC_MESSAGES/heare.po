@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 22:16+0200\n"
+"POT-Creation-Date: 2026-12-09 22:41+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -396,9 +396,12 @@ msgstr "Код не підійшов. Візьми новий на пульті.
 msgid "The brain does not answer at {url}"
 msgstr "Мозок не відповідає на {url}"
 
+msgid "(no arguments)"
+msgstr "(без аргументів)"
+
 #, python-brace-format
-msgid "Allow {name}{detail}?"
-msgstr "Дозволити {name}{detail}?"
+msgid "Allow {tier} {name}{detail}?"
+msgstr "Дозволити {tier} {name}{detail}?"
 
 #, python-brace-format
 msgid "the brain is at {url}"
@@ -1928,8 +1931,24 @@ msgid "{who} wants to: {what}"
 msgstr "{who} хоче: {what}"
 
 #, python-brace-format
+msgid "This is a {tier} action."
+msgstr "Це дія рівня {tier}."
+
+#, python-brace-format
 msgid "I ask because {why}"
 msgstr "питаю, бо {why}"
+
+msgid "Allow once"
+msgstr "Дозволити один раз"
+
+msgid "Allow for this task"
+msgstr "Дозволити для цього завдання"
+
+msgid "Allow for this session"
+msgstr "Дозволити на цю сесію"
+
+msgid "Deny"
+msgstr "Заборонити"
 
 msgid "HANDS"
 msgstr "HANDS"
@@ -2364,9 +2383,6 @@ msgstr "Виконую: {verb}…"
 #, python-brace-format
 msgid "Permission required: {what}"
 msgstr "Потрібен дозвіл: {what}"
-
-msgid "Deny"
-msgstr "Заборонити"
 
 msgid "Your input is needed."
 msgstr "Потрібна твоя відповідь."
@@ -3526,4 +3542,7 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 
 #~ msgid "mute agent"
 #~ msgstr "замутити агента"
+
+#~ msgid "Allow {name}{detail}?"
+#~ msgstr "Дозволити {name}{detail}?"
 

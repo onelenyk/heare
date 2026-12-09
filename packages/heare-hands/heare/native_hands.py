@@ -56,6 +56,8 @@ _RUN_SKILL = {
     "name": "run",
     "about": "Run one shell command on this machine with /bin/sh (ls, ps, git, brew, open, etc.).",
     "effect": "change",
+    "tier": "exec",
+    "approval": "brain",
     "within": 30.0,
     "params": {
         "type": "object",
@@ -73,6 +75,8 @@ _READ_FILE_SKILL = {
     "name": "read_file",
     "about": "Read lines from a text file on this machine without running a shell command.",
     "effect": "read",
+    "tier": "read",
+    "approval": "none",
     "params": {
         "type": "object",
         "required": ["path"],
@@ -88,6 +92,8 @@ _LIST_DIR_SKILL = {
     "name": "list_dir",
     "about": "List files and folders inside a directory (~ is home).",
     "effect": "read",
+    "tier": "read",
+    "approval": "none",
     "params": {
         "type": "object",
         "properties": {
@@ -101,6 +107,8 @@ _GREP_SKILL = {
     "name": "grep",
     "about": "Search for a text or regex pattern inside a file or folder.",
     "effect": "read",
+    "tier": "read",
+    "approval": "none",
     "params": {
         "type": "object",
         "required": ["pattern"],
@@ -116,6 +124,8 @@ _WRITE_FILE_SKILL = {
     "name": "write_file",
     "about": "Write a text file on this machine atomically, creating parent folders.",
     "effect": "change",
+    "tier": "write",
+    "approval": "brain",
     "params": {
         "type": "object",
         "required": ["path", "content"],
@@ -130,6 +140,8 @@ _EDIT_FILE_SKILL = {
     "name": "edit_file",
     "about": "Replace exact old text with new text in a file, keeping the rest untouched.",
     "effect": "change",
+    "tier": "write",
+    "approval": "brain",
     "params": {
         "type": "object",
         "required": ["path", "old", "new"],
@@ -147,6 +159,8 @@ _APPLY_PATCH_SKILL = {
     "name": "apply_patch",
     "about": "Apply a unified diff with git apply inside a git repository.",
     "effect": "change",
+    "tier": "write",
+    "approval": "brain",
     "params": {
         "type": "object",
         "required": ["patch"],
@@ -161,6 +175,8 @@ _GLOB_SKILL = {
     "name": "glob",
     "about": "Find files by glob pattern under a folder, skipping caches and deps.",
     "effect": "read",
+    "tier": "read",
+    "approval": "none",
     "params": {
         "type": "object",
         "required": ["pattern"],
@@ -176,6 +192,8 @@ _GIT_DIFF_SKILL = {
     "name": "git_diff",
     "about": "Show git status, the diff against HEAD, and untracked file names.",
     "effect": "read",
+    "tier": "read",
+    "approval": "none",
     "params": {
         "type": "object",
         "properties": {

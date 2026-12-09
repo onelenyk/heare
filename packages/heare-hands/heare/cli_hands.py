@@ -296,6 +296,8 @@ _CLI_SKILLS = [
             "multi-step work). Waits briefly; if longer, runs in background and reports."
         ),
         "effect": "change",
+        "tier": "exec",
+        "approval": "part",
         "within": 10.0,
         "params": {
             "type": "object",
@@ -319,12 +321,16 @@ _CLI_SKILLS = [
         "name": "status",
         "about": "Check the current run: id, state, plan, and price.",
         "effect": "read",
+        "tier": "read",
+        "approval": "none",
         "params": {"type": "object", "properties": {}},
     },
     {
         "name": "wait",
         "about": "Wait for the current run to finish or stop, then report its state.",
         "effect": "read",
+        "tier": "read",
+        "approval": "none",
         "params": {
             "type": "object",
             "properties": {
@@ -336,6 +342,8 @@ _CLI_SKILLS = [
         "name": "steer",
         "about": "Tell the running task something without starting another.",
         "effect": "harmless",
+        "tier": "exec",
+        "approval": "part",
         "params": {
             "type": "object",
             "required": ["text"],
@@ -349,6 +357,8 @@ _CLI_SKILLS = [
         "name": "followup",
         "about": "Queue a task to run after the current one finishes.",
         "effect": "harmless",
+        "tier": "exec",
+        "approval": "part",
         "params": {
             "type": "object",
             "required": ["task"],
@@ -361,18 +371,24 @@ _CLI_SKILLS = [
         "name": "interrupt",
         "about": "Stop the current run without starting another.",
         "effect": "harmless",
+        "tier": "exec",
+        "approval": "part",
         "params": {"type": "object", "properties": {}},
     },
     {
         "name": "stop",
         "about": "Stop the currently running CLI agent task.",
         "effect": "harmless",
+        "tier": "exec",
+        "approval": "part",
         "params": {"type": "object", "properties": {}},
     },
     {
         "name": "recent",
         "about": "List recent CLI agent sessions in this workspace.",
         "effect": "read",
+        "tier": "read",
+        "approval": "none",
         "params": {"type": "object", "properties": {}},
     },
 ]

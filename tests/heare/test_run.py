@@ -84,3 +84,57 @@ async def test_the_shell_carries_no_keys(monkeypatch):
     assert ok is True
     assert "HEARE_TEST_KEY" not in said
     assert "PATH=/opt/homebrew/bin" in said
+
+
+def test_native_skills_carry_tier_and_approval():
+    meta = {s["name"]: (s.get("tier"), s.get("approval"))
+            for s in native_hands._NATIVE_SKILLS}
+    assert meta == {
+        "read_file": ("read", "none"),
+        "list_dir": ("read", "none"),
+        "grep": ("read", "none"),
+        "glob": ("read", "none"),
+        "git_diff": ("read", "none"),
+        "write_file": ("write", "brain"),
+        "edit_file": ("write", "brain"),
+        "apply_patch": ("write", "brain"),
+        "run": ("exec", "brain"),
+    }
+
+
+async def test_the_brain_gate_names_the_tier_and_what_is_allowed(tmp_path):
+    from heare import brain
+    from heare.config import Settings
+
+    settings = Settings(
+        path=tmp_path / "config.toml",
+        identity_file=tmp_path / "settings" / "identity.json",
+        db_path=tmp_path / "heare.db",
+        memory_dir=tmp_path / "memory",
+        events_dir=tmp_path / "events",
+        intents_path=tmp_path / "reminders.json",
+        parts_dir=tmp_path / "parts",
+    )
+    subject = brain.Brain(settings)
+    try:
+        class _Bodies:
+            def skilled(self):
+                return {"native-hands@host": {
+                    "name": "native hands", "skills": native_hands._NATIVE_SKILLS}}
+
+        subject.bodies = _Bodies()
+        subject._toolbox.verbs()
+        gate = subject._chat._runtime._approval_gate
+
+        allowed, reason = await gate("mcp__native_hands__run", {"command": "echo hi"})
+        assert allowed is False
+        assert "exec" in reason and "echo hi" in reason
+
+        allowed, reason = await gate(
+            "mcp__native_hands__write_file",
+            {"path": "~/notes.txt", "content": "hello"},
+        )
+        assert allowed is False
+        assert "write" in reason and "~/notes.txt" in reason
+    finally:
+        subject.memory.close()

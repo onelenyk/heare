@@ -797,3 +797,144 @@ async def test_node_tools_requires_approval_for_dynamic_body_change(monkeypatch,
     assert "".join(e["text"] for e in ev2 if e["type"] == "delta") == "Ran it."
     assert tools.calls == [("mcp__nh__run", {"command": "echo hi"})]
     await chat.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_part_approved_body_tool_runs_without_a_brain_interrupt(monkeypatch):
+    class _PartTools:
+        def __init__(self) -> None:
+            self.calls: list[dict] = []
+
+        def verbs(self):
+            async def handler(args: dict) -> str:
+                self.calls.append(args)
+                return "part:ok"
+
+            return {
+                "code": (
+                    {"type": "function", "function": {"name": "code"}},
+                    handler,
+                ),
+            }
+
+        def acknowledging(self) -> set[str]:
+            return set()
+
+        def requires_approval(self, name: str) -> bool:
+            return name == "code"
+
+        def gate_required(self, name: str) -> bool:
+            return False
+
+        def lookup(self, name: str) -> bool:
+            return True
+
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "code",
+                   "arguments": json.dumps({"task": "fix it"})}
+        else:
+            yield {"type": "delta", "text": "done"}
+
+    asked: list[str] = []
+
+    async def gate(name: str, args: dict) -> tuple[bool, str]:
+        asked.append(name)
+        return False, "ask"
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    tools = _PartTools()
+    loop = AgentLoop(_FakeSettings(), tools=tools, approval_gate=gate)
+    verbs = [schema for schema, _handler in tools.verbs().values()]
+    events = [
+        ev
+        async for ev in loop.run(
+            [{"role": "user", "content": "go"}],
+            verbs,
+            thread_id="t",
+            session_id="s",
+            session_epoch=0,
+            handoff_summary="",
+            pinned_invariants=[],
+        )
+    ]
+
+    assert not [ev for ev in events if ev.get("type") == "interrupt"]
+    assert tools.calls == [{"task": "fix it"}]
+    assert asked == []
+    assert "".join(ev["text"] for ev in events if ev.get("type") == "delta") == "done"
+
+
+@pytest.mark.asyncio
+async def test_a_brain_approved_native_write_still_pauses(monkeypatch):
+    class _NativeTools:
+        def __init__(self) -> None:
+            self.calls: list[dict] = []
+
+        def verbs(self):
+            async def handler(args: dict) -> str:
+                self.calls.append(args)
+                return "written"
+
+            return {
+                "write_file": (
+                    {"type": "function", "function": {"name": "write_file"}},
+                    handler,
+                ),
+            }
+
+        def acknowledging(self) -> set[str]:
+            return set()
+
+        def requires_approval(self, name: str) -> bool:
+            return False
+
+        def gate_required(self, name: str) -> bool:
+            return True
+
+        def lookup(self, name: str) -> bool:
+            return True
+
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "tool_call", "id": "w1", "name": "write_file",
+                   "arguments": json.dumps({"path": "~/notes.txt", "content": "hi"})}
+        else:
+            yield {"type": "delta", "text": "done"}
+
+    async def gate(name: str, args: dict) -> tuple[bool, str]:
+        return False, f"Allow write {name} · {args.get('path', '')}?"
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    tools = _NativeTools()
+    loop = AgentLoop(_FakeSettings(), tools=tools, approval_gate=gate)
+    verbs = [schema for schema, _handler in tools.verbs().values()]
+    first = [
+        ev
+        async for ev in loop.run(
+            [{"role": "user", "content": "write"}],
+            verbs,
+            thread_id="t",
+            session_id="s",
+            session_epoch=0,
+            handoff_summary="",
+            pinned_invariants=[],
+        )
+    ]
+
+    interrupts = [ev for ev in first if ev.get("type") == "interrupt"]
+    assert len(interrupts) == 1
+    assert interrupts[0]["payload"]["tool"] == "write_file"
+    assert tools.calls == []
+
+    rest = [ev async for ev in loop.resume("yes", thread_id="t")]
+    assert tools.calls == [{"path": "~/notes.txt", "content": "hi"}]
+    assert "".join(ev["text"] for ev in rest if ev.get("type") == "delta") == "done"

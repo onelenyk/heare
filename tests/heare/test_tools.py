@@ -300,6 +300,36 @@ async def test_body_skills_exposed_as_native_mcp_tools():
     assert bodies.called == [("kitchen@mac", "temp", {"unit": "C"})]
 
 
+async def test_gate_required_follows_body_approval_and_builtin_acknowledgement():
+    bodies = _Bodies({"omp@mac": {"name": "omp", "skills": [
+        {"name": "code", "effect": "change", "tier": "exec", "approval": "part"},
+        {"name": "peek", "effect": "read", "tier": "read", "approval": "none"},
+        {"name": "write", "effect": "change", "tier": "write", "approval": "brain"},
+        {"name": "legacy", "effect": "change"},
+    ]}})
+    box = _with(bodies)
+    verbs = box.verbs()
+
+    code = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__code"))
+    peek = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__peek"))
+    write = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__write"))
+    legacy = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__legacy"))
+
+    # The part asks through its own desk; the brain must not ask again.
+    assert box.requires_approval(code) is True
+    assert box.gate_required(code) is False
+    assert box.gate_required(peek) is False
+    assert box.gate_required(write) is True
+    # A body skill that says nothing keeps the old change-effect rule.
+    assert box.gate_required(legacy) is True
+    assert box.tier(code) == "exec"
+    assert box.tier(write) == "write"
+    assert box.tier(peek) == "read"
+
+    # A built-in that acknowledges always needs the brain's gate.
+    assert _toolbox(plans=FakePlans()).gate_required("merge_plans") is True
+
+
 async def test_native_hands_run_direct_skill_blocks_banned_and_runs_safe(tmp_path):
     from heare import native_hands
 

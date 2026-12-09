@@ -51,6 +51,25 @@ def voice_hears(out: object) -> bool:
     return values.get("speaker") is not False
 
 
+def _gate_detail(args: dict[str, Any]) -> str:
+    """The one thing the person is allowing, in their own words: the command,
+    the path, or the first of the content. Never empty when there is an argument."""
+    for key in ("command", "path", "patch", "content", "task", "text"):
+        value = args.get(key)
+        if isinstance(value, str) and value.strip():
+            said = " ".join(value.split())
+            return " · " + (said[:120] + "…" if len(said) > 120 else said)
+    if args:
+        return " · " + str(args)[:120]
+    return ""
+
+
+def _gate_tier(args: dict[str, Any]) -> str:
+    """The kind of call when the tool itself did not say: a command is exec,
+    anything else that changes the machine is a write."""
+    return "exec" if str(args.get("command") or "").strip() else "write"
+
+
 def model_info(settings: Settings) -> dict:
     """Which model is answering — and whether it is the one that was chosen.
 
@@ -125,9 +144,16 @@ class Brain:
                 return True, ""
             if not name.startswith("mcp__"):
                 return True, ""
-            cmd = str(args.get("command") or "").strip()
-            detail = f" (`{cmd}`)" if cmd else ""
-            return False, _("Allow {name}{detail}?").format(name=name, detail=detail)
+            tier = ""
+            toolbox = getattr(self, "_toolbox", None)
+            tier_of = getattr(toolbox, "tier", None)
+            if callable(tier_of):
+                tier = tier_of(name)
+            if not tier:
+                tier = _gate_tier(args)
+            detail = _gate_detail(args) or " · " + _("(no arguments)")
+            return False, _("Allow {tier} {name}{detail}?").format(
+                tier=tier, name=name, detail=detail)
 
         self._chat = Chat(
             self.settings,

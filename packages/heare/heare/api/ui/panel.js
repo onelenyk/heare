@@ -284,13 +284,32 @@ function permissionCard(permission) {
   const box = el("div", "ask hold-card");
   box.append(holdTitle(tr("HANDS ASK FOR PERMISSION")),
              el("p", "", tr("{who} wants to: {what}", {who: permission.executor, what: permission.what})));
+  if (permission.tier) box.append(el("p", "why", tr("This is a {tier} action.", {tier: permission.tier})));
+  if (permission.detail) box.append(el("pre", "detail", permission.detail));
   if (permission.why) box.append(el("p", "why", tr("I ask because {why}", {why: permission.why})));
   const acts = el("div", "acts");
-  const yes = el("button", "btn primary", tr("Allow")), no = el("button", "btn", tr("Not now"));
-  yes.type = "button"; no.type = "button";
-  yes.onclick = () => api(`permission/${permission.id}`, {method: "POST", body: {allow: true}});
-  no.onclick = () => api(`permission/${permission.id}`, {method: "POST", body: {allow: false}});
-  acts.append(yes, no);
+  const answer = (allow, scope) => api(`permission/${permission.id}`, {method: "POST", body: {allow, scope}});
+  if (permission.tier) {
+    // A yes lasts as long as the person says: this call, this action for the
+    // task, or every such action for the session weighted by its tier.
+    const once = el("button", "btn primary", tr("Allow once"));
+    const task = el("button", "btn", tr("Allow for this task"));
+    const session = el("button", "btn", tr("Allow for this session"));
+    const no = el("button", "btn", tr("Deny"));
+    for (const b of [once, task, session, no]) b.type = "button";
+    once.onclick = () => answer(true, "once");
+    task.onclick = () => answer(true, "task");
+    session.onclick = () => answer(true, "session");
+    no.onclick = () => answer(false, "once");
+    acts.append(once, task, session, no);
+  } else {
+    // An older card, from a part that does not yet send a tier.
+    const yes = el("button", "btn primary", tr("Allow")), no = el("button", "btn", tr("Not now"));
+    yes.type = "button"; no.type = "button";
+    yes.onclick = () => answer(true, "once");
+    no.onclick = () => answer(false, "once");
+    acts.append(yes, no);
+  }
   box.append(acts);
   return box;
 }

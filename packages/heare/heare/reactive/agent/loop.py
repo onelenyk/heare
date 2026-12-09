@@ -201,6 +201,9 @@ class AgentLoop:
     def _needs_approval(self, name: str) -> bool:
         if self._tools is None:
             return False
+        gate_required = getattr(self._tools, "gate_required", None)
+        if callable(gate_required):
+            return bool(gate_required(name))
         if name in self._tools.acknowledging():
             return True
         return bool(

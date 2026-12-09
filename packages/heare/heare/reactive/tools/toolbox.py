@@ -84,6 +84,8 @@ class Toolbox:
             speak_aloud=speak_aloud,
         )
         self._body_effects: dict[str, str] = {}
+        self._body_tiers: dict[str, str] = {}
+        self._body_approvals: dict[str, str] = {}
 
     def reset_turn(self) -> None:
         self._ctx.sent_in_turn = 0
@@ -107,6 +109,8 @@ class Toolbox:
 
         bodies = self._bodies()
         self._body_effects = {}
+        self._body_tiers = {}
+        self._body_approvals = {}
         if bodies is not None:
             skilled = bodies.skilled()
             for pid, entry in sorted(skilled.items()):
@@ -126,6 +130,12 @@ class Toolbox:
                         tname = f"mcp__{pid_slug}__{skill_slug}"
                     effect = str(skill.get("effect") or "read")
                     self._body_effects[tname] = effect
+                    tier = str(skill.get("tier") or "").strip().lower()
+                    if tier:
+                        self._body_tiers[tname] = tier
+                    approval = str(skill.get("approval") or "").strip().lower()
+                    if approval:
+                        self._body_approvals[tname] = approval
                     params = skill.get("params") if isinstance(skill.get("params"), dict) else {
                         "type": "object", "properties": {},
                     }
@@ -164,6 +174,26 @@ class Toolbox:
     def requires_approval(self, name: str) -> bool:
         """Whether a tool needs approval_gate before running (acknowledging or change body skill)."""
         return name in self.acknowledging() or self._body_effects.get(name) == "change"
+
+    def gate_required(self, name: str) -> bool:
+        """Whether the brain's approval_gate asks before this tool runs.
+
+        A part that asks through its own desk (``approval == "part"``) is not
+        asked twice; a native write or shell command (``brain``) and every
+        unlabelled change body skill still go through the brain.
+        """
+        if name in self.acknowledging():
+            return True
+        approval = self._body_approvals.get(name)
+        if approval in {"part", "none"}:
+            return False
+        if approval == "brain":
+            return True
+        return self._body_effects.get(name) == "change"
+
+    def tier(self, name: str) -> str:
+        """What kind of action a body tool takes: ``read``, ``write``, or ``exec``."""
+        return self._body_tiers.get(name, "")
 
     async def cancel(self, task: Any) -> bool:
         """Ask the part that owns a task to stop it.
