@@ -32,8 +32,8 @@ class Chat:
         checkpoint_db: Path | None = None,
         session_id: str = "default",
         pinned_invariants: list[str] | tuple[str, ...] = (),
-        on_verb: Callable[[str, dict[str, Any]], None] | None = None,
-        on_verb_result: Callable[[str, dict[str, Any], bool, float, str], None] | None = None,
+        on_verb: Callable[[str, dict[str, Any], str], None] | None = None,
+        on_verb_result: Callable[[str, dict[str, Any], bool, float, str, str], None] | None = None,
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
         stream_rules: tuple[StreamRule, ...] = DEFAULT_RULES,
     ) -> None:

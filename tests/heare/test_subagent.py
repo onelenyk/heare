@@ -24,10 +24,11 @@ class _Box:
         return {
             "read_file": ({"type": "function", "function": {"name": "read_file"}}, run),
             "write_file": ({"type": "function", "function": {"name": "write_file"}}, run),
+            "reviewers": ({"type": "function", "function": {"name": "reviewers"}}, run),
         }
 
     def read_only(self, name: str) -> bool:
-        return name == "read_file"
+        return name in {"read_file", "reviewers"}
 
     def acknowledging(self) -> set[str]:
         return set()
@@ -243,7 +244,7 @@ async def test_worker_fan_out_uses_one_worktree_per_child(monkeypatch, tmp_path)
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"
 
 
-def test_workspace_tools_refuse_a_path_outside_the_worktree(tmp_path):
+def test_workspace_tools_expose_files_only_and_refuse_escape(tmp_path):
     from heare.reactive.agent.subagent import WorkspaceTools
 
     class _Box:
@@ -253,17 +254,31 @@ def test_workspace_tools_refuse_a_path_outside_the_worktree(tmp_path):
             async def run(args):
                 self.calls.append(args)
                 return "written"
-            return {"write_file": ({"type": "function", "function": {"name": "write_file"}}, run)}
+
+            return {
+                "write_file": ({"type": "function", "function": {"name": "write_file"}}, run),
+                "read_file": ({"type": "function", "function": {"name": "read_file"}}, run),
+                "run": ({"type": "function", "function": {"name": "run"}}, run),
+                "verify": ({"type": "function", "function": {"name": "verify"}}, run),
+                "remember": ({"type": "function", "function": {"name": "remember"}}, run),
+            }
         def read_only(self, name): return False
-        def acknowledging(self): return set()
+        def acknowledging(self): return {"run", "verify"}
 
     root = tmp_path / "tree"
     root.mkdir()
     box = WorkspaceTools(_Box(), root)
+    # No person sits at the gate in a child loop, so no exec and no core tools.
+    assert set(box.verbs()) == {"write_file", "read_file"}
+
     result = asyncio.run(box.verbs()["write_file"][1](
         {"path": "../escape.txt", "content": "x"}))
     assert result.startswith("Failed: path is outside")
     assert not (tmp_path / "escape.txt").exists()
+
+    secret = asyncio.run(box.verbs()["write_file"][1](
+        {"path": "~/.ssh/id_rsa", "content": "x"}))
+    assert "may not touch secrets" in secret
 
 
 @pytest.mark.asyncio
@@ -305,3 +320,57 @@ async def test_a_failed_worker_marks_the_run_failed_and_leaves_main_alone(monkey
     rows = store.children("")
     assert len(rows) == 1 and rows[0].state == "failed"
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"
+
+
+def test_a_patch_ignores_caches_and_bytecode_outside_pycache(tmp_path):
+    import subprocess
+
+    from heare.reactive.agent.subagent import _diff_files
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("x = 1\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                  "commit", "-q", "-m", "seed"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    (repo / "calc.py").write_text("x = 2\n")
+    (repo / "libfoo.so").write_bytes(b"\0binary")
+    (repo / "loose.pyc").write_bytes(b"\0binary")
+
+    assert [item["file"] for item in _diff_files(repo)] == ["calc.py"]
+
+
+@pytest.mark.asyncio
+async def test_a_child_keeps_its_lease_alive_while_it_works(monkeypatch):
+    class _Settings:
+        deepseek_api_key = "test"
+        llm_provider = "deepseek"
+
+    class _Store:
+        def __init__(self):
+            self.beats = 0
+            self.finished = ""
+        def start(self, run):
+            self.run_id = run.run_id
+        def heartbeat(self, run_id):
+            self.beats += 1
+        def finish(self, run_id, state, result=None):
+            self.finished = state
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        yield {"type": "delta", "text": "found"}
+        yield {"type": "delta", "text": " it"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    monkeypatch.setattr("heare.reactive.agent.subagent._BEAT_S", 0.0)
+    store = _Store()
+    from heare.reactive.agent.contracts import TaskBrief
+    from heare.reactive.agent.subagent import run_child
+
+    result = await run_child(
+        _Settings(), _Box(),
+        TaskBrief(role="scout", goal="find add"), store=store)
+    assert result.summary == "found it"
+    assert store.beats >= 1
+    assert store.finished == "done"

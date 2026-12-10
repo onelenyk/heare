@@ -27,8 +27,21 @@ PROTOCOL = 2
 # What a yes may never keep: keys, secrets and the machine's trust store.
 _RESTRICTED = re.compile(
     r"(?:^|[\s/\\'\"=:(])(?:\.ssh(?:[/\\\s'\"):]|$)|\.env(?:\.[\w.-]+)?(?:$|[\s'\"):,])|"
-    r"id_rsa(?:$|[\s'\".,):])|\.aws(?:[/\\\s'\"):]|$)|\.gnupg(?:[/\\\s'\"):]|$))|"
-    r"\.heare[/\\]machine(?:$|[/\\\s'\".,):])|keychain", re.IGNORECASE)
+    r"id_rsa(?:$|[\s'\".,):])|id_ed25519(?:$|[\s'\".,):])|\.netrc(?:$|[\s'\".,):])|"
+    r"\.aws(?:[/\\\s'\"):]|$)|\.gnupg(?:[/\\\s'\"):]|$))|"
+    r"\.heare[/\\](?:machine|memory)(?:$|[/\\\s'\".,):])|keychain", re.IGNORECASE)
+
+# A result is redacted by its content too: a command that did not name a
+# secret can still print one (``security``, ``printenv``, a config file).
+_SECRET_TEXT = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|"
+    r"\bgh[pousr]_[A-Za-z0-9]{20,}\b|"
+    r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b|"
+    r"\bsk-[A-Za-z0-9_-]{16,}\b|"
+    r"\b(?:api[_-]?key|secret|token|password|passwd|private[_-]?key)\b"
+    r"\s*[:=]\s*['\"]?[A-Za-z0-9_./+=-]{12,}",
+    re.IGNORECASE)
 
 
 def restricted(detail: str) -> bool:
@@ -38,9 +51,10 @@ def restricted(detail: str) -> bool:
 
 def public_result(arguments: object, result: object) -> str:
     """What may stay in the trace: secrets are replaced, the model still sees them."""
-    if restricted(str(arguments)):
+    text = str(result)
+    if restricted(str(arguments)) or _SECRET_TEXT.search(text):
         return _("redacted: secret material was not kept")
-    return str(result)[:4000]
+    return text[:4000]
 
 
 @dataclass(frozen=True)

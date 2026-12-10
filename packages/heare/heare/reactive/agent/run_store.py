@@ -1,8 +1,9 @@
 """A JSON/SQLite journal of the Run tree, including leases.
 
-The store is a control plane: it records states and leases, never model
-text or tool output. A run left ``running`` without a fresh lease is marked
-``failed`` by recovery instead of being silently forgotten.
+The store is a control plane: it records each run's state, lease, usage and
+the child's compact ``AgentResult`` (summary, files, patch), never the model
+transcript or raw tool output. A run left ``running`` without a fresh lease
+is marked ``failed`` by recovery instead of being silently forgotten.
 """
 
 from __future__ import annotations

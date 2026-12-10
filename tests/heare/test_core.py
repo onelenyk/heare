@@ -697,12 +697,15 @@ def test_a_write_grant_covers_a_read_never_the_reverse_and_exec_is_its_own():
 
 @pytest.mark.parametrize("detail", [
     "cat ~/.ssh/id_rsa",
+    "cat ~/.ssh/id_ed25519",
     "write .env",
     "edit .env.local",
     "cat /home/me/id_rsa",
     "aws ~/.aws/credentials",
     "gpg ~/.gnupg/private-keys-v1.d",
     "cat ~/.heare/machine/token",
+    "cat ~/.heare/memory/journal/events.jsonl",
+    "cat ~/.netrc",
     "security find-generic-password login.keychain",
 ])
 def test_secret_paths_are_restricted(detail):
@@ -776,6 +779,30 @@ async def test_a_restricted_verb_result_is_redacted_before_the_journal():
     events = [reader.get_nowait() for _ in range(reader.qsize())]
     seen = next(event for event in events if event.kind == "verb_result")
     assert "SECRET" not in seen.data["result"]
+    assert seen.data["result"]
+
+
+async def test_a_secret_in_the_result_is_redacted_even_when_the_call_is_ordinary():
+    class Env:
+        async def read(self, args):
+            return "AWS_ACCESS_KEY_ID=AKIAABCDEFGHIJKLMNOP\nordinary tail"
+
+        def verbs(self):
+            return {"read env": (
+                {"type": "function", "function": {"name": "read env"}}, self.read)}
+
+        def acknowledging(self):
+            return set()
+
+    room = Core(None, words=uk)
+    room.attach_tools(Env())
+    reader = room.state.subscribe()
+    result = await room._run_verb(
+        {"name": "read env", "arguments": {"command": "printenv"}})
+    assert "AKIA" in result  # the model still sees the real answer
+    events = [reader.get_nowait() for _ in range(reader.qsize())]
+    seen = next(event for event in events if event.kind == "verb_result")
+    assert "AKIA" not in seen.data["result"]
     assert seen.data["result"]
 
 

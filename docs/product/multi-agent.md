@@ -104,7 +104,7 @@ flowchart TB
 | **Orchestrator** | планує, спавнить, синтезує, верифікує | `reactive/agent/work.py` (WorkLoop) |
 | **SubagentRunner** | створює дочірній `AgentLoop`, веде його життя | `reactive/agent/subagent.py` |
 | **Scheduler** | DAG, черга, ліміти, скасування | `reactive/agent/scheduler.py` |
-| **RunStore** | журнал `Run`, дерево, артефакти | `~/.heare/runs/` + `Run` |
+| **RunStore** | журнал `Run`, дерево, результат | `~/.heare/memory/profile/runs.sqlite` |
 | **ArtifactStore** | повний результат; `read_artifact(run_id, name)` | `~/.heare/runs/<id>/` |
 | **ApprovalGate** | дозвіл на spawn і на дії | існуючий `Core._ask` + scoped grants |
 | **EventBus** | події до сторінки/голосу | `Core.State` / SSE |
@@ -197,6 +197,10 @@ changes: [{file, additions, deletions}]
 
 Оркестратор **не пише код паралельно з worker-ами** в тому самому worktree.
 Якщо потрібен write — або він сам, або worker, але не обидва в одному місці.
+
+Worker пише лише файли: він не виконує команд, бо в дочірньому циклі немає
+людини біля approval gate. Перевірку запускає оркестратор (з дозволом людини)
+вже після того, як патч застосовано.
 
 ---
 
@@ -368,6 +372,7 @@ O: spawn(tasks=[T1..Tn])
 ## 14. Спостережуваність і голос
 
 - Сторінка: дерево run-ів, статус, план, крок, ціна, результат у `RunStore`.
+  Стан: `RunStore` уже пише дерево; події й сторінка — наступний крок.
 - Голос: лише підсумок батька; не читати сирий output.
 - Події: `run_started`, `run_step`, `run_tool`, `run_approval`, `run_done`,
   `run_failed`, `run_stopped`, `run_partial`.
@@ -403,11 +408,11 @@ O: spawn(tasks=[T1..Tn])
 | Фаза | Що | Гейт |
 |---|---|---|
 | **M0** | Orchestrator + `Run` + `TaskBrief`/`AgentResult` | **зроблено контракти й `RunStore`**: `contracts.py`, `run_store.py`; root/child tree, lease, recovery; один run без дітей. Оркестратор поки `Chat`/`AgentLoop`, не окремий `WorkLoop`. |
-| **M1** | Scout (read-only), 1 дитина | **scout/reviewer уже в `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, secret-скан; `TaskBrief`/`Run`-дерево (M0) ще ні |
+| **M1** | Scout (read-only), 1 дитина | **scout/reviewer у `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, secret-скан; `TaskBrief` і дочірній `Run` (M0) уже створюються в `run_child` |
 | **M2** | 2–3 паралельні read-only | **`scouts` tool зроблено**: `run_children` через `asyncio.gather`, 2–3 brief, спільний parent Run; speedup-метрика ще не знята |
 | **M3** | Reviewer panel (2 незалежні) | **`reviewers` tool зроблено**: дві незалежні read-only ролі (correctness / regressions), спільний parent Run; метрики findings/false-positive ще не зняті |
-| **M4** | Worker у worktree + patch review | **`worker` tool зроблено**: writable child у `git worktree`, patch у `AgentResult.artifacts`; live-метрика `worker_metrics.py` — **5/5** патчів застосовуються й проходять тести |
-| **M5** | Обмежений swarm (map-reduce) | **`workers` tool зроблено**: 2–3 writable workers у різних worktree через `asyncio.gather`; live-метрика — **2.9–3.8×** швидше при **1.0–1.33×** токенів; 3/3 патчі |
+| **M4** | Worker у worktree + patch review | **`worker` tool зроблено**: writable child у `git worktree` з файловими інструментами без exec (перевірку запускає оркестратор), patch у `AgentResult.artifacts`; live-метрика `worker_metrics.py` — **5/5** патчів застосовуються й проходять тести |
+| **M5** | Обмежений swarm (map-reduce) | **`workers` tool зроблено**: 2–3 writable workers у різних worktree через `asyncio.gather`, без exec; live-метрика — **2.9–3.8×** швидше при **1.0–1.33×** токенів; 3/3 патчі |
 
 **Гейти рішень:** числа вище — стартові; вони змінюються рішенням, але
 кожен гейт мусить мати метрику, а не «здається, працює».
@@ -567,8 +572,9 @@ O: spawn(tasks=[T1..Tn])
 
 ## 20. Відкриті рішення
 
-1. **Де живе `RunStore`:** `~/.heare/runs/` чи SQLite? Рекомендація: JSONL на
-   старті, SQLite — якщо дерево стане великим.
+1. **Де живе `RunStore`:** вирішено 10 грудня 2026 — SQLite у
+   `~/.heare/memory/profile/runs.sqlite`; JSONL лишився варіантом, якщо дерево
+   стане великим.
 2. **Модель для ролей:** спершу одна модель; пізніше `scout` — дешевша,
    `reviewer` — сильніша.
 3. **Хто синтезує:** orchestrator чи окремий `synthesizer`? Рекомендація:

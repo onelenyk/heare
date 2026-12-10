@@ -1,8 +1,11 @@
-"""A bounded, read-only child of the same AgentLoop.
+"""Bounded children of the same AgentLoop: read-only scouts and workers.
 
-S-A: one scout/reviewer at a time. The child gets its own brief and a
-read-only view of the same toolbox; it never sees the conversation and can
-never write. The parent sees one compressed answer, not the child's log.
+A scout or reviewer gets the read-only verbs of the same toolbox and never
+writes. A worker gets the file verbs only, jailed to a disposable git
+worktree, and never runs a command: without a person at the approval gate an
+exec tool would run unapproved, so verification stays with the parent. The
+parent sees one compressed answer (and, from a worker, its patch), not the
+child's log.
 """
 
 from __future__ import annotations
@@ -16,19 +19,20 @@ import time
 from pathlib import Path
 from typing import Any
 
+from heare.core.forms import restricted
 from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
 from heare.reactive.agent.loop import AgentLoop
 from heare.reactive.agent.run_store import Run, RunStore
 
-_READ_ONLY_NAMES = frozenset({"subagent", "scouts"})
+_READ_ONLY_NAMES = frozenset({"subagent", "scouts", "reviewers", "worker", "workers"})
+_WORKTREE_NAMES = frozenset({
+    "read_file", "list_dir", "grep", "glob",
+    "write_file", "edit_file", "apply_patch", "git_diff",
+})
+_BEAT_S = 30.0
 _NOISE = re.compile(
     r"(^|/)(__pycache__|node_modules|\.venv|venv|\.git|\.mypy_cache|"
-    r"\.pytest_cache|\.ruff_cache|\.idea)(/|$)|\\.(pyc|pyo|so|dylib)$"
-)
-_SECRET = re.compile(
-    r"(^|[/\\])(\.ssh|\.aws|\.gnupg|\.env(?:\.[\w.-]+)?|id_rsa|id_ed25519|"
-    r"Library/Keychains)([/\\]|$)|(^|[/\\])\.heare[/\\](machine|memory)([/\\]|$)",
-    re.IGNORECASE,
+    r"\.pytest_cache|\.ruff_cache|\.idea)(/|$)|\.(?:pyc|pyo|so|dylib)$"
 )
 
 
@@ -54,8 +58,8 @@ class ReadOnlyTools:
 
             async def guarded(args: dict, _run=run) -> str:
                 said = " ".join(str(args.get(key) or "") for key in
-                                ("path", "cwd", "file", "target"))
-                if _SECRET.search(said):
+                                ("path", "cwd", "file", "target", "command"))
+                if restricted(said):
                     return "Failed: the scout may not read secrets or its own machine store."
                 return await _run(args)
 
@@ -70,6 +74,23 @@ class ReadOnlyTools:
 
     def lookup(self, name: str) -> bool:
         return name in self._names()
+
+
+class _Lease:
+    """Keep a child run's lease fresh: one cheap check per stream event."""
+
+    def __init__(self, store: RunStore | None, run_id: str) -> None:
+        self._store = store
+        self._run_id = run_id
+        self._last = time.monotonic()
+
+    def tick(self) -> None:
+        if self._store is None:
+            return
+        now = time.monotonic()
+        if now - self._last >= _BEAT_S:
+            self._store.heartbeat(self._run_id)
+            self._last = now
 
 
 async def run_child(
@@ -100,6 +121,7 @@ async def run_child(
         {"role": "user", "content": brief.prompt()},
     ]
     text: list[str] = []
+    lease = _Lease(store, rid)
     try:
         async for event in loop.run(
             messages,
@@ -110,6 +132,7 @@ async def run_child(
             handoff_summary="",
             pinned_invariants=[],
         ):
+            lease.tick()
             if event.get("type") == "delta":
                 text.append(str(event.get("text") or ""))
         result = AgentResult(
@@ -210,10 +233,8 @@ class WorkspaceTools:
         return path
 
     def _names(self) -> set[str]:
-        return {
-            name for name in self._box.verbs()
-            if name not in {"subagent", "scouts", "reviewers", "worker", "workers"}
-        }
+        """File verbs only: a worker without a person at the gate never execs."""
+        return _WORKTREE_NAMES & set(self._box.verbs())
 
     def verbs(self):
         names = self._names()
@@ -224,10 +245,12 @@ class WorkspaceTools:
 
             async def guarded(args: dict, _run=run, _name=name) -> str:
                 args = dict(args)
-                if _name in ("run", "verify", "apply_patch", "git_diff"):
+                if _name in ("apply_patch", "git_diff"):
                     args.setdefault("cwd", str(self._root))
                 for key in ("path", "cwd", "file", "target"):
                     if key in args and args[key]:
+                        if restricted(str(args[key])):
+                            return "Failed: the worker may not touch secrets or the machine store."
                         try:
                             args[key] = str(self._resolve(args[key]))
                         except ValueError as exc:
@@ -320,19 +343,21 @@ async def run_worker(
         messages = [
             {"role": "system", "content": (
                 "You are a worker in an isolated git worktree at "
-                f"{worktree}. Make the change, run the project's check, and "
-                "answer briefly. Use relative paths; do not touch paths outside "
-                "this worktree."
+                f"{worktree}. Change files with the file tools; you cannot run "
+                "commands, and the parent checks the result. Answer briefly. "
+                "Use relative paths; do not touch paths outside this worktree."
             )},
             {"role": "user", "content": brief.prompt()},
         ]
         text: list[str] = []
         usage = {"input": 0, "output": 0, "cost": 0.0}
+        lease = _Lease(store, rid)
         async for event in loop.run(
             messages, verbs,
             thread_id=f"worker:{rid}", session_id=f"worker:{rid}", session_epoch=0,
             handoff_summary="", pinned_invariants=[],
         ):
+            lease.tick()
             if event.get("type") == "delta":
                 text.append(str(event.get("text") or ""))
             elif event.get("type") == "usage":

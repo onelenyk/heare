@@ -132,6 +132,22 @@ class Brain:
         self.features = build_features(self)
         self._runner: Any = None
 
+    def _run_store(self) -> Any:
+        """One run journal per brain; the first look fails runs a dead brain left."""
+        import sqlite3
+
+        from heare.reactive.agent.run_store import RunStore
+
+        store = getattr(self, "_runs", None)
+        if store is None:
+            store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+            try:
+                store.recover()
+            except (OSError, sqlite3.Error):
+                logger.exception("could not recover stale runs")
+            self._runs = store
+        return store
+
     def _build_reactive_loop(self, names: set[str]) -> None:
         """Loop 1 (foreground): conversation, LLM graph, prompt, and delegation."""
         from heare.api.pins import PinStore
@@ -161,9 +177,11 @@ class Brain:
         self._chat = Chat(
             self.settings,
             checkpoint_db=Path(self.settings.memory_dir) / "graph_checkpoints.sqlite",
-            on_verb=lambda name, args: self.core.state.emit("verb", name=name, arguments=args),
-            on_verb_result=lambda name, args, ok, ms, result: self.core.state.emit(
-                "verb_result", name=name, arguments=args, ok=ok, ms=ms, result=result),
+            on_verb=lambda name, args, call_id: self.core.state.emit(
+                "verb", name=name, arguments=args, id=call_id),
+            on_verb_result=lambda name, args, ok, ms, result, call_id: self.core.state.emit(
+                "verb_result", name=name, arguments=args, ok=ok, ms=ms, result=result,
+                id=call_id),
             approval_gate=_approval_gate,
         )
 
@@ -304,13 +322,10 @@ class Brain:
         self._chat.attach_tools(toolbox)
 
     async def _worker(self, brief: str, repo: str) -> str:
-        from pathlib import Path
-
         from heare.reactive.agent.contracts import TaskBrief
-        from heare.reactive.agent.run_store import RunStore
         from heare.reactive.agent.subagent import run_worker
 
-        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        store = self._run_store()
         result = await run_worker(
             self.settings, self._toolbox,
             TaskBrief(role="worker", goal=brief,
@@ -321,12 +336,9 @@ class Brain:
         return result.summary + (f"\n\nPatch:\n{patch}" if patch else "")
 
     async def _workers(self, briefs: list[str], repo: str) -> str:
-        from pathlib import Path
-
-        from heare.reactive.agent.run_store import RunStore
         from heare.reactive.agent.subagent import run_workers
 
-        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        store = self._run_store()
         results = await run_workers(
             self.settings, self._toolbox, briefs, repo,
             parent_run_id=self._chat.current_run_id, store=store,
@@ -339,12 +351,9 @@ class Brain:
         return "\n\n".join(parts)
 
     async def _subagents(self, briefs: list[str], role: str) -> str:
-        from pathlib import Path
-
-        from heare.reactive.agent.run_store import RunStore
         from heare.reactive.agent.subagent import run_children
 
-        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        store = self._run_store()
         results = await run_children(
             self.settings, self._toolbox, briefs,
             role=role, parent_run_id=self._chat.current_run_id, store=store,
@@ -355,13 +364,10 @@ class Brain:
         )
 
     async def _subagent(self, brief: str, role: str) -> str:
-        from pathlib import Path
-
         from heare.reactive.agent.contracts import TaskBrief
-        from heare.reactive.agent.run_store import RunStore
         from heare.reactive.agent.subagent import run_child
 
-        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        store = self._run_store()
         result = await run_child(
             self.settings, self._toolbox,
             TaskBrief(role=role, goal=brief,

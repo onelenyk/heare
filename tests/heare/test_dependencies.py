@@ -65,8 +65,10 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # run's plan in _known. +90 more for P3: Permission carries detail/tier,
 # Core._ask owns once/task/session grants and restricted paths, and the
 # page can answer with a scope. See forms.Permission, State.grants and
-# _ask in conversation.py.
-CORE_LINES = 1560
+# _ask in conversation.py. +14 on 10 December 2026: a result is redacted by
+# its content too, not only by the path it names, and id_ed25519/.netrc and
+# .heare/memory are always asked. See forms._SECRET_TEXT and public_result.
+CORE_LINES = 1574
 
 
 def _imports(path: Path) -> set[str]:

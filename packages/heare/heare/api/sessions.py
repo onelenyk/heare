@@ -320,21 +320,30 @@ class Kept:
         else:
             self._pending_trace.append({"kind": "thinking", "text": text, "at": time.time()})
 
-    def note_step(self, name: str, arguments: dict) -> None:
+    def note_step(self, name: str, arguments: dict, call_id: str = "") -> None:
         if not name:
             return
-        self._pending_trace.append({
+        item = {
             "kind": "tool", "name": name, "arguments": arguments, "at": time.time(),
-        })
+        }
+        if call_id:
+            # Two identical calls in one batch are told apart by their id.
+            item["id"] = call_id
+        self._pending_trace.append(item)
 
     def note_result(self, name: str, arguments: dict, ok: bool, ms: float,
-                    result: str) -> None:
-        """Attach the answer and the clock to the last matching tool."""
+                    result: str, call_id: str = "") -> None:
+        """Attach the answer and the clock to the call that produced it."""
         for item in reversed(self._pending_trace):
-            if (item.get("kind") == "tool" and item.get("name") == name
-                    and item.get("arguments") == arguments and "result" not in item):
-                item.update(ok=bool(ok), ms=float(ms), result=str(result)[:4000])
-                return
+            if item.get("kind") != "tool" or "result" in item:
+                continue
+            if call_id:
+                if item.get("id") != call_id:
+                    continue
+            elif (item.get("name") != name or item.get("arguments") != arguments):
+                continue
+            item.update(ok=bool(ok), ms=float(ms), result=str(result)[:4000])
+            return
 
     def __getattr__(self, name: str) -> object:
         return getattr(self._memory, name)

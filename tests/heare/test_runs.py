@@ -54,8 +54,26 @@ def test_git_changes_ignore_caches_and_bytecode(tmp_path):
     (repo / "calc.py").write_text("x = 2\n")
     (repo / "__pycache__").mkdir()
     (repo / "__pycache__" / "calc.pyc").write_bytes(b"\0binary")
+    (repo / "libfoo.so").write_bytes(b"\0binary")
+    (repo / "loose.pyc").write_bytes(b"\0binary")
 
     assert [item["file"] for item in git_changes(repo)] == ["calc.py"]
+
+
+def test_a_dead_brain_run_is_failed_when_the_store_is_first_used(tmp_path):
+    from types import SimpleNamespace
+
+    from heare.brain import Brain
+
+    store = RunStore(tmp_path / "runs.sqlite")
+    store.start(Run(run_id="orphan", role="worker", state="running"), now=0.0)
+
+    brain = Brain.__new__(Brain)
+    brain.settings = SimpleNamespace(memory_dir=str(tmp_path))
+    recovered = brain._run_store()
+
+    assert recovered.get("orphan").state == "failed"
+    assert brain._run_store() is recovered
 
 
 def test_a_finished_run_is_not_recovered_as_failed(tmp_path):

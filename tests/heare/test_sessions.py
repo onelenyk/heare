@@ -249,3 +249,19 @@ async def test_a_tool_result_and_its_clock_stay_with_the_step(tmp_path):
     assert trace[1]["kind"] == "tool" and trace[1]["arguments"]["command"] == "pytest -q"
     assert trace[1]["ok"] is False and trace[1]["ms"] == 12.5
     assert trace[1]["result"] == "exit 1"
+
+
+async def test_identical_calls_keep_their_own_results(tmp_path):
+    sessions = Sessions(tmp_path)
+    session = sessions.new()
+    kept = Kept(_Sink(), sessions)
+    args = {"command": "pytest -q"}
+    kept.note_step("run", args, "c1")
+    kept.note_step("run", args, "c2")
+    # The second call finishes first; each answer stays with its own call.
+    kept.note_result("run", args, True, 2.0, "second", "c2")
+    kept.note_result("run", args, True, 1.0, "first", "c1")
+    await kept.keep("assistant", "done", "screen")
+    trace = sessions.read(session)[0]["trace"]
+    assert [(item["result"], item["ms"]) for item in trace] == [
+        ("first", 1.0), ("second", 2.0)]

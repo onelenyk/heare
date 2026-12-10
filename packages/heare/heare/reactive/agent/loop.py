@@ -214,8 +214,8 @@ class AgentLoop:
         provider: str | None = None,
         tools: Tools | None = None,
         checkpoint_db: Any | None = None,
-        on_verb: Callable[[str, dict[str, Any]], None] | None = None,
-        on_verb_result: Callable[[str, dict[str, Any], bool, float, str], None] | None = None,
+        on_verb: Callable[[str, dict[str, Any], str], None] | None = None,
+        on_verb_result: Callable[[str, dict[str, Any], bool, float, str, str], None] | None = None,
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
         max_tool_steps: int = 8,
         max_work_steps: int = 24,
@@ -621,7 +621,7 @@ class AgentLoop:
             recent.append((name, canonical_tool_args(args)))
             self._nudge_tracker(session_id).note_tool_used(name)
             if self._on_verb is not None:
-                self._on_verb(name, args)
+                self._on_verb(name, args, call_id)
             entry = verbs_map.get(name)
             if entry is None:
                 results_by_idx[idx] = {
@@ -657,7 +657,7 @@ class AgentLoop:
             if self._on_verb_result is not None:
                 self._on_verb_result(name, args, failed is None,
                                      round((time.monotonic() - started) * 1000.0, 1),
-                                     public_result(args, result))
+                                     public_result(args, result), call_id)
             return idx, {
                 "role": "tool",
                 "tool_call_id": call_id,

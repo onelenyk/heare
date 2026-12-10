@@ -644,6 +644,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
                         kept.note_step(
                             str(event.data.get("name") or ""),
                             dict(event.data.get("arguments") or {}),
+                            str(event.data.get("id") or ""),
                         )
                     continue
                 if event.kind == "verb_result":
@@ -654,6 +655,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
                             bool(event.data.get("ok")),
                             float(event.data.get("ms") or 0.0),
                             str(event.data.get("result") or ""),
+                            str(event.data.get("id") or ""),
                         )
                     continue
                 if event.kind != "task":

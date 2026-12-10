@@ -126,7 +126,8 @@ TOOLS = (
         name="worker",
         description=(
             "Run one writable coding worker in a disposable git worktree and "
-            "return its summary and patch. The main tree is never changed."
+            "return its summary and patch. The worker edits files only and "
+            "cannot run commands; the main tree is never changed."
         ),
         parameters={
             "type": "object",

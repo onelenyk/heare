@@ -12,7 +12,7 @@ from pathlib import Path
 
 _NOISE = re.compile(
     r"(^|/)(__pycache__|node_modules|\.venv|venv|\.git|\.mypy_cache|"
-    r"\.pytest_cache|\.ruff_cache|\.idea)(/|$)|\\.(pyc|pyo|so|dylib)$"
+    r"\.pytest_cache|\.ruff_cache|\.idea)(/|$)|\.(?:pyc|pyo|so|dylib)$"
 )
 
 

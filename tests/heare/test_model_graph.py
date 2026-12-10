@@ -532,7 +532,7 @@ async def test_static_system_prefix_stays_byte_identical_across_dynamic_updates(
 
 @pytest.mark.asyncio
 async def test_chat_set_session_and_on_verb_callback(monkeypatch):
-    seen_verbs: list[tuple[str, dict]] = []
+    seen_verbs: list[tuple[str, dict, str]] = []
     seen_results: list[tuple] = []
 
     async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
@@ -546,16 +546,17 @@ async def test_chat_set_session_and_on_verb_callback(monkeypatch):
         _FakeSettings(),
         tools=_FakeTools(lookup_names={"recall"}),
         session_id="s1",
-        on_verb=lambda name, args: seen_verbs.append((name, args)),
-        on_verb_result=lambda name, args, ok, ms, result: seen_results.append(
-            (name, args, ok, ms, result)),
+        on_verb=lambda name, args, call_id: seen_verbs.append((name, args, call_id)),
+        on_verb_result=lambda name, args, ok, ms, result, call_id: seen_results.append(
+            (name, args, ok, ms, result, call_id)),
     )
     events = [ev async for ev in chat.reply([{"role": "user", "content": "check"}], [], channel="chat")]
     assert "".join(e["text"] for e in events if e["type"] == "delta") == "done"
-    assert seen_verbs == [("recall", {"query": "x"})]
+    assert seen_verbs == [("recall", {"query": "x"}, "v1")]
     assert len(seen_results) == 1
-    name, args, ok, ms, result = seen_results[0]
-    assert (name, args, ok, result) == ("recall", {"query": "x"}, True, "recalled:x")
+    name, args, ok, ms, result, call_id = seen_results[0]
+    assert (name, args, ok, result, call_id) == (
+        "recall", {"query": "x"}, True, "recalled:x", "v1")
     assert ms >= 0
 
     chat.set_session("s2")
@@ -1166,7 +1167,7 @@ async def test_the_agent_loop_redacts_restricted_results_for_the_page(monkeypatc
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
     chat = Chat(
         _FakeSettings(), tools=_FakeTools(), session_id="s1",
-        on_verb_result=lambda name, args, ok, ms, result: seen.append(
+        on_verb_result=lambda name, args, ok, ms, result, call_id: seen.append(
             (name, args, ok, ms, result)),
     )
     events = [ev async for ev in chat.reply([{"role": "user", "content": "read it"}], [])]
