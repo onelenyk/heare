@@ -1152,6 +1152,15 @@ def build(core: Core, settings: Any, vitals: Any = None,
                 registry.left(who)
         return response
 
+    def context_usage() -> dict:
+        turn = core.last_context or {}
+        if not turn:
+            return {"tokens": 0, "limit": int(settings.context_tokens)}
+        raw = json.dumps([turn.get("messages") or [], turn.get("verbs") or []],
+                         ensure_ascii=False)
+        return {"tokens": max(0, len(raw) // 4),
+                "limit": int(settings.context_tokens)}
+
     async def state(request: web.Request) -> web.Response:
         about: dict = {}
         if vitals is not None:
@@ -1161,7 +1170,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
                 about = {"error": str(exc)}
         return web.json_response({
             **core.state.snapshot(), "controls": core.controls(),
-            "model": about, "session": tally.read(), "bodies": bodies,
+            "model": about, "session": tally.read(), "context": context_usage(),
+            "bodies": bodies,
             "running": build_info, "update": updates.state,
         })
 

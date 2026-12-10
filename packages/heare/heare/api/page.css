@@ -63,6 +63,12 @@ button { cursor:pointer; }
 .lastact i { width:4px; height:4px; border-radius:50%; background:var(--line); flex:none; }
 .modelchip { font:10.5px var(--mono); color:var(--soft); border:1px solid var(--line); border-radius:999px; padding:4px 9px; white-space:nowrap; }
 .modelchip:empty { display:none; }
+.statusline { display:inline-flex; align-items:center; gap:7px; min-width:0; padding:0 4px; color:var(--soft); font:10px var(--mono); white-space:nowrap; }
+.statusline > span { min-width:34px; text-align:center; overflow:hidden; text-overflow:ellipsis; }
+.status-btn { width:26px; height:26px; border:1px solid transparent; border-radius:7px; background:transparent; color:var(--soft); font:11px var(--mono); padding:0; cursor:pointer; }
+.status-btn:hover, .status-btn[aria-pressed="true"] { color:var(--accent); border-color:var(--line); background:var(--card-2); }
+body.compact-work .tool-card-head .tool-arg, body.compact-work .tool-card-head .tool-ms, body.compact-work .tool-card-body { display:none; }
+body.compact-work .worklog-body { gap:2px; }
 .iconbtn { width:34px; height:34px; display:grid; place-content:center; border:1px solid var(--line); border-radius:9px; background:transparent; color:var(--soft); font-size:13px; }
 .iconbtn:hover { border-color:var(--accent); color:var(--accent); }
 .iconbtn.stop { color:var(--bad); border-color:color-mix(in srgb, var(--bad) 32%, var(--line)); font-size:11px; }

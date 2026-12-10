@@ -120,6 +120,19 @@ export function vitals(s) {
   drawUpdate(s.update);
   $("up").title = run.commit ? tr("commit {c}", {c: run.commit}) : "";
   $("session").textContent = tr("replies: {n}", {n: t.turns});
+  const ctx = s.context || {}, used = Number(ctx.tokens || 0), limit = Math.max(1, Number(ctx.limit || 0));
+  const pct = ctx.limit ? Math.min(999, Math.round(used / limit * 100)) : 0;
+  const ctxEl = $("status-context"), costEl = $("status-cost");
+  if (ctxEl) {
+    ctxEl.textContent = ctx.limit ? `${pct}%` : "—";
+    ctxEl.title = `${tr("Context")}: ${used} / ${limit || "—"}`;
+    ctxEl.classList.toggle("warn", Boolean(ctx.limit && pct >= 90));
+  }
+  if (costEl) {
+    const cost = Number(t.cost_usd || 0), unpriced = Number(t.unpriced || 0);
+    costEl.textContent = `$${cost.toFixed(4)}${unpriced ? " · ?" : ""}`;
+    costEl.title = unpriced ? tr("{n} unpriced replies", {n: unpriced}) : "$";
+  }
 }
 
 /* ── a newer heare ── */

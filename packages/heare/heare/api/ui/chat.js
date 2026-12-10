@@ -86,6 +86,37 @@ document.addEventListener("click", ev => {
   }
 });
 
+function previousQuestion(node) {
+  let before = node?.previousElementSibling;
+  while (before) {
+    if (before.classList.contains("msg") && before.classList.contains("me")) {
+      return before.querySelector(".bubble")?.textContent || "";
+    }
+    before = before.previousElementSibling;
+  }
+  return "";
+}
+
+document.addEventListener("click", ev => {
+  const retry = ev.target.closest("[data-retry-reply]");
+  if (retry) {
+    const text = previousQuestion(retry.closest(".msg"));
+    if (!text) { toast(tr("Nothing to retry.")); return; }
+    api("message", {method: "POST", body: {text}}).catch(why => {
+      toast(String(why).slice(0, 140));
+    });
+    return;
+  }
+  const quote = ev.target.closest("[data-quote-reply]");
+  if (!quote) return;
+  const text = previousQuestion(quote.closest(".msg"));
+  const field = $("text");
+  if (!text || !field) { toast(tr("Nothing to quote.")); return; }
+  field.value = (field.value ? field.value + "\n" : "") +
+    text.split("\n").map(line => "> " + line).join("\n") + "\n";
+  field.focus();
+});
+
 export const NOW = {idle: tr("waiting"), hearing: tr("listening to you"), thinking: tr("thinking"), speaking: tr("speaking")};
 const VIA = {voice: tr("by voice"), text: tr("by text"), screen: ""};
 export const WHY = {busy: tr("was busy"), "chose silence": tr("chose not to answer"), playing: tr("something is playing, and no one called it")};
@@ -130,6 +161,21 @@ export function endReply() {
   if (writing) writing.remove();
   replyBuffer = "";
   writing = null;
+}
+
+export function initDensity() {
+  const button = $("density");
+  if (!button) return;
+  const apply = on => {
+    document.body.classList.toggle("compact-work", on);
+    button.setAttribute("aria-pressed", String(on));
+  };
+  apply(localStorage.getItem("heare.compactWork") === "1");
+  button.addEventListener("click", () => {
+    const next = !document.body.classList.contains("compact-work");
+    localStorage.setItem("heare.compactWork", next ? "1" : "0");
+    apply(next);
+  });
 }
 
 export function clearPending() { pending = []; showPending(); }
@@ -342,9 +388,9 @@ function sourceLabel(ch) {
   if (ch === "telegram") return "✈️ Telegram";
   return PART_LABEL[ch] || ch;
 }
-function thinkSummaryEl(text) {
+function thinkSummaryEl(text, label = tr("thinking")) {
   const sum = el("summary", "");
-  sum.append(el("span", "think-lbl", tr("thinking")));
+  sum.append(el("span", "think-lbl", label));
   const clean = String(text || "").replace(/\s+/g, " ").trim();
   if (clean) {
     const cut = clean.length > 56 ? clean.slice(0, 56).trimEnd() + "…" : clean;
@@ -465,7 +511,7 @@ function traceEl(m) {
   for (const item of items) {
     if (item.kind === "thinking" && item.text) {
       const det = el("details", "think-pill trace-think");
-      det.append(thinkSummaryEl(item.text), el("pre", "think-pre", item.text.trim()));
+      det.append(thinkSummaryEl(item.text, tr("thought")), el("pre", "think-pre", item.text.trim()));
       body.append(det);
     } else if (item.kind === "tool") {
       body.append(toolCardEl(item));
@@ -515,7 +561,13 @@ export function msgEl(m) {
     copy.dataset.copyReply = "1";
     copy.dataset.text = m.text;
     copy.title = tr("Copy");
-    actions.append(copy);
+    const retry = el("button", "msg-action", tr("Retry"));
+    retry.type = "button";
+    retry.dataset.retryReply = "1";
+    const quote = el("button", "msg-action", tr("Quote"));
+    quote.type = "button";
+    quote.dataset.quoteReply = "1";
+    actions.append(copy, retry, quote);
     content.append(actions);
   }
   wrap.append(meta, content);

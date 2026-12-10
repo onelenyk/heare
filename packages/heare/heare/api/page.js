@@ -31,7 +31,7 @@ import {
   NOW, WHY, appendThinking, aside, chipped, clearPending, clock, configureChat,
   drawLast, feedAppend, feedClear, feedEmpty, feedToEnd, finishTrace, getPending,
   line, msgEl, noteActivity, onMessage, renderContent, step, turnMsg,
-  appendReply, beginReply, endReply,
+  appendReply, beginReply, endReply, initDensity,
 } from "./ui/chat.js";
 import { configureContext, drawContext, openDetails } from "./ui/context.js";
 import {
@@ -57,6 +57,7 @@ configureChat({
   PIN_TICO,
   turn,
 });
+initDensity();
 configurePins({
   getSession,
   renderContent,

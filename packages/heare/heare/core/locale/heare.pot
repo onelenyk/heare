@@ -2260,9 +2260,6 @@ msgstr ""
 msgid "That did not work. Try again."
 msgstr ""
 
-msgid "redacted: secret material was not kept"
-msgstr ""
-
 msgid "Interrupted."
 msgstr ""
 

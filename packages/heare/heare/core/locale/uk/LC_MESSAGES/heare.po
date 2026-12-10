@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-10 12:18+0200\n"
+"POT-Creation-Date: 2026-12-10 12:39+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -558,6 +558,15 @@ msgstr "Архівувати"
 msgid "Model"
 msgstr "Модель"
 
+msgid "Context"
+msgstr "Контекст"
+
+msgid "Cost"
+msgstr "Вартість"
+
+msgid "Work log density"
+msgstr "Щільність журналу"
+
 msgid "Memory"
 msgstr "Пам'ять"
 
@@ -877,6 +886,12 @@ msgstr "Готово."
 msgid "Copied"
 msgstr "Скопійовано"
 
+msgid "Nothing to retry."
+msgstr "Немає що повторити."
+
+msgid "Nothing to quote."
+msgstr "Немає що цитувати."
+
 msgid "waiting"
 msgstr "чекає"
 
@@ -993,11 +1008,20 @@ msgstr "крок"
 msgid "steps"
 msgstr "кроки"
 
+msgid "thought"
+msgstr "думав"
+
 msgid "Doka"
 msgstr "Дока"
 
 msgid "pinned"
 msgstr "закріплено"
+
+msgid "Retry"
+msgstr "Повторити"
+
+msgid "Quote"
+msgstr "Цитувати"
 
 msgid "looking in memory"
 msgstr "шукаю в памʼяті"
@@ -1050,9 +1074,6 @@ msgstr "Асистент"
 #, python-brace-format
 msgid "{h} h {m} min"
 msgstr "{h} год {m} хв"
-
-msgid "Context"
-msgstr "Контекст"
 
 msgid "tokens"
 msgstr "токенів"
@@ -1879,6 +1900,10 @@ msgid "commit {c}"
 msgstr "коміт {c}"
 
 #, python-brace-format
+msgid "{n} unpriced replies"
+msgstr "{n} відповідей без ціни"
+
+#, python-brace-format
 msgid "downloading heare {v}…"
 msgstr "завантажую heare {v}…"
 
@@ -2285,9 +2310,6 @@ msgstr "Такої дії я не знаю."
 msgid "That did not work. Try again."
 msgstr "Не вийшло. Спробуй ще раз."
 
-msgid "redacted: secret material was not kept"
-msgstr "приховано: секретний вміст не збережено"
-
 msgid "Interrupted."
 msgstr "Перервано."
 
@@ -2305,6 +2327,9 @@ msgstr "{who} просить дозволу на зміни для цієї сп
 #, python-brace-format
 msgid "Still waiting: {who} asks leave. Allow?"
 msgstr "Ще чекаю: {who} просить дозволу. Дозволяєш?"
+
+msgid "redacted: secret material was not kept"
+msgstr "приховано: секретний вміст не збережено"
 
 #, python-brace-format
 msgid "last pass: {when}"
