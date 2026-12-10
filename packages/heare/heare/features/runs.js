@@ -32,6 +32,7 @@ function row(node) {
   if (node.workspace && node.role !== "orchestrator") meta.push(node.workspace);
   if (node.files) meta.push(trn(node.files, "{n} file", "{n} files"));
   if (node.cost) meta.push(`$${Number(node.cost).toFixed(4)}`);
+  if (node.model) meta.push(node.model);
   if (meta.length) li.append(el("div", "run-meta", meta.join(" · ")));
   if (node.summary) li.append(el("p", "run-summary", node.summary));
 

@@ -22,6 +22,7 @@ from typing import Any, Awaitable, Callable
 
 from heare.core.forms import restricted
 from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
+from heare.reactive.agent.llm import role_llm, resolve_llm
 from heare.reactive.agent.loop import AgentLoop
 from heare.reactive.agent.run_store import TERMINAL, Run, RunStore
 from heare.reactive.agent.run_tree import forget, register
@@ -42,6 +43,14 @@ _NOISE = re.compile(
     r"(^|/)(__pycache__|node_modules|\.venv|venv|\.git|\.mypy_cache|"
     r"\.pytest_cache|\.ruff_cache|\.idea)(/|$)|\.(?:pyc|pyo|so|dylib)$"
 )
+
+
+def _identity(settings: Any, provider: str | None, model: str | None) -> dict[str, str]:
+    try:
+        cfg = resolve_llm(settings, provider, model)
+        return {"provider": cfg.provider, "model": cfg.model}
+    except Exception:  # noqa: BLE001 — an identity is evidence, not a gate
+        return {}
 
 
 def _settled(results: list[Any], role: str) -> list[AgentResult]:
@@ -224,9 +233,11 @@ async def run_child(
         if not store.reserve(root, brief.budget.steps):
             return AgentResult(role=brief.role, status="failed",
                                summary="Failed: the run budget is spent.")
+    provider, model = role_llm(settings, brief.role)
     run = Run(run_id=rid, role=brief.role, parent_run_id=brief.parent_run_id,
               root_run_id=root, depth=depth, fingerprint=fingerprint,
-              workspace=brief.workspace)
+              workspace=brief.workspace,
+              model_identity=_identity(settings, provider, model))
     if store is not None:
         store.start(run)
     task = asyncio.current_task()
@@ -256,7 +267,8 @@ async def run_child(
 
     tools = ReadOnlyTools(box, spawn=spawn if depth < 2 else None)
     verbs = [schema for schema, _run in tools.verbs().values()]
-    loop = AgentLoop(settings, tools=tools,
+    loop = AgentLoop(settings, tools=tools, provider=provider, model=model,
+                     max_cost=float(getattr(settings, f"{brief.role}_cost_cap", 0.0) or 0.0),
                      max_tool_steps=max(1, brief.budget.steps),
                      max_work_steps=max(1, brief.budget.steps),
                      approval_gate=approval_gate)
@@ -521,8 +533,10 @@ async def run_worker(
     root = Path(tempfile.mkdtemp(prefix="heare-worker-"))
     source = Path(repo).expanduser().resolve()
     worktree = root / "tree"
+    provider, model = role_llm(settings, "worker")
     run = Run(run_id=rid, role=brief.role, parent_run_id=brief.parent_run_id,
-              root_run_id=tree_root, depth=depth, workspace=f"worktree:{worktree}")
+              root_run_id=tree_root, depth=depth, workspace=f"worktree:{worktree}",
+              model_identity=_identity(settings, provider, model))
     if store is not None:
         store.start(run)
     task = asyncio.current_task()
@@ -539,7 +553,8 @@ async def run_worker(
         created = True
         tools = WorkspaceTools(box, worktree, approve=approval_gate)
         verbs = [schema for schema, _run in tools.verbs().values()]
-        loop = AgentLoop(settings, tools=tools,
+        loop = AgentLoop(settings, tools=tools, provider=provider, model=model,
+                         max_cost=float(getattr(settings, "worker_cost_cap", 0.0) or 0.0),
                          max_tool_steps=max(1, brief.budget.steps),
                          max_work_steps=max(1, brief.budget.steps),
                          approval_gate=approval_gate)

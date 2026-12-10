@@ -69,6 +69,10 @@ DEFAULTS = {
     # exponential backoff; once a word is spoken, a break is a break.
     "llm_retries": 2,
     "llm_retry_backoff": 0.25,
+    # Per-role model choice: scout_provider/scout_model, reviewer_*,
+    # worker_*. Empty follows llm_provider and <provider>_model; a role
+    # model must be in the provider's whitelist. <role>_cost_cap is USD
+    # per child run; 0 means no cap.
     # Proactivity has brakes: no unsolicited news at night, and only this
     # many news intents a day. Reminders the person asked for are exempt.
     "quiet_from": "22:00",

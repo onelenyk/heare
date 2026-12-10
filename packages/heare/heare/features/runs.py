@@ -55,6 +55,7 @@ def _node(run: Run) -> dict[str, object]:
         "at": float(run.lease),
         "files": len(result.get("files") or []),
         "cost": float(usage.get("cost") or 0.0),
+        "model": str((run.model_identity or {}).get("model") or ""),
         "summary": summary[:_SUMMARY_CHARS] + ("…" if len(summary) > _SUMMARY_CHARS else ""),
         "children": [],
     }

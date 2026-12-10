@@ -212,6 +212,8 @@ class AgentLoop:
         settings: Any,
         *,
         provider: str | None = None,
+        model: str | None = None,
+        max_cost: float = 0.0,
         tools: Tools | None = None,
         checkpoint_db: Any | None = None,
         on_verb: Callable[[str, dict[str, Any], str], None] | None = None,
@@ -230,6 +232,8 @@ class AgentLoop:
         self._recovered = self._journal.recover() if self._journal is not None else []
         self._context_chars = max(8_000, int(context_chars or 0))
         self._provider = provider
+        self._model = model
+        self._max_cost = max(0.0, float(max_cost or 0.0))
         self._tools = tools
         self._on_verb = on_verb
         self._on_verb_result = on_verb_result
@@ -395,10 +399,15 @@ class AgentLoop:
         saw_tools = False
         finalized = False
         failed_tools = _failed_tool_names(wire_messages)
+        spent = 0.0
         while True:
+            if self._max_cost and spent >= self._max_cost:
+                yield {"type": "delta",
+                       "text": "Stopped: the cost cap for this run was reached."}
+                return
             if self._context_chars:
                 wire_messages = prune_tool_results(wire_messages, self._context_chars)
-            cfg = resolve_llm(self._settings, self._provider)
+            cfg = resolve_llm(self._settings, self._provider, self._model)
             offered = None if force_answer else (verbs or None)
             text_parts: list[str] = []
             tool_calls: list[dict[str, Any]] = []
@@ -421,6 +430,7 @@ class AgentLoop:
                 elif kind == "tool_call":
                     tool_calls.append(dict(ev))
                 elif kind == "usage":
+                    spent += max(0.0, float(ev.get("cost_usd") or 0.0))
                     yield ev
 
             assistant_text = "".join(text_parts)
@@ -705,7 +715,7 @@ class AgentLoop:
         # A paused approval is not stale merely because another turn started:
         # the person may still answer it, and dropping it here made the later
         # resume silently do nothing.
-        cfg = resolve_llm(self._settings, self._provider)
+        cfg = resolve_llm(self._settings, self._provider, self._model)
         resolved_toolset = toolset if toolset is not None else (
             "voice" if (is_urgent_voice or channel == "voice") else None
         )

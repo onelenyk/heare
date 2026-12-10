@@ -47,7 +47,29 @@ def provider_chain(settings: object, provider: str | None = None) -> list[str]:
     return available or [wanted]
 
 
-def resolve_llm(settings: object, provider: str | None = None) -> LLMConfig:
+def role_llm(settings: object, role: str) -> tuple[str | None, str | None]:
+    """A role's own provider and model; empty follows the conversation's."""
+    provider = str(getattr(settings, f"{role}_provider", "") or "").strip() or None
+    model = str(getattr(settings, f"{role}_model", "") or "").strip() or None
+    return provider, model
+
+
+def _allowed_model(cfg: object, model: str | None) -> str | None:
+    """A model the provider admits; an unknown name is refused loudly."""
+    if not model:
+        return None
+    allowed = getattr(cfg, "model_whitelist", ())
+    if allowed and model not in allowed:
+        logger.warning(
+            "model %s is not allowed for %s; using its default",
+            model, getattr(cfg, "key", "?"),
+        )
+        return None
+    return model
+
+
+def resolve_llm(settings: object, provider: str | None = None,
+                model: str | None = None) -> LLMConfig:
     """The provider you chose — or the nearest one that can actually answer.
 
     The dashboard has offered a provider and model switch since long
@@ -74,10 +96,13 @@ def resolve_llm(settings: object, provider: str | None = None) -> LLMConfig:
             logger.warning(
                 "resolve_llm: %s has no key — falling back to %s", wanted, name
             )
+        configured = _allowed_model(
+            cfg, getattr(settings, f"{name}_model", "") or cfg.default_model)
+        chosen = (_allowed_model(cfg, model) if name == wanted else None)
         return LLMConfig(
             base_url=getattr(settings, f"{name}_base_url", "") or cfg.base_url,
             api_key=api_key,
-            model=getattr(settings, f"{name}_model", "") or cfg.default_model,
+            model=chosen or configured or cfg.default_model,
             provider=name,
             api_style=cfg.api_style,
         )
