@@ -56,11 +56,75 @@ document.addEventListener("click", ev => {
     });
 });
 
+document.addEventListener("click", ev => {
+  const button = ev.target.closest("[data-copy]");
+  if (!button) return;
+  const code = button.closest(".md-codebox")?.querySelector("code");
+  if (!code) return;
+  const text = code.textContent || "";
+  const done = () => {
+    const old = button.textContent;
+    button.textContent = tr("Copied");
+    setTimeout(() => { button.textContent = old; }, 1200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => {});
+  }
+});
+
 export const NOW = {idle: tr("waiting"), hearing: tr("listening to you"), thinking: tr("thinking"), speaking: tr("speaking")};
 const VIA = {voice: tr("by voice"), text: tr("by text"), screen: ""};
 export const WHY = {busy: tr("was busy"), "chose silence": tr("chose not to answer"), playing: tr("something is playing, and no one called it")};
-export let writing = null;
-export function setWriting(v) { writing = v; }
+let writing = null;
+let replyBuffer = "";
+let replyTimer = 0;
+
+export function beginReply() {
+  if (writing) return writing;
+  replyBuffer = "";
+  const node = msgEl({
+    id: "", session_id: deps.getSession(), who: "it", kind: "text", text: "",
+    time: clock(Date.now() / 1000), channel: "", thinking: "", steps: [], trace: [],
+    html: "", artifact: null, wide: false,
+  });
+  node.classList.add("streaming");
+  node.dataset.streaming = "1";
+  writing = feedAppend(node);
+  return writing;
+}
+
+export function appendReply(text) {
+  if (!text) return;
+  replyBuffer += String(text);
+  if (!writing) beginReply();
+  if (replyTimer) return;
+  replyTimer = setTimeout(() => {
+    replyTimer = 0;
+    const body = writing && writing.querySelector(".say");
+    if (!body) return;
+    body.innerHTML = renderMarkdown(replyBuffer, {copyLabel: tr("Copy")}) +
+      '<span class="stream-caret" aria-hidden="true"></span>';
+    feedToEnd();
+  }, 50);
+}
+
+export function endReply(remove = false) {
+  if (replyTimer) {
+    clearTimeout(replyTimer);
+    replyTimer = 0;
+  }
+  const node = writing;
+  if (node && !remove) {
+    const body = node.querySelector(".say");
+    if (body && replyBuffer) {
+      body.innerHTML = renderMarkdown(replyBuffer, {copyLabel: tr("Copy")});
+    }
+  }
+  if (remove && node) node.remove();
+  replyBuffer = "";
+  writing = null;
+}
+
 export function clearPending() { pending = []; showPending(); }
 const activity = {what: "", at: 0};
 export function noteActivity(what) {
@@ -137,7 +201,7 @@ export function onMessage(e) {
     } else {
       finishTrace();
     }
-    if (writing) { writing.remove(); writing = null; }
+    if (writing) endReply(true);
     feedAppend(chipped(turnMsg(e.message), e.message.text, e.session_id, e.message.files || []));
     return;
   }
@@ -254,7 +318,7 @@ export function renderContent(m) {
     return lead + `<div class="artifact">${head}${inner}</div>`;
   }
   if (m.who === "me") return `<div class="bubble">${escapeHtml(m.text || "")}</div>`;
-  return `<div class="say">${m.html || renderMarkdown(m.text || "")}</div>`;
+  return `<div class="say">${m.html || renderMarkdown(m.text || "", {copyLabel: tr("Copy")})}</div>`;
 }
 function pinButton(m) {
   const b = el("button", "pinbtn" + (deps.isPinned(m.id) ? " on" : ""));

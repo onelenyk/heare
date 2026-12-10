@@ -30,8 +30,8 @@ import {
 import {
   NOW, WHY, appendThinking, aside, chipped, clearPending, clock, configureChat,
   drawLast, feedAppend, feedClear, feedEmpty, feedToEnd, finishTrace, getPending,
-  line, msgEl, noteActivity, onMessage, renderContent, setWriting, step, turnMsg,
-  writing,
+  line, msgEl, noteActivity, onMessage, renderContent, step, turnMsg,
+  appendReply, beginReply, endReply,
 } from "./ui/chat.js";
 import { configureContext, drawContext, openDetails } from "./ui/context.js";
 import {
@@ -191,21 +191,18 @@ if (!DEMO) {
     else if (e.kind === "pin") loadPins();
     else if (e.kind === "heard") {
       finishTrace();
-      setWriting(null);
+      endReply(true);
       setStateVars({askedAt: e.at});
       if (e.text) setVoiceHeard(e.text);
     }
     else if (e.kind === "thinking") appendThinking(e.text);
     else if (e.kind === "reply") {
-      const cur = writing || line("", "it");
-      if (!writing) setWriting(cur);
-      cur.firstChild ? cur.firstChild.textContent += e.text : cur.append(e.text);
-      feedToEnd();
+      beginReply();
+      appendReply(e.text);
     }
     else if (e.kind === "said") {
       finishTrace();
-      if (writing) writing.remove();
-      setWriting(null);
+      endReply(true);
       const mine = askedHere;
       setStateVars({askedHere: false});
       if (e.failed) aside(tr("failure: {why}", {why: e.failed}));

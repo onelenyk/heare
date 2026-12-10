@@ -372,9 +372,22 @@ button { cursor:pointer; }
 .say hr.md-rule { border:0; border-top:1px solid var(--line); margin:12px 0; }
 .say blockquote.md-quote { margin:8px 0; padding:2px 0 2px 11px; border-left:2px solid color-mix(in srgb, var(--accent) 55%, var(--line)); color:var(--soft); }
 .say blockquote.md-quote p { margin:0 0 4px; }
-.say pre.md-code { margin:9px 0 10px; padding:0; border:1px solid var(--line); border-radius:9px; background:var(--bg); overflow:auto; max-width:100%; }
-.say pre.md-code[data-lang]::before { content:attr(data-lang); display:block; padding:5px 10px; border-bottom:1px solid var(--line); color:var(--soft); font:9.5px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+.say .md-codebox { margin:9px 0 10px; border:1px solid var(--line); border-radius:9px; background:var(--bg); overflow:hidden; max-width:100%; }
+.say .md-code-head { display:flex; align-items:center; gap:8px; padding:5px 9px; border-bottom:1px solid var(--line); color:var(--soft); font:9.5px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+.say .md-code-head span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.say .md-copy { margin-left:auto; border:0; background:transparent; color:var(--soft); font:9.5px var(--mono); cursor:pointer; padding:2px 5px; border-radius:4px; }
+.say .md-copy:hover, .say .md-copy:focus-visible { color:var(--accent); background:var(--card-2); outline:none; }
+.say .md-codebox pre.md-code { margin:0; border:0; border-radius:0; background:transparent; overflow:auto; }
 .say pre.md-code code { display:block; padding:10px 12px; border:0; background:transparent; color:var(--ink); font:12px/1.55 var(--mono); white-space:pre; }
+.say .tok-k { color:#c9b8ff; }
+.say .tok-s { color:#9fe6b0; }
+.say .tok-c { color:var(--soft); font-style:italic; }
+.say .tok-n { color:#7cc8ff; }
+.say .tok-f { color:#ffd479; }
+.say .tok-t { color:#ff9aa2; }
+.say .tok-v { color:#c9b8ff; }
+.say .stream-caret { display:inline-block; width:2px; height:1.05em; margin-left:2px; vertical-align:-2px; background:var(--accent); animation:caret 1s steps(2, start) infinite; }
+@keyframes caret { 50% { opacity:0; } }
 .say pre.md-plain { margin:9px 0; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--soft); font:12px/1.55 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; max-height:420px; overflow:auto; }
 .say table.md-table { width:100%; margin:9px 0 12px; border-collapse:collapse; font-size:13px; }
 .say table.md-table th, .say table.md-table td { padding:6px 9px; border:1px solid var(--line); text-align:left; vertical-align:top; }

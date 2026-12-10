@@ -38,6 +38,80 @@ function safeUrl(raw) {
   return null;
 }
 
+/* A deliberately small highlighter. It is not a compiler: it colours the
+   tokens people actually scan in a chat, and always escapes the source. */
+const LANGUAGES = {
+  python: [
+    ["c", /#[^\n]*/g],
+    ["s", /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g],
+    ["k", /\b(?:False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|match|case)\b/g],
+    ["n", /\b(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?)\b/g],
+    ["f", /\b[A-Za-z_]\w*(?=\s*\()/g],
+  ],
+  javascript: [
+    ["c", /\/\/[^\n]*|\/\*[\s\S]*?\*\//g],
+    ["s", /`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g],
+    ["k", /\b(?:async|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|export|extends|finally|for|from|function|get|if|import|in|instanceof|let|new|of|return|set|static|super|switch|throw|try|typeof|var|void|while|with|yield)\b/g],
+    ["n", /\b(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?)\b/g],
+    ["f", /\b[A-Za-z_$][\w$]*(?=\s*\()/g],
+  ],
+  html: [
+    ["c", /<!--[\s\S]*?-->/g],
+    ["t", /<\/?[A-Za-z][^>]*>/g],
+    ["s", /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g],
+  ],
+  css: [
+    ["c", /\/\*[\s\S]*?\*\//g],
+    ["s", /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g],
+    ["k", /--?[A-Za-z][\w-]*/g],
+    ["n", /#[0-9a-fA-F]{3,8}|\b\d+(?:\.\d+)?(?:px|rem|em|vh|vw|%|s|ms)?\b/g],
+    ["f", /\.?[A-Za-z_][\w-]*(?=\s*:)/g],
+  ],
+  json: [
+    ["s", /"(?:\\.|[^"\\])*"/g],
+    ["k", /\b(?:true|false|null)\b/g],
+    ["n", /-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/g],
+  ],
+  bash: [
+    ["c", /(^|\s)#[^\n]*/g],
+    ["s", /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g],
+    ["k", /\b(?:if|then|else|elif|fi|for|while|do|done|case|esac|function|in|select|until|time)\b/g],
+    ["v", /\$\{[^}]+\}|\$[A-Za-z_][\w]*/g],
+  ],
+  sql: [
+    ["c", /--[^\n]*|\/\*[\s\S]*?\*\//g],
+    ["s", /'(?:''|[^'])*'/g],
+    ["k", /\b(?:ADD|ALL|ALTER|AND|AS|ASC|BETWEEN|BY|CREATE|DELETE|DESC|DISTINCT|DROP|FROM|GROUP|HAVING|INSERT|INTO|JOIN|LIMIT|NOT|NULL|OR|ORDER|SELECT|SET|TABLE|UPDATE|VALUES|WHERE)\b/gi],
+    ["n", /\b\d+\b/g],
+  ],
+};
+const HIGHLIGHT_SLOT = /[\uE000-\uE7FF]/g;
+const ALIASES = {
+  py: "python", python: "python",
+  js: "javascript", ts: "javascript", javascript: "javascript", typescript: "javascript",
+  html: "html", xml: "html", svg: "html",
+  css: "css", scss: "css",
+  json: "json", jsonc: "json",
+  sh: "bash", shell: "bash", bash: "bash", zsh: "bash",
+  sql: "sql",
+};
+
+export function highlight(code, language) {
+  const lang = ALIASES[String(language || "").toLowerCase()];
+  const rules = lang && LANGUAGES[lang];
+  if (!rules) return escape(code);
+  const slots = [];
+  let text = String(code).replace(/\r\n?/g, "\n");
+  for (const [type, pattern] of rules) {
+    text = text.replace(pattern, match => {
+      const html = `<span class="tok-${type}">${escape(match)}</span>`;
+      const index = slots.push(html) - 1;
+      return String.fromCharCode(0xE000 + index);
+    });
+  }
+  return escape(text).replace(HIGHLIGHT_SLOT, ch => slots[ch.charCodeAt(0) - 0xE000] ?? "");
+}
+
 function inline(source, depth = 0) {
   if (!source) return "";
   const slots = [];
@@ -153,7 +227,7 @@ function tableAt(lines, index) {
   };
 }
 
-function listAt(lines, index) {
+function listAt(lines, index, options) {
   const first = listMatch(lines[index]);
   if (!first) return null;
   const base = first.indent;
@@ -207,7 +281,7 @@ function listAt(lines, index) {
       if (listMatch(line)) nested.push(line);
       else if (line) parts.push(inline(line));
     }
-    if (nested.length) parts.push(renderBlocks(nested.join("\n")));
+    if (nested.length) parts.push(renderBlocks(nested.join("\n"), options));
     const box = checked === null ? "" : `<input type="checkbox" disabled${checked ? " checked" : ""}> `;
     return `<li>${box}${parts.join("<br>")}</li>`;
   }).join("");
@@ -215,7 +289,7 @@ function listAt(lines, index) {
   return { html: `<${tag} class="md-list">${html}</${tag}>`, next: i };
 }
 
-function renderBlocks(source) {
+function renderBlocks(source, options) {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const out = [];
   let i = 0;
@@ -237,7 +311,11 @@ function renderBlocks(source) {
       }
       if (i < lines.length) i++;
       const lang = language ? ` data-lang="${escape(language)}"` : "";
-      out.push(`<pre class="md-code"${lang}><code>${escape(code.join("\n"))}</code></pre>`);
+      const label = escape(language || "code");
+      const copy = escape(options?.copyLabel || "Copy");
+      out.push(`<div class="md-codebox"><div class="md-code-head"><span>${label}</span>` +
+        `<button type="button" class="md-copy" data-copy>${copy}</button></div>` +
+        `<pre class="md-code"${lang}><code>${highlight(code.join("\n"), language)}</code></pre></div>`);
       continue;
     }
     const heading = line.match(HEADING);
@@ -258,7 +336,7 @@ function renderBlocks(source) {
         quote.push(lines[i].match(QUOTE)[1]);
         i++;
       }
-      out.push(`<blockquote class="md-quote">${renderBlocks(quote.join("\n"))}</blockquote>`);
+      out.push(`<blockquote class="md-quote">${renderBlocks(quote.join("\n"), options)}</blockquote>`);
       continue;
     }
     const table = tableAt(lines, i);
@@ -267,7 +345,7 @@ function renderBlocks(source) {
       i = table.next;
       continue;
     }
-    const list = listAt(lines, i);
+    const list = listAt(lines, i, options);
     if (list) {
       out.push(list.html);
       i = list.next;
@@ -284,9 +362,9 @@ function renderBlocks(source) {
   return out.join("");
 }
 
-export function renderMarkdown(source) {
+export function renderMarkdown(source, options = {}) {
   const text = String(source ?? "");
   if (!text.trim()) return "";
   if (text.length > MAX_CHARS) return `<pre class="md-plain">${escape(text)}</pre>`;
-  return renderBlocks(text);
+  return renderBlocks(text, options);
 }

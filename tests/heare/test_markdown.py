@@ -56,7 +56,8 @@ def test_markdown_turns_the_session_shapes_into_html(tmp_path):
         '<table class="md-table"><thead><tr><th>A</th><th>B</th></tr></thead>'
         '<tbody><tr><td>x</td><td>y</td></tr></tbody></table>'
     )
-    assert got[2].startswith('<pre class="md-code" data-lang="html"><code>')
+    assert got[2].startswith('<div class="md-codebox"><div class="md-code-head">')
+    assert '<pre class="md-code" data-lang="html"><code>' in got[2]
     assert "&lt;!doctype html&gt;" in got[2]
     assert got[3] == (
         '<ul class="md-list"><li><input type="checkbox" disabled checked> done</li>'
@@ -95,3 +96,19 @@ def test_a_loose_numbered_list_stays_one_list(tmp_path):
     assert got == (
         '<ol class="md-list"><li>one</li><li>two</li><li>three</li></ol>'
     )
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_code_cards_highlight_and_offer_copy(tmp_path):
+    got = rendered(["```python\ndef add(a, b):\n    return a + b  # sum\n```"], tmp_path)[0]
+    assert '<button type="button" class="md-copy" data-copy>Copy</button>' in got
+    assert '<span class="tok-k">def</span>' in got
+    assert '<span class="tok-f">add</span>' in got
+    assert '<span class="tok-c"># sum</span>' in got
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_highlighting_escapes_html_inside_code(tmp_path):
+    got = rendered(["```html\n<script>alert(1)</script>\n```"], tmp_path)[0]
+    assert "<script>" not in got
+    assert '<span class="tok-t">&lt;script&gt;</span>' in got
