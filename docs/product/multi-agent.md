@@ -477,7 +477,7 @@ O: spawn(tasks=[T1..Tn])
 | **PWR6** | автономне self-spawning | depth/budget/quota/approval/audit | PWR5 + explicit grant |
 | **PWR7** | спільна мутабельна пам'ять | append-only, версії, lease | PWR3 + race tests |
 | **PWR8** | peer messaging | typed, quota, audit | PWR7 |
-| **PWR9** | auto-merge | тести + review + rollback | PWR3 + P4; гейт і rollback зроблено, автозапуск без людини — ні |
+| **PWR9** | auto-merge queue | тести + review + rollback | **припарковано**; гейт і rollback зроблено, черга — за тригером (див. `next.md`) |
 | **PWR10** | динамічна паралельність | governor CPU/пам'ять/ціна | метрики |
 
 ### 19.1 Self-spawning
@@ -565,7 +565,9 @@ O: spawn(tasks=[T1..Tn])
   мержу, secret paths і deploy surface — завжди людині. Якщо цільова гілка
   checked out, чистий чек-аут переходить на merge commit разом із нею
   (`reset --hard`), а брудний чек-аут або untracked файл на шляху мержу
-  чекають людину. Автоматичної черги без дозволу людини ще немає.
+  чекають людину. Автоматична черга без дозволу людини — **припаркована**
+  (`next.md`, «Потім»): її дизайн лишається тут, але вмикати її варто лише
+  за тригером обсягу/автономності.
 
 ### 19.7 Динамічна паралельність
 
