@@ -122,19 +122,12 @@ export function appendReply(text) {
   }, 50);
 }
 
-export function endReply(remove = false) {
+export function endReply() {
   if (replyTimer) {
     clearTimeout(replyTimer);
     replyTimer = 0;
   }
-  const node = writing;
-  if (node && !remove) {
-    const body = node.querySelector(".say");
-    if (body && replyBuffer) {
-      body.innerHTML = renderMarkdown(replyBuffer, {copyLabel: tr("Copy")});
-    }
-  }
-  if (remove && node) node.remove();
+  if (writing) writing.remove();
   replyBuffer = "";
   writing = null;
 }
@@ -215,7 +208,7 @@ export function onMessage(e) {
     } else {
       finishTrace();
     }
-    if (writing) endReply(true);
+    if (writing) endReply();
     feedAppend(chipped(turnMsg(e.message), e.message.text, e.session_id, e.message.files || []));
     return;
   }

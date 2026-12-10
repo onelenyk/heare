@@ -650,6 +650,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
                     if kept is not None:
                         kept.note_result(
                             str(event.data.get("name") or ""),
+                            dict(event.data.get("arguments") or {}),
                             bool(event.data.get("ok")),
                             float(event.data.get("ms") or 0.0),
                             str(event.data.get("result") or ""),

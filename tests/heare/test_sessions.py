@@ -242,7 +242,7 @@ async def test_a_tool_result_and_its_clock_stay_with_the_step(tmp_path):
     kept = Kept(_Sink(), sessions)
     kept.note_thinking("plan the change")
     kept.note_step("run", {"command": "pytest -q"})
-    kept.note_result("run", False, 12.5, "exit 1")
+    kept.note_result("run", {"command": "pytest -q"}, False, 12.5, "exit 1")
     await kept.keep("assistant", "done", "screen")
     trace = sessions.read(session)[0]["trace"]
     assert trace[0]["kind"] == "thinking" and "at" in trace[0]

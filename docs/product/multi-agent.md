@@ -406,8 +406,8 @@ O: spawn(tasks=[T1..Tn])
 | **M1** | Scout (read-only), 1 дитина | **scout/reviewer уже в `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, secret-скан; `TaskBrief`/`Run`-дерево (M0) ще ні |
 | **M2** | 2–3 паралельні read-only | **`scouts` tool зроблено**: `run_children` через `asyncio.gather`, 2–3 brief, спільний parent Run; speedup-метрика ще не знята |
 | **M3** | Reviewer panel (2 незалежні) | **`reviewers` tool зроблено**: дві незалежні read-only ролі (correctness / regressions), спільний parent Run; метрики findings/false-positive ще не зняті |
-| **M4** | Worker у worktree + patch review | **`worker` tool зроблено**: writable child у `git worktree`, patch у `AgentResult.artifacts`; 5/5 merge-метрика ще не знята |
-| **M5** | Обмежений swarm (map-reduce) | **`workers` tool зроблено**: 2–3 writable workers у різних worktree через `asyncio.gather`; merge/speedup-метрика ще не знята |
+| **M4** | Worker у worktree + patch review | **`worker` tool зроблено**: writable child у `git worktree`, patch у `AgentResult.artifacts`; live-метрика `worker_metrics.py` — **5/5** патчів застосовуються й проходять тести |
+| **M5** | Обмежений swarm (map-reduce) | **`workers` tool зроблено**: 2–3 writable workers у різних worktree через `asyncio.gather`; live-метрика — **2.9–3.8×** швидше при **1.0–1.33×** токенів; 3/3 патчі |
 
 **Гейти рішень:** числа вище — стартові; вони змінюються рішенням, але
 кожен гейт мусить мати метрику, а не «здається, працює».

@@ -112,3 +112,11 @@ def test_highlighting_escapes_html_inside_code(tmp_path):
     got = rendered(["```html\n<script>alert(1)</script>\n```"], tmp_path)[0]
     assert "<script>" not in got
     assert '<span class="tok-t">&lt;script&gt;</span>' in got
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_large_code_keeps_every_token(tmp_path):
+    code = "\n".join(f"let x{i} = {i};" for i in range(1500))
+    got = rendered([f"```javascript\n{code}\n```"], tmp_path)[0]
+    assert "let x1499" in got or "x1499" in got
+    assert "\ue000" not in got

@@ -656,7 +656,8 @@ class AgentLoop:
                 failed = name
             if self._on_verb_result is not None:
                 self._on_verb_result(name, args, failed is None,
-                                     round((time.monotonic() - started) * 1000.0, 1), result)
+                                     round((time.monotonic() - started) * 1000.0, 1),
+                                     str(result)[:4000])
             return idx, {
                 "role": "tool",
                 "tool_call_id": call_id,

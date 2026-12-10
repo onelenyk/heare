@@ -191,7 +191,7 @@ if (!DEMO) {
     else if (e.kind === "pin") loadPins();
     else if (e.kind === "heard") {
       finishTrace();
-      endReply(true);
+      endReply();
       setStateVars({askedAt: e.at});
       if (e.text) setVoiceHeard(e.text);
     }
@@ -202,7 +202,7 @@ if (!DEMO) {
     }
     else if (e.kind === "said") {
       finishTrace();
-      endReply(true);
+      endReply();
       const mine = askedHere;
       setStateVars({askedHere: false});
       if (e.failed) aside(tr("failure: {why}", {why: e.failed}));

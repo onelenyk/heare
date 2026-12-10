@@ -327,11 +327,12 @@ class Kept:
             "kind": "tool", "name": name, "arguments": arguments, "at": time.time(),
         })
 
-    def note_result(self, name: str, ok: bool, ms: float, result: str) -> None:
+    def note_result(self, name: str, arguments: dict, ok: bool, ms: float,
+                    result: str) -> None:
         """Attach the answer and the clock to the last matching tool."""
         for item in reversed(self._pending_trace):
             if (item.get("kind") == "tool" and item.get("name") == name
-                    and "result" not in item):
+                    and item.get("arguments") == arguments and "result" not in item):
                 item.update(ok=bool(ok), ms=float(ms), result=str(result)[:4000])
                 return
 

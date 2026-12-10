@@ -85,7 +85,6 @@ const LANGUAGES = {
     ["n", /\b\d+\b/g],
   ],
 };
-const HIGHLIGHT_SLOT = /[\uE000-\uE7FF]/g;
 const ALIASES = {
   py: "python", python: "python",
   js: "javascript", ts: "javascript", javascript: "javascript", typescript: "javascript",
@@ -100,16 +99,24 @@ export function highlight(code, language) {
   const lang = ALIASES[String(language || "").toLowerCase()];
   const rules = lang && LANGUAGES[lang];
   if (!rules) return escape(code);
-  const slots = [];
-  let text = String(code).replace(/\r\n?/g, "\n");
+  const source = String(code).replace(/\r\n?/g, "\n");
+  const spans = [];
   for (const [type, pattern] of rules) {
-    text = text.replace(pattern, match => {
-      const html = `<span class="tok-${type}">${escape(match)}</span>`;
-      const index = slots.push(html) - 1;
-      return String.fromCharCode(0xE000 + index);
-    });
+    for (const match of source.matchAll(pattern)) {
+      const start = match.index;
+      const end = start + match[0].length;
+      if (!match[0] || spans.some(span => start < span.end && end > span.start)) continue;
+      spans.push({start, end, html: `<span class="tok-${type}">${escape(match[0])}</span>`});
+    }
   }
-  return escape(text).replace(HIGHLIGHT_SLOT, ch => slots[ch.charCodeAt(0) - 0xE000] ?? "");
+  spans.sort((a, b) => a.start - b.start);
+  let out = "";
+  let at = 0;
+  for (const span of spans) {
+    out += escape(source.slice(at, span.start)) + span.html;
+    at = span.end;
+  }
+  return out + escape(source.slice(at));
 }
 
 function inline(source, depth = 0) {
