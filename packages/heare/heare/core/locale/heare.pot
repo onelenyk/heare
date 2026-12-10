@@ -387,6 +387,13 @@ msgstr ""
 msgid "Allow {tier} {name}{detail}?"
 msgstr ""
 
+msgid "run commands as a worker"
+msgstr ""
+
+#, python-brace-format
+msgid "run commands as {n} workers"
+msgstr ""
+
 #, python-brace-format
 msgid "the brain is at {url}"
 msgstr ""

@@ -326,16 +326,30 @@ class Brain:
         self.core.attach_tools(toolbox)
         self._chat.attach_tools(toolbox)
 
+    async def _child_gate(self, name: str, args: dict[str, Any]) -> tuple[bool, str]:
+        """A child's outside-the-worktree action reaches the person."""
+        detail = _gate_detail(args).removeprefix(" · ") or _("(no arguments)")
+        tier = "exec" if str(args.get("command") or "").strip() else "write"
+        return await self.core.ask_child(name.rsplit("__", 1)[-1], detail, tier)
+
+    async def _allow_workers(self, count: int, brief: str) -> bool:
+        what = (_("run commands as a worker") if count == 1
+                else _("run commands as {n} workers").format(n=count))
+        allowed, _why = await self.core.ask_action(what, brief, "exec")
+        return allowed
+
     async def _worker(self, brief: str, repo: str) -> str:
         from heare.reactive.agent.contracts import TaskBrief
         from heare.reactive.agent.subagent import run_worker
 
+        if not await self._allow_workers(1, brief):
+            return "The person did not allow a worker to run commands."
         store = self._run_store()
         result = await run_worker(
             self.settings, self._toolbox,
             TaskBrief(role="worker", goal=brief,
                       parent_run_id=self._chat.current_run_id, workspace="worktree"),
-            repo, store=store,
+            repo, store=store, approval_gate=self._child_gate,
         )
         patch = result.artifacts[0] if result.artifacts else ""
         commit = f"\n\nCommit: {result.commit}" if result.commit else ""
@@ -344,10 +358,13 @@ class Brain:
     async def _workers(self, briefs: list[str], repo: str) -> str:
         from heare.reactive.agent.subagent import run_workers
 
+        if not await self._allow_workers(len(briefs), "; ".join(briefs)):
+            return "The person did not allow workers to run commands."
         store = self._run_store()
         results = await run_workers(
             self.settings, self._toolbox, briefs, repo,
             parent_run_id=self._chat.current_run_id, store=store,
+            approval_gate=self._child_gate,
         )
         parts = []
         for index, result in enumerate(results, 1):
@@ -363,6 +380,7 @@ class Brain:
         results = await run_children(
             self.settings, self._toolbox, briefs,
             role=role, parent_run_id=self._chat.current_run_id, store=store,
+            approval_gate=self._child_gate,
         )
         return "\n\n".join(
             f"[{role} {index}] {result.summary}"
@@ -378,7 +396,7 @@ class Brain:
             self.settings, self._toolbox,
             TaskBrief(role=role, goal=brief,
                       parent_run_id=self._chat.current_run_id),
-            store=store,
+            store=store, approval_gate=self._child_gate,
         )
         return result.summary
 

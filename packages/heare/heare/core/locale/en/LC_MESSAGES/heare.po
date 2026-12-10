@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-10 19:52+0200\n"
+"POT-Creation-Date: 2026-12-10 22:05+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -401,6 +401,13 @@ msgstr ""
 
 #, python-brace-format
 msgid "Allow {tier} {name}{detail}?"
+msgstr ""
+
+msgid "run commands as a worker"
+msgstr ""
+
+#, python-brace-format
+msgid "run commands as {n} workers"
 msgstr ""
 
 #, python-brace-format

@@ -747,6 +747,22 @@ async def test_a_restricted_path_is_asked_even_with_a_grant_and_never_kept():
     await room.close()
 
 
+async def test_a_child_no_does_not_hold_another_child():
+    room = await open_room()
+    first = asyncio.create_task(room.core.ask_child("write_file", "/tmp/a"))
+    await room.until(lambda: room.core.state.permission is not None)
+    asked = room.core.state.permission
+    second = asyncio.create_task(room.core.ask_child("write_file", "/tmp/b"))
+    assert room.core.permit(asked.id, False)
+    assert (await first)[0] is False
+
+    await room.until(lambda: room.core.state.permission is not None
+                     and room.core.state.permission.id != asked.id)
+    assert room.core.permit(room.core.state.permission.id, True)
+    assert (await second)[0] is True
+    await room.close()
+
+
 async def test_a_restricted_read_is_not_free():
     room = await open_room()
     task = Task(id=1, request="read the key", executor="omp")

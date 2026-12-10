@@ -258,16 +258,17 @@ async def test_worker_fan_out_uses_one_worktree_per_child(monkeypatch, tmp_path)
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"
 
 
-def test_workspace_tools_expose_files_only_and_refuse_escape(tmp_path):
+def test_workspace_tools_are_free_inside_and_ask_outside(tmp_path):
     from heare.reactive.agent.subagent import WorkspaceTools
 
     class _Box:
         def __init__(self):
             self.calls = []
+
         def verbs(self):
             async def run(args):
                 self.calls.append(args)
-                return "written"
+                return "done"
 
             return {
                 "write_file": ({"type": "function", "function": {"name": "write_file"}}, run),
@@ -275,22 +276,53 @@ def test_workspace_tools_expose_files_only_and_refuse_escape(tmp_path):
                 "run": ({"type": "function", "function": {"name": "run"}}, run),
                 "verify": ({"type": "function", "function": {"name": "verify"}}, run),
                 "remember": ({"type": "function", "function": {"name": "remember"}}, run),
+                "merge": ({"type": "function", "function": {"name": "merge"}}, run),
             }
+
         def read_only(self, name): return False
-        def acknowledging(self): return {"run", "verify"}
+        def acknowledging(self): return {"run", "verify", "merge"}
 
     root = tmp_path / "tree"
     root.mkdir()
     box = WorkspaceTools(_Box(), root)
-    # No person sits at the gate in a child loop, so no exec and no core tools.
-    assert set(box.verbs()) == {"write_file", "read_file"}
+    # The person approved the spawn: coding and exec are there, the person's
+    # world and orchestration are not.
+    assert set(box.verbs()) == {"write_file", "read_file", "run", "verify"}
 
-    result = asyncio.run(box.verbs()["write_file"][1](
+    # Inside the worktree nothing asks: writes and commands are free.
+    assert asyncio.run(box.verbs()["write_file"][1](
+        {"path": "src/a.txt", "content": "x"})) == "done"
+    assert asyncio.run(box.verbs()["run"][1](
+        {"command": "pytest -q"})) == "done"
+
+    # A path outside asks; a no does not run it.
+    asked = []
+
+    async def deny(name, args):
+        asked.append((name, args))
+        return False, "no"
+
+    closed = WorkspaceTools(_Box(), root, approve=deny)
+    result = asyncio.run(closed.verbs()["write_file"][1](
         {"path": "../escape.txt", "content": "x"}))
-    assert result.startswith("Failed: path is outside")
+    assert "did not allow" in result
+    assert asked and asked[0][1]["path"] == str(tmp_path / "escape.txt")
     assert not (tmp_path / "escape.txt").exists()
 
-    secret = asyncio.run(box.verbs()["write_file"][1](
+    # A yes lets it through.
+    calls = []
+
+    async def allow(name, args):
+        calls.append(name)
+        return True, ""
+
+    opened = WorkspaceTools(_Box(), root, approve=allow)
+    assert asyncio.run(opened.verbs()["write_file"][1](
+        {"path": str(tmp_path / "outside.txt"), "content": "x"})) == "done"
+    assert calls == ["write_file"]
+
+    # Secrets are refused before any question.
+    secret = asyncio.run(opened.verbs()["write_file"][1](
         {"path": "~/.ssh/id_rsa", "content": "x"}))
     assert "may not touch secrets" in secret
 
@@ -388,3 +420,77 @@ async def test_a_child_keeps_its_lease_alive_while_it_works(monkeypatch):
     assert result.summary == "found it"
     assert store.beats >= 1
     assert store.finished == "done"
+
+
+@pytest.mark.asyncio
+async def test_a_worker_runs_inside_and_asks_outside(monkeypatch, tmp_path):
+    import subprocess
+
+    from heare.reactive.agent.contracts import Budget, TaskBrief
+    from heare.reactive.agent.subagent import run_worker
+
+    class _Box:
+        def __init__(self):
+            self.commands = []
+
+        def verbs(self):
+            async def run(args):
+                self.commands.append(str(args.get("command") or ""))
+                return "ok"
+
+            async def write(args):
+                Path(str(args["path"])).write_text(str(args["content"]))
+                return "written"
+
+            return {
+                "run": ({"type": "function", "function": {"name": "run"}}, run),
+                "write_file": ({"type": "function", "function": {"name": "write_file"}}, write),
+            }
+
+        def read_only(self, name): return name == "read_file"
+        def acknowledging(self): return {"run"}
+
+    class _Settings:
+        deepseek_api_key = "test"
+        llm_provider = "deepseek"
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("x = 1\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                  "commit", "-q", "-m", "seed"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+    turns = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turns
+        turns += 1
+        if turns == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "run",
+                   "arguments": '{"command": "pytest -q"}'}
+        elif turns == 2:
+            yield {"type": "tool_call", "id": "c2", "name": "write_file",
+                   "arguments": '{"path": "../outside.txt", "content": "x"}'}
+        else:
+            yield {"type": "delta", "text": "done"}
+
+    asks: list[str] = []
+
+    async def gate(name, args):
+        asks.append(str(args.get("path") or args.get("command") or ""))
+        return False, "no"
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    box = _Box()
+    result = await run_worker(
+        _Settings(), box,
+        TaskBrief(role="worker", goal="fix", budget=Budget(steps=5)), str(repo),
+        approval_gate=gate,
+    )
+
+    assert box.commands == ["pytest -q"]  # inside the worktree: free
+    assert asks and asks[0].endswith("outside.txt")  # outside: asked and denied
+    assert not (tmp_path / "outside.txt").exists()
+    assert result.status == "done"

@@ -199,9 +199,10 @@ changes: [{file, additions, deletions}]
 Оркестратор **не пише код паралельно з worker-ами** в тому самому worktree.
 Якщо потрібен write — або він сам, або worker, але не обидва в одному місці.
 
-Worker пише лише файли: він не виконує команд, бо в дочірньому циклі немає
-людини біля approval gate. Перевірку запускає оркестратор (з дозволом людини)
-вже після того, як патч застосовано.
+Worker пише й запускає перевірки сам: людина один раз апрувить запуск worker-а
+(«може виконувати команди»), усередині його worktree файли й команди вільні.
+Запис або команда поза worktree знову питає людину; секрети — відмова завжди.
+Мережу й чуже середовище це не ізолює, тому merge лишається окремим гейтом.
 
 ---
 
@@ -414,8 +415,8 @@ O: spawn(tasks=[T1..Tn])
 | **M1** | Scout (read-only), 1 дитина | **scout/reviewer у `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, secret-скан; `TaskBrief` і дочірній `Run` (M0) уже створюються в `run_child` |
 | **M2** | 2–3 паралельні read-only | **`scouts` tool зроблено**: `run_children` через `asyncio.gather`, 2–3 brief, спільний parent Run; speedup-метрика ще не знята |
 | **M3** | Reviewer panel (2 незалежні) | **`reviewers` tool зроблено**: дві незалежні read-only ролі (correctness / regressions), спільний parent Run; метрики findings/false-positive ще не зняті |
-| **M4** | Worker у worktree + patch review | **`worker` tool зроблено**: writable child у `git worktree` з файловими інструментами без exec (перевірку запускає оркестратор), patch у `AgentResult.artifacts`; live-метрика `worker_metrics.py` — **5/5** патчів застосовуються й проходять тести |
-| **M5** | Обмежений swarm (map-reduce) | **`workers` tool зроблено**: 2–3 writable workers у різних worktree через `asyncio.gather`, без exec; live-метрика — **2.9–3.8×** швидше при **1.0–1.33×** токенів; 3/3 патчі |
+| **M4** | Worker у worktree + patch review | **`worker` tool зроблено**: writable child у `git worktree` з повним кодинг-набором (файли, `run`, `verify`); людина апрувить запуск, усередині worktree вільно, поза ним — знову питання; commit + patch у `AgentResult`; live-метрика `worker_metrics.py` — **5/5** патчів застосовуються й проходять тести |
+| **M5** | Обмежений swarm (map-reduce) | **`workers` tool зроблено**: 2–3 writable workers у різних worktree через `asyncio.gather`, один апрув на запуск; live-метрика — **2.9–3.8×** швидше при **1.0–1.33×** токенів; 3/3 патчі |
 
 **Гейти рішень:** числа вище — стартові; вони змінюються рішенням, але
 кожен гейт мусить мати метрику, а не «здається, працює».

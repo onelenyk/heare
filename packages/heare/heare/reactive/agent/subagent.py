@@ -17,7 +17,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from heare.core.forms import restricted
 from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
@@ -25,15 +25,26 @@ from heare.reactive.agent.loop import AgentLoop
 from heare.reactive.agent.run_store import Run, RunStore
 
 _READ_ONLY_NAMES = frozenset({"subagent", "scouts", "reviewers", "worker", "workers"})
-_WORKTREE_NAMES = frozenset({
+# What a worker may call: the coding skills of the machine, plus read-only
+# research. Body skills arrive as mcp__<part>__<skill>, so the skill name is
+# what the lists below match.
+_CODING_SKILLS = frozenset({
     "read_file", "list_dir", "grep", "glob",
-    "write_file", "edit_file", "apply_patch", "git_diff",
+    "write_file", "edit_file", "apply_patch", "git_diff", "run", "verify",
 })
+_BUILTIN_OK = frozenset({"plans", "session_search", "web_fetch", "web_search"})
+_WRITE_SKILLS = frozenset({"write_file", "edit_file", "apply_patch"})
+_EXEC_SKILLS = frozenset({"run", "verify"})
 _BEAT_S = 30.0
 _NOISE = re.compile(
     r"(^|/)(__pycache__|node_modules|\.venv|venv|\.git|\.mypy_cache|"
     r"\.pytest_cache|\.ruff_cache|\.idea)(/|$)|\.(?:pyc|pyo|so|dylib)$"
 )
+
+
+def _skill(name: str) -> str:
+    """``mcp__native_hands__run`` and ``run`` are the same skill here."""
+    return name.rsplit("__", 1)[-1] if name.startswith("mcp__") else name
 
 
 class ReadOnlyTools:
@@ -100,6 +111,7 @@ async def run_child(
     *,
     store: RunStore | None = None,
     run_id: str | None = None,
+    approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
 ) -> AgentResult:
     """Run one brief, record its Run node, and return a compact result."""
     rid = run_id or f"{brief.role}-{time.time_ns()}"
@@ -111,7 +123,8 @@ async def run_child(
     verbs = [schema for schema, _run in tools.verbs().values()]
     loop = AgentLoop(settings, tools=tools,
                      max_tool_steps=max(1, brief.budget.steps),
-                     max_work_steps=max(1, brief.budget.steps))
+                     max_work_steps=max(1, brief.budget.steps),
+                     approval_gate=approval_gate)
     messages = [
         {"role": "system", "content": (
             f"You are a read-only {brief.role}. Inspect and report; do not change "
@@ -163,6 +176,7 @@ async def run_children(
     parent_run_id: str = "",
     store: RunStore | None = None,
     max_steps: int = 6,
+    approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
 ) -> list[AgentResult]:
     """Run a bounded fan-out of two or three read-only children."""
     goals = [str(goal).strip() for goal in briefs if str(goal).strip()]
@@ -173,7 +187,7 @@ async def run_children(
             settings, box,
             TaskBrief(role=role, goal=goal, parent_run_id=parent_run_id,
                       budget=Budget(steps=max_steps)),
-            store=store,
+            store=store, approval_gate=approval_gate,
         )
         for goal in goals
     ]
@@ -189,6 +203,7 @@ async def run_workers(
     parent_run_id: str = "",
     store: RunStore | None = None,
     max_steps: int = 12,
+    approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
 ) -> list[AgentResult]:
     """Run a bounded fan-out of two or three writable workers in separate worktrees."""
     goals = [str(goal).strip() for goal in briefs if str(goal).strip()]
@@ -199,7 +214,7 @@ async def run_workers(
             settings, box,
             TaskBrief(role="worker", goal=goal, parent_run_id=parent_run_id,
                       workspace="worktree", budget=Budget(steps=max_steps)),
-            repo, store=store,
+            repo, store=store, approval_gate=approval_gate,
         )
         for goal in goals
     ]
@@ -223,25 +238,33 @@ async def run_read_only(
 
 
 class WorkspaceTools:
-    """Writable native tools jailed to one worktree."""
+    """The worker's coding tools: free inside its worktree, asked outside."""
 
-    def __init__(self, box: Any, root: Any) -> None:
+    def __init__(self, box: Any, root: Any, *,
+                 approve: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]]
+                 | None = None) -> None:
         self._box = box
         self._root = Path(root).resolve()
+        self._approve = approve
 
     def _resolve(self, raw: object) -> Path:
         text = str(raw or "").strip()
         path = Path(text).expanduser()
         if not path.is_absolute():
             path = self._root / path
-        path = path.resolve()
-        if path != self._root and self._root not in path.parents:
-            raise ValueError("path is outside the worker's worktree")
-        return path
+        return path.resolve()
+
+    def _inside(self, path: Path) -> bool:
+        return path == self._root or self._root in path.parents
 
     def _names(self) -> set[str]:
-        """File verbs only: a worker without a person at the gate never execs."""
-        return _WORKTREE_NAMES & set(self._box.verbs())
+        """Coding skills, plus the read-only research tools."""
+        names = set()
+        for name in self._box.verbs():
+            skill = _skill(name)
+            if skill in _CODING_SKILLS or name in _BUILTIN_OK:
+                names.add(name)
+        return names
 
     def verbs(self):
         names = self._names()
@@ -249,19 +272,27 @@ class WorkspaceTools:
         for name, (schema, run) in self._box.verbs().items():
             if name not in names:
                 continue
+            skill = _skill(name)
 
-            async def guarded(args: dict, _run=run, _name=name) -> str:
+            async def guarded(args: dict, _run=run, _name=name, _skill=skill) -> str:
                 args = dict(args)
-                if _name in ("apply_patch", "git_diff"):
+                if _skill in {"run", "verify", "apply_patch", "git_diff"}:
                     args.setdefault("cwd", str(self._root))
                 for key in ("path", "cwd", "file", "target"):
                     if key in args and args[key]:
                         if restricted(str(args[key])):
                             return "Failed: the worker may not touch secrets or the machine store."
-                        try:
-                            args[key] = str(self._resolve(args[key]))
-                        except ValueError as exc:
-                            return f"Failed: {exc}"
+                        args[key] = str(self._resolve(args[key]))
+                outside = [
+                    key for key in ("path", "cwd", "file", "target")
+                    if key in args and args[key] and not self._inside(Path(str(args[key])))
+                ]
+                if outside and (_skill in _WRITE_SKILLS or _skill in _EXEC_SKILLS):
+                    if self._approve is None:
+                        return "Failed: this action is outside the worktree and no one can allow it."
+                    allowed, _why = await self._approve(_name, args)
+                    if not allowed:
+                        return "Failed: the person did not allow this action."
                 try:
                     return await _run(args)
                 except Exception as exc:  # noqa: BLE001 — a worker's tool failure is a result
@@ -272,6 +303,11 @@ class WorkspaceTools:
 
     def acknowledging(self) -> set[str]:
         return self._box.acknowledging() & self._names()
+
+    def gate_required(self, name: str) -> bool:
+        # The spawn is approved once; paths outside the worktree ask in the
+        # handler, where the arguments are known.
+        return False
 
     def read_only(self, name: str) -> bool:
         return False
@@ -323,6 +359,7 @@ async def run_worker(
     *,
     store: RunStore | None = None,
     run_id: str | None = None,
+    approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
 ) -> AgentResult:
     """Run one writable worker in a disposable git worktree, then hand back its patch."""
     rid = run_id or f"worker-{time.time_ns()}"
@@ -342,17 +379,18 @@ async def run_worker(
         if added.returncode != 0:
             raise ValueError((added.stderr or added.stdout).strip() or "git worktree add failed")
         created = True
-        tools = WorkspaceTools(box, worktree)
+        tools = WorkspaceTools(box, worktree, approve=approval_gate)
         verbs = [schema for schema, _run in tools.verbs().values()]
         loop = AgentLoop(settings, tools=tools,
                          max_tool_steps=max(1, brief.budget.steps),
-                         max_work_steps=max(1, brief.budget.steps))
+                         max_work_steps=max(1, brief.budget.steps),
+                         approval_gate=approval_gate)
         messages = [
             {"role": "system", "content": (
                 "You are a worker in an isolated git worktree at "
-                f"{worktree}. Change files with the file tools; you cannot run "
-                "commands, and the parent checks the result. Answer briefly. "
-                "Use relative paths; do not touch paths outside this worktree."
+                f"{worktree}. Write, edit and run the project's checks there. "
+                "A write or command outside this worktree asks the person first. "
+                "Commit only your change and answer briefly."
             )},
             {"role": "user", "content": brief.prompt()},
         ]

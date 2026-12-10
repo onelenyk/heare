@@ -926,6 +926,16 @@ class Core:
             task.allowed = None
         return allowed, why
 
+    async def ask_child(self, what: str, detail: str, tier: str = "write") -> tuple[bool, str]:
+        """Ask for a child's action on its own task: its no holds no other child."""
+        executor = "voice" if "voice" in self.outputs else "screen"
+        task = Task(0, what, executor, status="running")
+        try:
+            allowed, _by, why = await self._ask(task, what, "change", detail, tier=tier)
+        finally:
+            task.allowed = None
+        return allowed, why
+
     async def _ask(self, task: Task, what: str, kind: str,
                    detail: str = "", *, scope: str = "once",
                    tier: str = "") -> tuple[bool, str, str]:

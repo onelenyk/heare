@@ -126,8 +126,9 @@ TOOLS = (
         name="worker",
         description=(
             "Run one writable coding worker in a disposable git worktree and "
-            "return its summary, commit and patch. The worker edits files only "
-            "and cannot run commands; the main tree is never changed."
+            "return its summary, commit and patch. The person approves the "
+            "spawn; inside the worktree the worker writes and runs checks, "
+            "while a path outside asks again. The main tree is never changed."
         ),
         parameters={
             "type": "object",
@@ -145,7 +146,9 @@ TOOLS = (
         name="workers",
         description=(
             "Run two or three independent writable coding workers in separate "
-            "worktrees and return their patches. Use only for disjoint changes."
+            "worktrees and return their summaries and patches. The person "
+            "approves the spawn; inside a worktree each writes and runs checks. "
+            "Use only for disjoint changes."
         ),
         parameters={
             "type": "object",
