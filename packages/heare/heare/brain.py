@@ -162,6 +162,8 @@ class Brain:
             self.settings,
             checkpoint_db=Path(self.settings.memory_dir) / "graph_checkpoints.sqlite",
             on_verb=lambda name, args: self.core.state.emit("verb", name=name, arguments=args),
+            on_verb_result=lambda name, args, ok, ms, result: self.core.state.emit(
+                "verb_result", name=name, arguments=args, ok=ok, ms=ms, result=result),
             approval_gate=_approval_gate,
         )
 

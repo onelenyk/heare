@@ -533,6 +533,7 @@ async def test_static_system_prefix_stays_byte_identical_across_dynamic_updates(
 @pytest.mark.asyncio
 async def test_chat_set_session_and_on_verb_callback(monkeypatch):
     seen_verbs: list[tuple[str, dict]] = []
+    seen_results: list[tuple] = []
 
     async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
         if len(seen_verbs) == 0:
@@ -546,10 +547,16 @@ async def test_chat_set_session_and_on_verb_callback(monkeypatch):
         tools=_FakeTools(lookup_names={"recall"}),
         session_id="s1",
         on_verb=lambda name, args: seen_verbs.append((name, args)),
+        on_verb_result=lambda name, args, ok, ms, result: seen_results.append(
+            (name, args, ok, ms, result)),
     )
     events = [ev async for ev in chat.reply([{"role": "user", "content": "check"}], [], channel="chat")]
     assert "".join(e["text"] for e in events if e["type"] == "delta") == "done"
     assert seen_verbs == [("recall", {"query": "x"})]
+    assert len(seen_results) == 1
+    name, args, ok, ms, result = seen_results[0]
+    assert (name, args, ok, result) == ("recall", {"query": "x"}, True, "recalled:x")
+    assert ms >= 0
 
     chat.set_session("s2")
     assert chat._session_id == "s2"

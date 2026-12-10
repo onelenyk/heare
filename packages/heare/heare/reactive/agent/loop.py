@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict, dataclass
@@ -214,6 +215,7 @@ class AgentLoop:
         tools: Tools | None = None,
         checkpoint_db: Any | None = None,
         on_verb: Callable[[str, dict[str, Any]], None] | None = None,
+        on_verb_result: Callable[[str, dict[str, Any], bool, float, str], None] | None = None,
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
         max_tool_steps: int = 8,
         max_work_steps: int = 24,
@@ -230,6 +232,7 @@ class AgentLoop:
         self._provider = provider
         self._tools = tools
         self._on_verb = on_verb
+        self._on_verb_result = on_verb_result
         self._approval_gate = approval_gate
         self._max_tool_steps = max_tool_steps
         self._max_work_steps = max_work_steps
@@ -641,14 +644,19 @@ class AgentLoop:
             handler: Callable[[dict], Awaitable[str]],
         ) -> tuple[int, dict[str, Any], str | None]:
             failed: str | None = None
+            started = time.monotonic()
             try:
                 result = str(await handler(args))
             except Exception as exc:
                 logger.exception("tool %s failed", name)
                 result = f"Tool {name} failed: {exc}"
                 failed = name
-            if result.startswith("Tool ") and " failed:" in result:
+            if result.startswith(("Tool ", "Failed:")) and (
+                    " failed:" in result or result.startswith("Failed:")):
                 failed = name
+            if self._on_verb_result is not None:
+                self._on_verb_result(name, args, failed is None,
+                                     round((time.monotonic() - started) * 1000.0, 1), result)
             return idx, {
                 "role": "tool",
                 "tool_call_id": call_id,
