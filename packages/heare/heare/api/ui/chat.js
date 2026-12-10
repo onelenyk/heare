@@ -373,10 +373,8 @@ function toolRowEl(s, pending = false) {
   return row;
 }
 function toolName(name) {
-  return String(name || "tool")
-    .replace(/^mcp__[^_]+__/, "")
-    .replace(/__/g, ".")
-    .replace(/_/g, " ");
+  const text = String(name || "tool");
+  return (text.split("__").pop() || text).replace(/_/g, " ");
 }
 
 function toolArg(s) {
