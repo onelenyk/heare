@@ -971,6 +971,9 @@ msgstr ""
 msgid "worked for {s}"
 msgstr ""
 
+msgid "step"
+msgstr ""
+
 msgid "steps"
 msgstr ""
 

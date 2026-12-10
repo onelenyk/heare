@@ -419,7 +419,9 @@ function workLabel(items) {
       : "";
   }
   const label = duration ? tr("worked for {s}", {s: duration}) : tr("thinking");
-  return tools.length ? `${label} · ${tools.length} ${tr("steps")}` : label;
+  if (!tools.length) return label;
+  const word = tools.length === 1 ? tr("step") : tr("steps");
+  return `${label} · ${tools.length} ${word}`;
 }
 
 function diffEl(text) {
