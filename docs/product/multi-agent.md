@@ -559,9 +559,10 @@ O: spawn(tasks=[T1..Tn])
 - **Стан:** зроблено в `reactive/agent/merge_queue.py` і тулах `merge` /
   `merge_rollback`: worker віддає immutable SHA, перевірка біжить на merge
   commit, ref рухається лише через compare-and-swap, rollback — на запис
-  мержу, secret paths і deploy surface — завжди людині, зайнята гілка не
-  рухається під робочим деревом. Автоматичної черги без дозволу людини ще
-  немає.
+  мержу, secret paths і deploy surface — завжди людині. Якщо цільова гілка
+  checked out, чистий чек-аут переходить на merge commit разом із нею
+  (`reset --hard`), а брудний чек-аут або untracked файл на шляху мержу
+  чекають людину. Автоматичної черги без дозволу людини ще немає.
 
 ### 19.7 Динамічна паралельність
 

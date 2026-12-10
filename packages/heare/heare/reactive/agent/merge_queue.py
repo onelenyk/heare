@@ -3,11 +3,12 @@
 A worker commits in its own worktree and hands back a SHA. A reviewer reads
 that SHA's diff. The gate then merges the SHA into the target branch in a
 disposable worktree, runs the project's check on the merge commit, and moves
-the branch only when the ref still points where it did. It never writes the
-working tree, so the target branch must not be checked out: that case is
-returned as ``human`` and a person merges it.
+the branch only when the ref still points where it did.
 
-What a person must always see: secret paths, and the deploy surface.
+When the target is checked out, the checkout is moved too — but only if it is
+clean and no untracked file sits where the merge adds one; otherwise the
+merge waits for the person. What a person must always see: secret paths, and
+the deploy surface.
 """
 
 from __future__ import annotations
@@ -109,6 +110,24 @@ class MergeGate:
                 found.append(path)
         return found
 
+    def _dirty(self, checkout: str) -> str:
+        """The first change in a checkout that makes moving it unsafe."""
+        status = self._git(Path(checkout), "status", "--porcelain")
+        for line in status.stdout.splitlines():
+            if line.strip() and not line.startswith("??"):
+                return line.strip()
+        return ""
+
+    def _collisions(self, checkout: str, previous: str, merge_commit: str) -> list[str]:
+        """Untracked files that the merge would land on top of."""
+        changed = self._git(Path(checkout), "diff", "--name-only", previous, merge_commit)
+        paths = [line for line in changed.stdout.splitlines() if line.strip()]
+        if not paths:
+            return []
+        untracked = self._git(
+            Path(checkout), "ls-files", "--others", "--exclude-standard", "--", *paths)
+        return [line for line in untracked.stdout.splitlines() if line.strip()]
+
     def attempt(self, sha: str) -> MergeResult:
         """Merge *sha* into the target; nothing moves unless the check passes."""
         sha = sha.strip().lower()
@@ -134,10 +153,13 @@ class MergeGate:
 
         checked = self._checked_out()
         if checked:
-            return MergeResult(
-                "human", sha=sha, previous=previous,
-                reason=f"{self.target} is checked out at {checked}; merge it there by hand",
-            )
+            dirty = self._dirty(checked)
+            if dirty:
+                return MergeResult(
+                    "human", sha=sha, previous=previous,
+                    reason=(f"{self.target} is checked out at {checked} with local "
+                            f"changes ({dirty}); merge it there by hand"),
+                )
 
         parents = self._git(self.repo, "rev-list", "--parents", "-n1", sha).stdout.split()
         base = parents[1] if len(parents) > 1 else previous
@@ -189,6 +211,24 @@ class MergeGate:
                                    reason=(made.stderr or made.stdout).strip())
             merge_commit = self._git(tree, "rev-parse", "HEAD").stdout.strip()
 
+            if checked:
+                dirty = self._dirty(checked)
+                if dirty:
+                    return MergeResult(
+                        "human", sha=sha, merge_sha=merge_commit, previous=previous,
+                        files=files,
+                        reason=(f"{checked} changed while the check ran ({dirty}); "
+                                "merge it there by hand"),
+                    )
+                collisions = self._collisions(checked, previous, merge_commit)
+                if collisions:
+                    return MergeResult(
+                        "human", sha=sha, merge_sha=merge_commit, previous=previous,
+                        files=files,
+                        reason=("untracked files would be overwritten: "
+                                + ", ".join(collisions[:5])),
+                    )
+
             moved = self._git(
                 self.repo, "update-ref", target_ref, merge_commit, previous)
             if moved.returncode != 0:
@@ -197,6 +237,15 @@ class MergeGate:
                     files=files, check_tail=tail,
                     reason=f"{self.target} moved while the check was running",
                 )
+            if checked:
+                synced = self._git(Path(checked), "reset", "--hard", merge_commit)
+                if synced.returncode != 0:
+                    return MergeResult(
+                        "error", sha=sha, merge_sha=merge_commit, previous=previous,
+                        files=files, check_tail=tail,
+                        reason=(f"{self.target} moved but {checked} could not follow: "
+                                + (synced.stderr or synced.stdout).strip()[:200]),
+                    )
             return MergeResult(
                 "merged", sha=sha, merge_sha=merge_commit, previous=previous,
                 files=files, check_tail=tail,
@@ -215,13 +264,26 @@ class MergeGate:
         target_ref = f"refs/heads/{self.target}"
         checked = self._checked_out()
         if checked:
-            return MergeResult("human", merge_sha=merge_sha, previous=previous,
-                               reason=f"{self.target} is checked out at {checked}")
+            dirty = self._dirty(checked)
+            if dirty:
+                return MergeResult(
+                    "human", merge_sha=merge_sha, previous=previous,
+                    reason=(f"{self.target} is checked out at {checked} with local "
+                            f"changes ({dirty}); roll it back there by hand"),
+                )
         back = self._git(
             self.repo, "update-ref", target_ref, previous, merge_sha)
         if back.returncode != 0:
             return MergeResult("moved", merge_sha=merge_sha, previous=previous,
                                reason=f"{self.target} no longer points at {merge_sha[:10]}")
+        if checked:
+            synced = self._git(Path(checked), "reset", "--hard", previous)
+            if synced.returncode != 0:
+                return MergeResult(
+                    "error", merge_sha=merge_sha, previous=previous,
+                    reason=(f"{self.target} moved back but {checked} could not follow: "
+                            + (synced.stderr or synced.stdout).strip()[:200]),
+                )
         return MergeResult("merged", merge_sha=merge_sha, previous=previous,
                            reason="rolled back")
 

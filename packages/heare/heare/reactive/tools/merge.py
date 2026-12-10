@@ -39,8 +39,9 @@ TOOLS = (
         description=(
             "Merge one reviewed worker commit into a branch. The check runs on "
             "the merge commit and the branch moves only if it passes; a secret "
-            "path or the deploy surface always waits for the person. A branch "
-            "checked out in a worktree is never moved: the person merges it. "
+            "path or the deploy surface always waits for the person. A clean "
+            "checkout of the target follows the merge; local changes or an "
+            "untracked file in the way wait for the person. "
             "Pass the same sha you gave the reviewers as reviewed."
         ),
         parameters={

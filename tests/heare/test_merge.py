@@ -109,14 +109,64 @@ def test_a_secret_or_a_deploy_file_always_waits_for_the_person(tmp_path):
         assert _release(repo) == before
 
 
-def test_a_checked_out_branch_is_never_moved_under_the_worktree(tmp_path):
+def test_a_clean_checked_out_branch_is_merged_and_the_checkout_follows(tmp_path):
     repo = _repo(tmp_path)
+    before = _release(repo)
     sha = _feature(tmp_path, repo)
+    (repo / "notes.txt").write_text("mine\n")  # untracked and not in the merge
+
+    result = MergeGate(repo, "trunk", "grep -q 'return a + b' calc.py").attempt(sha)
+
+    assert result.status == "merged"
+    assert _git(repo, "rev-parse", "HEAD").stdout.strip() == result.merge_sha
+    assert "return a + b" in (repo / "calc.py").read_text()
+    assert (repo / "notes.txt").read_text() == "mine\n"  # untracked is kept
+    assert before != result.merge_sha
+
+
+def test_a_dirty_checkout_waits_for_the_person(tmp_path):
+    repo = _repo(tmp_path)
+    before = _release(repo)
+    sha = _feature(tmp_path, repo)
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b  # mine\n")
 
     result = MergeGate(repo, "trunk", "true").attempt(sha)
 
     assert result.status == "human"
-    assert "checked out" in result.reason
+    assert "local changes" in result.reason
+    assert _release(repo) == before
+    assert "mine" in (repo / "calc.py").read_text()
+
+
+def test_an_untracked_file_in_the_way_waits_for_the_person(tmp_path):
+    repo = _repo(tmp_path)
+    before = _release(repo)
+    sha = _feature(tmp_path, repo, path="new.py", content="print('new')\n")
+    (repo / "new.py").write_text("print('mine')\n")
+
+    result = MergeGate(repo, "trunk", "true").attempt(sha)
+
+    assert result.status == "human"
+    assert "untracked" in result.reason
+    assert _release(repo) == before
+    assert (repo / "new.py").read_text() == "print('mine')\n"
+
+
+def test_rollback_also_moves_a_clean_checkout_back(tmp_path):
+    repo = _repo(tmp_path)
+    before = _release(repo)
+    sha = _feature(tmp_path, repo)
+    gate = MergeGate(repo, "trunk", "true")
+    merged = gate.attempt(sha)
+    assert merged.status == "merged"
+    assert (repo / "calc.py").read_text().endswith("return a + b\n")
+
+    back = gate.rollback(merged.merge_sha, merged.previous)
+
+    assert back.merged
+    assert _release(repo) == before
+    assert _git(repo, "rev-parse", "HEAD").stdout.strip() == before
+    assert (repo / "calc.py").read_text().endswith("return a - b\n")
 
 
 def test_rollback_moves_back_only_from_the_merge_that_landed(tmp_path):
