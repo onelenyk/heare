@@ -2889,13 +2889,13 @@ async def test_a_button_scopes_the_yes_it_gives(tmp_path):
     assert (await answer.json()) == {"answered": True}
     allowed, _by, _why = await waiter
     assert allowed is True
-    assert room.core.state.grants == {grant_key("omp@mac", "write", "write a")}
+    assert room.core.state.grants == {grant_key("omp@mac", "write", "write a", "a.txt")}
     await _close(room, client)
 
 
 async def test_a_part_permit_reports_and_honours_scope_tier_and_detail(tmp_path):
     room, client, auth, _ = await _open(tmp_path)
-    room.core.state.grants.add(grant_key("omp@mac", "write", "write a"))
+    room.core.state.grants.add(grant_key("omp@mac", "write", "write a", "a.txt"))
 
     answer = await client.post("/api/skills/permit", json={
         "part": "omp@mac", "what": "write a", "kind": "change",
@@ -2905,7 +2905,7 @@ async def test_a_part_permit_reports_and_honours_scope_tier_and_detail(tmp_path)
     assert (body["tier"], body["detail"], body["scope"]) == ("write", "a.txt", "session")
 
     # A write without a detail says what it is allowing, never blank.
-    room.core.state.grants.add(grant_key("omp@mac", "write", "write b"))
+    room.core.state.grants.add(grant_key("omp@mac", "write", "write b", "write b"))
     bare = await client.post("/api/skills/permit", json={
         "part": "omp@mac", "what": "write b", "kind": "change"}, headers=auth)
     bare_body = await bare.json()
@@ -2917,4 +2917,37 @@ async def test_a_part_permit_reports_and_honours_scope_tier_and_detail(tmp_path)
     read_body = await read.json()
     assert read_body["allow"] is True
     assert (read_body["tier"], read_body["detail"], read_body["scope"]) == ("read", "", "once")
+    await _close(room, client)
+
+
+async def test_a_part_cannot_mint_a_session_scope(tmp_path):
+    (tmp_path / "parts.json").write_text('["oled@desk"]', encoding="utf-8")
+    room, client, master, _ = await _open(tmp_path)
+    panel = await _part(client, master, "oled@desk", approves=True)
+    waiter, asked = await _asking(room)
+
+    answer = await client.post(
+        f"/api/permission/{asked}",
+        json={"allow": True, "scope": "session"}, headers=panel)
+
+    assert (await answer.json()) == {"answered": True}
+    allowed, _by, _why = await waiter
+    assert allowed is True
+    assert room.core.state.grants == set()
+    await _close(room, client)
+
+
+async def test_switching_a_session_clears_grants_and_task_yeses(tmp_path):
+    from heare.core.forms import Task
+
+    room, client, auth, _ = await _open(tmp_path)
+    task = Task(id=99, request="write", executor="omp")
+    room.core.state.tasks[task.id] = task
+    task.approved.add(("write a", "a.txt"))
+    room.core.state.grants.add(grant_key("omp", "write", "write a", "a.txt"))
+
+    assert (await client.post("/api/sessions", headers=auth)).status == 200
+
+    assert room.core.state.grants == set()
+    assert task.approved == set()
     await _close(room, client)

@@ -186,21 +186,35 @@ class Toolbox:
     def gate_required(self, name: str) -> bool:
         """Whether the brain's approval_gate asks before this tool runs.
 
-        A part that asks through its own desk (``approval == "part"``) is not
-        asked twice; a native write or shell command (``brain``) and every
-        unlabelled change body skill still go through the brain.
+        The effect decides, not the part's label: a change or exec always
+        reaches the person. A part may not downgrade a write to a read or
+        silence it with ``approval: none``.
         """
         if name in self.acknowledging():
             return True
+        effect = self._body_effects.get(name)
+        if effect == "exec":
+            return True
+        if effect == "change":
+            return True
+        if effect in {"read", "harmless"}:
+            return False
         approval = self._body_approvals.get(name)
         if approval in {"part", "none"}:
             return False
         if approval == "brain":
             return True
-        return self._body_effects.get(name) == "change"
+        return False
 
     def tier(self, name: str) -> str:
         """What kind of action a body tool takes: ``read``, ``write``, or ``exec``."""
+        effect = self._body_effects.get(name)
+        if effect == "exec":
+            return "exec"
+        if effect == "change":
+            return "exec" if self._body_tiers.get(name) == "exec" else "write"
+        if effect == "read":
+            return "read"
         return self._body_tiers.get(name, "")
 
     async def cancel(self, task: Any) -> bool:

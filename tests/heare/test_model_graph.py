@@ -1150,3 +1150,27 @@ def test_pruning_is_idempotent():
     once = prune_tool_results(messages, 1500)
     twice = prune_tool_results(once, 1500)
     assert twice == once
+
+
+@pytest.mark.asyncio
+async def test_the_agent_loop_redacts_restricted_results_for_the_page(monkeypatch):
+    seen: list[tuple] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        if not seen:
+            yield {"type": "tool_call", "id": "v1", "name": "recall",
+                   "arguments": '{"query": "cat ~/.ssh/id_rsa"}'}
+        else:
+            yield {"type": "delta", "text": "done"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(
+        _FakeSettings(), tools=_FakeTools(), session_id="s1",
+        on_verb_result=lambda name, args, ok, ms, result: seen.append(
+            (name, args, ok, ms, result)),
+    )
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "read it"}], [])]
+    assert "".join(e["text"] for e in events if e["type"] == "delta") == "done"
+    assert len(seen) == 1 and seen[0][2] is True
+    assert "recalled:cat ~/.ssh/id_rsa" not in seen[0][4]
+    assert seen[0][4]

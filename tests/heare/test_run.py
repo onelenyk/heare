@@ -147,8 +147,13 @@ async def test_the_brain_gate_asks_with_detail_and_remembers_the_scope(tmp_path)
         allowed, _ = await run
         assert allowed is True
 
-        # The session grant covers later exec calls of the same tool.
-        assert await gate("mcp__native_hands__run", {"command": "echo bye"}) == (True, "")
+        # The session grant covers only the exact command shown.
+        later = asyncio.create_task(
+            gate("mcp__native_hands__run", {"command": "echo bye"}))
+        ask = await permission()
+        assert ask.tier == "exec" and ask.detail == "echo bye"
+        subject.core.permit(ask.id, False)
+        assert (await later)[0] is False
 
         write = asyncio.create_task(gate(
             "mcp__native_hands__write_file",

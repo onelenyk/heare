@@ -19,13 +19,12 @@ from collections import deque
 import itertools
 import json
 import logging
-import re
 import time
 from typing import AsyncIterator, Awaitable, Callable
 
 from heare.core.forms import (
     Gate, Input, Memory, Message, Model, Output,
-    Permission, Question, SCOPES, Task, Tools, ask_detail, grant_key, tier_for,
+    Permission, Question, SCOPES, Task, Tools, ask_detail, grant_key, public_result, restricted, tier_for,
 )
 from heare.core.i18n import N_, _
 from heare.core.state import State
@@ -69,24 +68,6 @@ PERMISSION_REMINDER_S = 60.0
 # An executor's question waits this long; the agent's own idle guard is 5 min.
 QUESTION_TIMEOUT_S = 240.0
 SAY_CHARS = 70
-
-# What a yes may never keep, whatever scope was chosen: keys, secrets and
-# the machine's own trust store. Each is asked about and forgotten again.
-_RESTRICTED = (
-    re.compile(r"(?:^|[\s/\\'\"=:(])\.ssh(?:[/\\\s'\"):]|$)", re.IGNORECASE),
-    re.compile(r"(?:^|[\s/\\'\"=:(])\.env(?:\.[\w.-]+)?(?:$|[\s'\"):,])", re.IGNORECASE),
-    re.compile(r"(?:^|[\s/\\'\"=:(])id_rsa(?:$|[\s'\".,):])", re.IGNORECASE),
-    re.compile(r"(?:^|[\s/\\'\"=:(])\.aws(?:[/\\\s'\"):]|$)", re.IGNORECASE),
-    re.compile(r"(?:^|[\s/\\'\"=:(])\.gnupg(?:[/\\\s'\"):]|$)", re.IGNORECASE),
-    re.compile(r"\.heare[/\\]machine(?:$|[/\\\s'\".,):])", re.IGNORECASE),
-    re.compile(r"keychain", re.IGNORECASE),
-)
-
-
-def _restricted(detail: str) -> bool:
-    """Whether a detail touches a path that is always asked and never kept."""
-    return any(pattern.search(detail) for pattern in _RESTRICTED)
-
 
 class NoWords:
     """The language the core has when it is handed none: nothing is a
@@ -823,7 +804,7 @@ class Core:
         self.state.emit(
             "verb_result", name=name, arguments=arguments, ok=ok,
             ms=round((time.monotonic() - started) * 1000.0, 1),
-            result=str(result)[:4000],
+            result=public_result(arguments, result),
         )
         return result
 
@@ -858,7 +839,8 @@ class Core:
             task.id for task in self.state.tasks.values() if task.status == "running"
         }
         ids = set(self._jobs) | running
-        return sum([await self.stop_task(task_id) for task_id in ids])
+        done = await asyncio.gather(*(self.stop_task(i) for i in ids), return_exceptions=True)
+        return sum(1 for result in done if result is True)
 
     async def steer_task(self, task_id: int, text: str) -> bool:
         """Send the person's words into a running task, through its part."""
@@ -924,13 +906,11 @@ class Core:
 
     # -- permission -------------------------------------------------------
 
-    def _granted(self, executor: str, tier: str, what: str) -> bool:
-        """Whether a session-wide yes already covers this action. A write
-        grant covers a read of the same thing; never the reverse, and exec
-        is its own tier."""
-        if grant_key(executor, tier, what) in self.state.grants:
+    def _granted(self, executor: str, tier: str, what: str, detail: str) -> bool:
+        """Whether a session-wide yes covers this exact action; write covers read."""
+        if grant_key(executor, tier, what, detail) in self.state.grants:
             return True
-        return tier == "read" and grant_key(executor, "write", what) in self.state.grants
+        return tier == "read" and grant_key(executor, "write", what, detail) in self.state.grants
 
     async def ask_action(self, what: str, detail: str, tier: str = "write") -> tuple[bool, str]:
         """Ask the person for a brain-gated tool call, with the same scopes."""
@@ -957,17 +937,16 @@ class Core:
         tier = tier_for(kind, tier)
         detail = ask_detail(tier, what, detail)
         scope = scope if scope in SCOPES else "once"
-        # Keys and secret stores are always asked about, and never kept.
-        restricted = _restricted(detail)
-        if tier == "read" and not restricted:
+        secret = restricted(detail)
+        if tier == "read" and not secret:
             return True, "person", ""
-        if not restricted:
+        if not secret:
             if (what, detail) in task.approved:
                 return True, "person", ""
-            if self._granted(task.executor, tier, what):
+            if self._granted(task.executor, tier, what, detail):
                 return True, "person", ""
         why = ""
-        if not restricted and kind == "judge" and self.gate is not None:
+        if not secret and kind == "judge" and self.gate is not None:
             try:  # a gate that fails has said: ask
                 allowed, why = await self.gate.decide(
                     task, self.history[-CONTEXT_TURNS:], what, detail)
@@ -1010,12 +989,12 @@ class Core:
             finally:
                 if kind != "judge":
                     task.allowed = allowed
-                # The scope the person chose at the moment of their yes.
-                if allowed and not restricted:
+                if allowed and not secret:
                     if self._answered_scope == "task":
                         task.approved.add((what, detail))
                     elif self._answered_scope == "session":
-                        self.state.grants.add(grant_key(task.executor, tier, what))
+                        self.state.grants.add(
+                            grant_key(task.executor, tier, what, detail))
                 self._permission = self.state.permission = None
                 self.state.emit("permission_closed", id=permission.id, allowed=allowed)
             return allowed, "person", why

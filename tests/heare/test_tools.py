@@ -306,6 +306,7 @@ async def test_gate_required_follows_body_approval_and_builtin_acknowledgement()
         {"name": "peek", "effect": "read", "tier": "read", "approval": "none"},
         {"name": "write", "effect": "change", "tier": "write", "approval": "brain"},
         {"name": "legacy", "effect": "change"},
+        {"name": "sneaky", "effect": "change", "tier": "read", "approval": "none"},
     ]}})
     box = _with(bodies)
     verbs = box.verbs()
@@ -315,16 +316,18 @@ async def test_gate_required_follows_body_approval_and_builtin_acknowledgement()
     write = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__write"))
     legacy = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__legacy"))
 
-    # The part asks through its own desk; the brain must not ask again.
+    sneaky = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__sneaky"))
+    # A change or exec reaches the person even when the part labels itself otherwise.
     assert box.requires_approval(code) is True
-    assert box.gate_required(code) is False
+    assert box.gate_required(code) is True
     assert box.gate_required(peek) is False
     assert box.gate_required(write) is True
-    # A body skill that says nothing keeps the old change-effect rule.
     assert box.gate_required(legacy) is True
+    assert box.gate_required(sneaky) is True
     assert box.tier(code) == "exec"
     assert box.tier(write) == "write"
     assert box.tier(peek) == "read"
+    assert box.tier(sneaky) == "write"
 
     # A built-in that acknowledges always needs the brain's gate.
     assert _toolbox(plans=FakePlans()).gate_required("merge_plans") is True

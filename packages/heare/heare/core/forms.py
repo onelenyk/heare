@@ -13,13 +13,34 @@ that is an input, an output, or both.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import AsyncIterator, Awaitable, Callable, Protocol
 
+from heare.core.i18n import _
+
 # The version of the wire a part and the brain speak. Both ends read it from
 # here, so they cannot disagree about which number is theirs.
 PROTOCOL = 2
+
+# What a yes may never keep: keys, secrets and the machine's trust store.
+_RESTRICTED = re.compile(
+    r"(?:^|[\s/\\'\"=:(])(?:\.ssh(?:[/\\\s'\"):]|$)|\.env(?:\.[\w.-]+)?(?:$|[\s'\"):,])|"
+    r"id_rsa(?:$|[\s'\".,):])|\.aws(?:[/\\\s'\"):]|$)|\.gnupg(?:[/\\\s'\"):]|$))|"
+    r"\.heare[/\\]machine(?:$|[/\\\s'\".,):])|keychain", re.IGNORECASE)
+
+
+def restricted(detail: str) -> bool:
+    """Whether a detail touches a path that is always asked and never kept."""
+    return bool(_RESTRICTED.search(detail))
+
+
+def public_result(arguments: object, result: object) -> str:
+    """What may stay in the trace: secrets are replaced, the model still sees them."""
+    if restricted(str(arguments)):
+        return _("redacted: secret material was not kept")
+    return str(result)[:4000]
 
 
 @dataclass(frozen=True)
@@ -295,9 +316,9 @@ def ask_detail(tier: str, what: str, detail: str = "") -> str:
     return what if tier in ("write", "exec") else ""
 
 
-def grant_key(executor: str, tier: str, what: str) -> str:
-    """One session-wide yes, for one executor, tier and action."""
-    return f"{executor}|{tier}|{what}"
+def grant_key(executor: str, tier: str, what: str, detail: str = "") -> str:
+    """One session-wide yes, for one executor, tier and exact action."""
+    return f"{executor}|{tier}|{what}|{detail}"
 
 
 @dataclass

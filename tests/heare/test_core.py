@@ -14,8 +14,8 @@ import pytest
 
 from heare.core import FAILURE_LINE, Core, Message, Permission, Task
 from heare.core.i18n import _ as said_as
-from heare.core.conversation import CONTEXTS_KEPT, HISTORY_TURNS, _restricted
-from heare.core.forms import grant_key
+from heare.core.conversation import CONTEXTS_KEPT, HISTORY_TURNS
+from heare.core.forms import grant_key, restricted
 from heare.core.state import State
 from heare.reactive.agent.language import uk
 from heare.memory.book import Book
@@ -661,7 +661,7 @@ async def test_a_session_yes_holds_across_tasks_for_one_executor():
         room.core._ask(task, "write a", "change", "a.txt", scope="session"))
     await _answer(room, scope="session")
     assert (await first)[0] is True
-    assert room.core.state.grants == {grant_key("omp", "write", "write a")}
+    assert room.core.state.grants == {grant_key("omp", "write", "write a", "a.txt")}
 
     # A new task, same executor and tier: already allowed.
     other_task = Task(id=2, request="again", executor="omp")
@@ -678,20 +678,21 @@ async def test_a_session_yes_holds_across_tasks_for_one_executor():
 
 def test_a_write_grant_covers_a_read_never_the_reverse_and_exec_is_its_own():
     room = Core(None, words=uk)
-    room.state.grants.add(grant_key("omp", "write", "edit"))
+    room.state.grants.add(grant_key("omp", "write", "edit", "edit"))
 
-    assert room._granted("omp", "read", "edit") is True
-    assert room._granted("omp", "write", "edit") is True
-    assert room._granted("omp", "exec", "edit") is False
+    assert room._granted("omp", "read", "edit", "edit") is True
+    assert room._granted("omp", "write", "edit", "edit") is True
+    assert room._granted("omp", "exec", "edit", "edit") is False
+    assert room._granted("omp", "write", "edit", "other") is False
 
-    room.state.grants.add(grant_key("omp", "read", "inspect"))
-    assert room._granted("omp", "read", "inspect") is True
-    assert room._granted("omp", "write", "inspect") is False
+    room.state.grants.add(grant_key("omp", "read", "inspect", "inspect"))
+    assert room._granted("omp", "read", "inspect", "inspect") is True
+    assert room._granted("omp", "write", "inspect", "inspect") is False
 
-    room.state.grants.add(grant_key("omp", "exec", "run"))
-    assert room._granted("omp", "exec", "run") is True
-    assert room._granted("omp", "write", "run") is False
-    assert room._granted("omp", "read", "run") is False
+    room.state.grants.add(grant_key("omp", "exec", "run", "run"))
+    assert room._granted("omp", "exec", "run", "run") is True
+    assert room._granted("omp", "write", "run", "run") is False
+    assert room._granted("omp", "read", "run", "run") is False
 
 
 @pytest.mark.parametrize("detail", [
@@ -705,7 +706,7 @@ def test_a_write_grant_covers_a_read_never_the_reverse_and_exec_is_its_own():
     "security find-generic-password login.keychain",
 ])
 def test_secret_paths_are_restricted(detail):
-    assert _restricted(detail) is True
+    assert restricted(detail) is True
 
 
 @pytest.mark.parametrize("detail", [
@@ -714,14 +715,14 @@ def test_secret_paths_are_restricted(detail):
     "grep ssh_key_usage docs/",
 ])
 def test_ordinary_paths_are_not_restricted(detail):
-    assert _restricted(detail) is False
+    assert restricted(detail) is False
 
 
 async def test_a_restricted_path_is_asked_even_with_a_grant_and_never_kept():
     room = await open_room()
     task = Task(id=1, request="read the key", executor="omp")
     # A grant that would cover the action if the path were ordinary.
-    room.core.state.grants.add(grant_key("omp", "write", "read key"))
+    room.core.state.grants.add(grant_key("omp", "write", "read key", "cat ~/.ssh/id_rsa"))
 
     pending = asyncio.create_task(room.core._ask(
         task, "read key", "change", "cat ~/.ssh/id_rsa", scope="session"))
@@ -733,7 +734,7 @@ async def test_a_restricted_path_is_asked_even_with_a_grant_and_never_kept():
 
     # Nothing new was kept, in either the task or the session.
     assert task.approved == set()
-    assert room.core.state.grants == {grant_key("omp", "write", "read key")}
+    assert room.core.state.grants == {grant_key("omp", "write", "read key", "cat ~/.ssh/id_rsa")}
 
     # It asks again rather than reusing the earlier yes.
     again = asyncio.create_task(room.core._ask(
@@ -751,4 +752,65 @@ async def test_a_restricted_read_is_not_free():
 
     await _answer(room, allowed=False)
     assert (await pending)[0] is False
+    await room.close()
+
+
+async def test_a_restricted_verb_result_is_redacted_before_the_journal():
+    class Secrets:
+        async def read(self, args):
+            return "SECRET"
+
+        def verbs(self):
+            return {"read secret": (
+                {"type": "function", "function": {"name": "read secret"}}, self.read)}
+
+        def acknowledging(self):
+            return set()
+
+    room = Core(None, words=uk)
+    room.attach_tools(Secrets())
+    reader = room.state.subscribe()
+    result = await room._run_verb(
+        {"name": "read secret", "arguments": {"path": "~/.ssh/id_rsa"}})
+    assert result == "SECRET"
+    events = [reader.get_nowait() for _ in range(reader.qsize())]
+    seen = next(event for event in events if event.kind == "verb_result")
+    assert "SECRET" not in seen.data["result"]
+    assert seen.data["result"]
+
+
+async def test_a_normal_verb_result_reaches_the_journal_unchanged():
+    class Normal:
+        async def read(self, args):
+            return "ordinary text"
+
+        def verbs(self):
+            return {"read file": (
+                {"type": "function", "function": {"name": "read file"}}, self.read)}
+
+        def acknowledging(self):
+            return set()
+
+    room = Core(None, words=uk)
+    room.attach_tools(Normal())
+    reader = room.state.subscribe()
+    await room._run_verb({"name": "read file", "arguments": {"path": "a.txt"}})
+    events = [reader.get_nowait() for _ in range(reader.qsize())]
+    seen = next(event for event in events if event.kind == "verb_result")
+    assert seen.data["result"] == "ordinary text"
+
+
+async def test_a_session_yes_is_for_the_exact_detail_only():
+    room = await open_room()
+    task = Task(id=1, request="write", executor="omp")
+    first = asyncio.create_task(
+        room.core._ask(task, "write a", "change", "a.txt", scope="session"))
+    await _answer(room, scope="session")
+    assert (await first)[0] is True
+    assert room.core.state.grants == {grant_key("omp", "write", "write a", "a.txt")}
+
+    other = asyncio.create_task(
+        room.core._ask(task, "write a", "change", "b.txt"))
+    await _answer(room, allowed=False)
+    assert (await other)[0] is False
     await room.close()

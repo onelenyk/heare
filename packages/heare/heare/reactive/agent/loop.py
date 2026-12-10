@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from heare.core.forms import Tools
+from heare.core.forms import Tools, public_result
 from heare.reactive.agent.graph_state import (
     NudgeTracker,
     _detect_repeating_cycle,
@@ -657,7 +657,7 @@ class AgentLoop:
             if self._on_verb_result is not None:
                 self._on_verb_result(name, args, failed is None,
                                      round((time.monotonic() - started) * 1000.0, 1),
-                                     str(result)[:4000])
+                                     public_result(args, result))
             return idx, {
                 "role": "tool",
                 "tool_call_id": call_id,

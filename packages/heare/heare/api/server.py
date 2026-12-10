@@ -1326,9 +1326,9 @@ def build(core: Core, settings: Any, vitals: Any = None,
         if request.get("part") and not allow:
             # A button can say yes; no is the person's, by voice or page.
             raise web.HTTPForbidden(text="a part only says yes")
+        scope = "once" if request.get("part") else str(data.get("scope") or "once")
         return web.json_response(
-            {"answered": core.permit(
-                int(request.match_info["id"]), allow, str(data.get("scope") or "once"))}
+            {"answered": core.permit(int(request.match_info["id"]), allow, scope)}
         )
 
     # -- settings and keys ------------------------------------------------

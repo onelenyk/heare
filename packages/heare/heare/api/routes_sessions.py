@@ -35,6 +35,10 @@ def register_session_routes(
 
     def went_to(session: str) -> web.Response:
         core.history.clear()
+        # A yes belongs to the talk it was given in, not to the next one.
+        core.state.grants.clear()
+        for task in core.state.tasks.values():
+            task.approved.clear()
         if session:
             core.hydrate(sessions.for_model(session))
         if hasattr(core.model, "set_session"):
