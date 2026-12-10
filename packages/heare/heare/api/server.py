@@ -646,6 +646,15 @@ def build(core: Core, settings: Any, vitals: Any = None,
                             dict(event.data.get("arguments") or {}),
                         )
                     continue
+                if event.kind == "verb_result":
+                    if kept is not None:
+                        kept.note_result(
+                            str(event.data.get("name") or ""),
+                            bool(event.data.get("ok")),
+                            float(event.data.get("ms") or 0.0),
+                            str(event.data.get("result") or ""),
+                        )
+                    continue
                 if event.kind != "task":
                     continue
                 task = event.data["id"]

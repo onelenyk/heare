@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 23:42+0200\n"
+"POT-Creation-Date: 2026-12-10 10:19+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -690,21 +690,6 @@ msgstr "Мова"
 msgid "what you hear and see"
 msgstr "що ти чуєш і бачиш"
 
-msgid "Coding"
-msgstr "Кодування"
-
-msgid "who writes the code"
-msgstr "хто пише код"
-
-msgid "native tools"
-msgstr "нативні інструменти"
-
-msgid "omp"
-msgstr "omp"
-
-msgid "both"
-msgstr "обидва"
-
 msgid "Audio"
 msgstr "Аудіо"
 
@@ -889,6 +874,9 @@ msgstr "Перезапуск запитано."
 msgid "Done."
 msgstr "Готово."
 
+msgid "Copied"
+msgstr "Скопійовано"
+
 msgid "waiting"
 msgstr "чекає"
 
@@ -994,6 +982,13 @@ msgstr "Сторінка"
 
 msgid "Chat"
 msgstr "Чат"
+
+#, python-brace-format
+msgid "worked for {s}"
+msgstr "працював {s}"
+
+msgid "steps"
+msgstr "кроки"
 
 msgid "Doka"
 msgstr "Дока"
@@ -1228,9 +1223,6 @@ msgstr "Оновити зараз"
 
 msgid "tests · step 2 of 4"
 msgstr "тести · крок 2 з 4"
-
-msgid "steps"
-msgstr "кроки"
 
 msgid "1 task"
 msgstr "1 задача"
@@ -2257,9 +2249,6 @@ msgstr "зачекай пару секунд і спробуй ще раз"
 msgid "could not get a code"
 msgstr "не вдалося взяти код"
 
-msgid "Copied"
-msgstr "Скопійовано"
-
 msgid "no microphone"
 msgstr "немає мікрофона"
 
@@ -2460,201 +2449,6 @@ msgstr "Сесій ще немає."
 msgid "Choose a session:"
 msgstr "Обери сесію:"
 
-msgid "Type"
-msgstr "Тип"
-
-msgid "Binary"
-msgstr "Бінарник"
-
-msgid "empty — find it yourself"
-msgstr "порожньо — шукати самому"
-
-msgid "Folder"
-msgstr "Тека"
-
-msgid "empty — ~/heare-work; a real project folder works too"
-msgstr "порожньо — ~/heare-work; можна й теку справжнього проєкту"
-
-msgid "Found"
-msgstr "Знайдено"
-
-msgid "not found"
-msgstr "не знайдено"
-
-msgid "empty — omp's own default"
-msgstr "порожньо — власний вибір omp"
-
-msgid "Sign-in"
-msgstr "Вхід"
-
-msgid "CLI login"
-msgstr "Логін CLI"
-
-msgid "Own token"
-msgstr "Свій токен"
-
-msgid "the last one"
-msgstr "остання"
-
-msgid "Continue"
-msgstr "Продовжити"
-
-msgid "pick a key"
-msgstr "обери ключ"
-
-msgid "Key"
-msgstr "Ключ"
-
-msgid "Token"
-msgstr "Токен"
-
-msgid "present (from the environment)"
-msgstr "є (з оточення)"
-
-msgid "present (in Keychain)"
-msgstr "є (у Keychain)"
-
-msgid "pick one"
-msgstr "оберіть"
-
-msgid "Provider"
-msgstr "Провайдер"
-
-msgid "Sign in"
-msgstr "Увійти"
-
-msgid "paste the key omp asks for"
-msgstr "вставте ключ, який просить omp"
-
-msgid "no provider signed in"
-msgstr "немає входу до провайдера"
-
-msgid "Check"
-msgstr "Перевірити"
-
-msgid "Checks"
-msgstr "Перевірка"
-
-msgid "Careful — asks about every change"
-msgstr "Обережно — питає про кожну зміну"
-
-msgid "Normal — weighs itself whether to ask"
-msgstr "Звичайно — сам зважує, чи питати"
-
-msgid "Auto — asks nothing"
-msgstr "Авто — не питає нічого"
-
-#, python-brace-format
-msgid "unknown agent {kind}"
-msgstr "невідомий агент {kind}"
-
-#, python-brace-format
-msgid "no agent {kind}: {binary} not found — set the path in the settings"
-msgstr "агента {kind} немає: {binary} не знайдено — задай шлях у налаштуваннях"
-
-#, python-brace-format
-msgid "agent {kind} is not in the table"
-msgstr "агента {kind} немає в таблиці"
-
-msgid "no agent found — see ⚙"
-msgstr "агента не знайдено — глянь ⚙"
-
-msgid "Take work"
-msgstr "Брати справи"
-
-msgid "Mode"
-msgstr "Режим"
-
-msgid "Agent"
-msgstr "Агент"
-
-msgid "State"
-msgstr "Стан"
-
-msgid "not ready"
-msgstr "не готові"
-
-msgid "Price"
-msgstr "Ціна"
-
-msgid "Plan"
-msgstr "План"
-
-msgid "Agent's sessions"
-msgstr "Сесії агента"
-
-msgid "Terminal"
-msgstr "Термінал"
-
-msgid "no omp: set the path in the settings"
-msgstr "немає omp: задай шлях у налаштуваннях"
-
-msgid "paste the key"
-msgstr "вставити ключ"
-
-msgid "Signed in."
-msgstr "Увійшов."
-
-msgid "Not signed in:"
-msgstr "Не вдалося увійти:"
-
-msgid "pick a provider first"
-msgstr "спершу оберіть провайдера"
-
-msgid "signing in…"
-msgstr "вхід…"
-
-msgid "will apply the settings once free"
-msgstr "застосую налаштування, щойно звільнюсь"
-
-#, python-brace-format
-msgid "hands: {name}"
-msgstr "руки: {name}"
-
-#, python-brace-format
-msgid "no agent: {binary} not found"
-msgstr "немає агента: {binary} не знайдено"
-
-#, python-brace-format
-msgid "agent's home: {where}"
-msgstr "дім агента: {where}"
-
-#, python-brace-format
-msgid "no key {name}; known: {known}"
-msgstr "не знаю ключа {name}; відомі: {known}"
-
-#, python-brace-format
-msgid "{name} (not shown): "
-msgstr "{name} (не показується): "
-
-msgid "nothing entered — not saved"
-msgstr "нічого не введено — не збережено"
-
-#, python-brace-format
-msgid "{name} is saved on {host}. The hands take it when they start again: after any change in ⚙ or a restart."
-msgstr "{name} збережено на {host}. Руки візьмуть його, коли почнуть знову: після будь-якої зміни в ⚙ або перезапуску."
-
-msgid "save the agent's token on this machine"
-msgstr "зберегти токен агента на цій машині"
-
-msgid "sign the agent in to its own home"
-msgstr "увійти агенту в його власний дім"
-
-msgid "hands: new settings, starting again"
-msgstr "руки: нові налаштування, починаю знову"
-
-msgid "change the file"
-msgstr "змінити файл"
-
-msgid "delete"
-msgstr "видалити"
-
-msgid "move"
-msgstr "перемістити"
-
-msgid "run the command"
-msgstr "виконати команду"
-
 #, python-brace-format
 msgid "Changed {name}: +{added} −{removed}."
 msgstr "Змінив {name}: +{added} −{removed}."
@@ -2679,47 +2473,6 @@ msgstr "Прийняти"
 msgid "Rerun"
 msgstr "Перезапустити"
 
-#, python-brace-format
-msgid "agent: {said}"
-msgstr "агент: {said}"
-
-msgid "⋯ working"
-msgstr "⋯ працює"
-
-msgid "──── new work ────"
-msgstr "──── нова справа ────"
-
-msgid "the judge weighs: "
-msgstr "суддя зважує: "
-
-msgid "waiting for leave: "
-msgstr "чекає дозволу: "
-
-#, python-brace-format
-msgid "  ✓ by itself: {why}"
-msgstr "  ✓ сам: {why}"
-
-#, python-brace-format
-msgid " (asking, because {why})"
-msgstr " (питаю, бо {why})"
-
-#, python-brace-format
-msgid "  ? allow: {what}{reason} → {answer}"
-msgstr "  ? дозволити: {what}{reason} → {answer}"
-
-msgid "yes"
-msgstr "так"
-
-msgid "no"
-msgstr "ні"
-
-msgid "■ stopped"
-msgstr "■ зупинено"
-
-#, python-brace-format
-msgid "  … {n} more lines"
-msgstr "  … ще {n} рядків"
-
 msgid "Sound"
 msgstr "Звук"
 
@@ -2734,6 +2487,9 @@ msgstr "лише на своє ім’я"
 
 msgid "Keep recordings"
 msgstr "Зберігати записи"
+
+msgid "State"
+msgstr "Стан"
 
 msgid "paused"
 msgstr "пауза"
@@ -3578,4 +3334,238 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 
 #~ msgid "Allow {name}{detail}?"
 #~ msgstr "Дозволити {name}{detail}?"
+
+#~ msgid "Coding"
+#~ msgstr "Кодування"
+
+#~ msgid "who writes the code"
+#~ msgstr "хто пише код"
+
+#~ msgid "native tools"
+#~ msgstr "нативні інструменти"
+
+#~ msgid "omp"
+#~ msgstr "omp"
+
+#~ msgid "both"
+#~ msgstr "обидва"
+
+#~ msgid "Type"
+#~ msgstr "Тип"
+
+#~ msgid "Binary"
+#~ msgstr "Бінарник"
+
+#~ msgid "empty — find it yourself"
+#~ msgstr "порожньо — шукати самому"
+
+#~ msgid "Folder"
+#~ msgstr "Тека"
+
+#~ msgid "empty — ~/heare-work; a real project folder works too"
+#~ msgstr "порожньо — ~/heare-work; можна й теку справжнього проєкту"
+
+#~ msgid "Found"
+#~ msgstr "Знайдено"
+
+#~ msgid "not found"
+#~ msgstr "не знайдено"
+
+#~ msgid "empty — omp's own default"
+#~ msgstr "порожньо — власний вибір omp"
+
+#~ msgid "Sign-in"
+#~ msgstr "Вхід"
+
+#~ msgid "CLI login"
+#~ msgstr "Логін CLI"
+
+#~ msgid "Own token"
+#~ msgstr "Свій токен"
+
+#~ msgid "the last one"
+#~ msgstr "остання"
+
+#~ msgid "Continue"
+#~ msgstr "Продовжити"
+
+#~ msgid "pick a key"
+#~ msgstr "обери ключ"
+
+#~ msgid "Key"
+#~ msgstr "Ключ"
+
+#~ msgid "Token"
+#~ msgstr "Токен"
+
+#~ msgid "present (from the environment)"
+#~ msgstr "є (з оточення)"
+
+#~ msgid "present (in Keychain)"
+#~ msgstr "є (у Keychain)"
+
+#~ msgid "pick one"
+#~ msgstr "оберіть"
+
+#~ msgid "Provider"
+#~ msgstr "Провайдер"
+
+#~ msgid "Sign in"
+#~ msgstr "Увійти"
+
+#~ msgid "paste the key omp asks for"
+#~ msgstr "вставте ключ, який просить omp"
+
+#~ msgid "no provider signed in"
+#~ msgstr "немає входу до провайдера"
+
+#~ msgid "Check"
+#~ msgstr "Перевірити"
+
+#~ msgid "Checks"
+#~ msgstr "Перевірка"
+
+#~ msgid "Careful — asks about every change"
+#~ msgstr "Обережно — питає про кожну зміну"
+
+#~ msgid "Normal — weighs itself whether to ask"
+#~ msgstr "Звичайно — сам зважує, чи питати"
+
+#~ msgid "Auto — asks nothing"
+#~ msgstr "Авто — не питає нічого"
+
+#~ msgid "unknown agent {kind}"
+#~ msgstr "невідомий агент {kind}"
+
+#~ msgid "no agent {kind}: {binary} not found — set the path in the settings"
+#~ msgstr "агента {kind} немає: {binary} не знайдено — задай шлях у налаштуваннях"
+
+#~ msgid "agent {kind} is not in the table"
+#~ msgstr "агента {kind} немає в таблиці"
+
+#~ msgid "no agent found — see ⚙"
+#~ msgstr "агента не знайдено — глянь ⚙"
+
+#~ msgid "Take work"
+#~ msgstr "Брати справи"
+
+#~ msgid "Mode"
+#~ msgstr "Режим"
+
+#~ msgid "Agent"
+#~ msgstr "Агент"
+
+#~ msgid "not ready"
+#~ msgstr "не готові"
+
+#~ msgid "Price"
+#~ msgstr "Ціна"
+
+#~ msgid "Plan"
+#~ msgstr "План"
+
+#~ msgid "Agent's sessions"
+#~ msgstr "Сесії агента"
+
+#~ msgid "Terminal"
+#~ msgstr "Термінал"
+
+#~ msgid "no omp: set the path in the settings"
+#~ msgstr "немає omp: задай шлях у налаштуваннях"
+
+#~ msgid "paste the key"
+#~ msgstr "вставити ключ"
+
+#~ msgid "Signed in."
+#~ msgstr "Увійшов."
+
+#~ msgid "Not signed in:"
+#~ msgstr "Не вдалося увійти:"
+
+#~ msgid "pick a provider first"
+#~ msgstr "спершу оберіть провайдера"
+
+#~ msgid "signing in…"
+#~ msgstr "вхід…"
+
+#~ msgid "will apply the settings once free"
+#~ msgstr "застосую налаштування, щойно звільнюсь"
+
+#~ msgid "hands: {name}"
+#~ msgstr "руки: {name}"
+
+#~ msgid "no agent: {binary} not found"
+#~ msgstr "немає агента: {binary} не знайдено"
+
+#~ msgid "agent's home: {where}"
+#~ msgstr "дім агента: {where}"
+
+#~ msgid "no key {name}; known: {known}"
+#~ msgstr "не знаю ключа {name}; відомі: {known}"
+
+#~ msgid "{name} (not shown): "
+#~ msgstr "{name} (не показується): "
+
+#~ msgid "nothing entered — not saved"
+#~ msgstr "нічого не введено — не збережено"
+
+#~ msgid "{name} is saved on {host}. The hands take it when they start again: after any change in ⚙ or a restart."
+#~ msgstr "{name} збережено на {host}. Руки візьмуть його, коли почнуть знову: після будь-якої зміни в ⚙ або перезапуску."
+
+#~ msgid "save the agent's token on this machine"
+#~ msgstr "зберегти токен агента на цій машині"
+
+#~ msgid "sign the agent in to its own home"
+#~ msgstr "увійти агенту в його власний дім"
+
+#~ msgid "hands: new settings, starting again"
+#~ msgstr "руки: нові налаштування, починаю знову"
+
+#~ msgid "change the file"
+#~ msgstr "змінити файл"
+
+#~ msgid "delete"
+#~ msgstr "видалити"
+
+#~ msgid "move"
+#~ msgstr "перемістити"
+
+#~ msgid "run the command"
+#~ msgstr "виконати команду"
+
+#~ msgid "agent: {said}"
+#~ msgstr "агент: {said}"
+
+#~ msgid "⋯ working"
+#~ msgstr "⋯ працює"
+
+#~ msgid "──── new work ────"
+#~ msgstr "──── нова справа ────"
+
+#~ msgid "the judge weighs: "
+#~ msgstr "суддя зважує: "
+
+#~ msgid "waiting for leave: "
+#~ msgstr "чекає дозволу: "
+
+#~ msgid "  ✓ by itself: {why}"
+#~ msgstr "  ✓ сам: {why}"
+
+#~ msgid " (asking, because {why})"
+#~ msgstr " (питаю, бо {why})"
+
+#~ msgid "  ? allow: {what}{reason} → {answer}"
+#~ msgstr "  ? дозволити: {what}{reason} → {answer}"
+
+#~ msgid "yes"
+#~ msgstr "так"
+
+#~ msgid "no"
+#~ msgstr "ні"
+
+#~ msgid "■ stopped"
+#~ msgstr "■ зупинено"
+
+#~ msgid "  … {n} more lines"
+#~ msgstr "  … ще {n} рядків"
 

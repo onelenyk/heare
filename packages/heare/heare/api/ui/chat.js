@@ -72,6 +72,20 @@ document.addEventListener("click", ev => {
   }
 });
 
+document.addEventListener("click", ev => {
+  const button = ev.target.closest("[data-copy-reply]");
+  if (!button) return;
+  const text = button.dataset.text || "";
+  const done = () => {
+    const old = button.textContent;
+    button.textContent = tr("Copied");
+    setTimeout(() => { button.textContent = old; }, 1200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => {});
+  }
+});
+
 export const NOW = {idle: tr("waiting"), hearing: tr("listening to you"), thinking: tr("thinking"), speaking: tr("speaking")};
 const VIA = {voice: tr("by voice"), text: tr("by text"), screen: ""};
 export const WHY = {busy: tr("was busy"), "chose silence": tr("chose not to answer"), playing: tr("something is playing, and no one called it")};
@@ -358,6 +372,116 @@ function toolRowEl(s, pending = false) {
   );
   return row;
 }
+function toolName(name) {
+  return String(name || "tool")
+    .replace(/^mcp__[^_]+__/, "")
+    .replace(/__/g, ".")
+    .replace(/_/g, " ");
+}
+
+function toolArg(s) {
+  const a = s.arguments || {};
+  const raw = a.command || a.path || a.query || a.text || a.task || a.url || a.target ||
+    (a.part && a.skill ? `${a.part}.${a.skill}` : "") || "";
+  const text = String(raw).replace(/\s+/g, " ").trim();
+  return text.length > 64 ? text.slice(0, 61).trimEnd() + "…" : text;
+}
+
+function formatMs(ms) {
+  const value = Number(ms);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  if (value < 1000) return `${Math.round(value)}ms`;
+  const seconds = value / 1000;
+  return seconds < 10 ? `${seconds.toFixed(1)}s` : `${Math.round(seconds)}s`;
+}
+
+function traceOf(m) {
+  if (Array.isArray(m.trace) && m.trace.length) return m.trace;
+  const items = [];
+  if (m.thinking) items.push({kind: "thinking", text: m.thinking});
+  for (const step of (m.steps || [])) items.push({kind: "tool", ...step});
+  return items;
+}
+
+function workLabel(items) {
+  const tools = items.filter(item => item.kind === "tool");
+  const timed = items.filter(item => Number.isFinite(Number(item.at)));
+  let duration = "";
+  if (timed.length) {
+    const first = Math.min(...timed.map(item => Number(item.at)));
+    const lastItem = timed[timed.length - 1];
+    const end = Number(lastItem.at) + (Number(lastItem.ms) || 0) / 1000;
+    duration = formatMs((end - first) * 1000);
+  }
+  if (!duration) {
+    duration = tools.reduce((sum, item) => sum + (Number(item.ms) || 0), 0)
+      ? formatMs(tools.reduce((sum, item) => sum + (Number(item.ms) || 0), 0))
+      : "";
+  }
+  const label = duration ? tr("worked for {s}", {s: duration}) : tr("thinking");
+  return tools.length ? `${label} · ${tools.length} ${tr("steps")}` : label;
+}
+
+function diffEl(text) {
+  const pre = el("pre", "tool-diff");
+  for (const line of String(text || "").split("\n")) {
+    const cls = line.startsWith("+") && !line.startsWith("+++") ? "add" :
+      line.startsWith("-") && !line.startsWith("---") ? "del" :
+      line.startsWith("@@") ? "hunk" : "ctx";
+    pre.append(el("span", "diff-" + cls, line + "\n"));
+  }
+  return pre;
+}
+
+function toolCardEl(s) {
+  const card = el("details", "tool-card" + (s.ok === false ? " failed" : ""));
+  const head = el("summary", "tool-card-head");
+  const arg = toolArg(s);
+  head.append(
+    el("span", "tool-ico", "⚙"),
+    el("span", "tool-name", toolName(s.name)),
+  );
+  if (arg) head.append(el("span", "tool-arg", arg));
+  head.append(el("span", "tool-state", s.ok === false ? "✕" : (s.result === undefined ? "·" : "✓")));
+  const ms = formatMs(s.ms);
+  if (ms) head.append(el("span", "tool-ms", ms));
+  if (s.exit_code !== undefined && s.exit_code !== null) head.append(el("span", "tool-ms", `exit ${s.exit_code}`));
+  card.append(head);
+  const body = el("div", "tool-card-body");
+  if (s.arguments && Object.keys(s.arguments).length) {
+    const args = el("pre", "tool-args");
+    args.textContent = JSON.stringify(s.arguments, null, 2);
+    body.append(args);
+  }
+  if (s.result !== undefined && String(s.result).trim()) {
+    const text = String(s.result);
+    body.append(/^(?:diff --git|@@ )/m.test(text) ? diffEl(text) : el("pre", "tool-result", text));
+  }
+  if (body.childElementCount) card.append(body);
+  return card;
+}
+
+function traceEl(m) {
+  const items = traceOf(m);
+  if (!items.length) return null;
+  const log = el("details", "worklog");
+  const head = el("summary", "worklog-head");
+  head.append(el("span", "worklog-label", workLabel(items)));
+  log.append(head);
+  const body = el("div", "worklog-body");
+  for (const item of items) {
+    if (item.kind === "thinking" && item.text) {
+      const det = el("details", "think-pill trace-think");
+      det.append(thinkSummaryEl(item.text), el("pre", "think-pre", item.text.trim()));
+      body.append(det);
+    } else if (item.kind === "tool") {
+      body.append(toolCardEl(item));
+    }
+  }
+  if (body.childElementCount) log.append(body);
+  return log;
+}
+
 export function msgEl(m) {
   const wrap = el("div", "msg " + (m.who === "me" ? "me" : "it") + (m.wide ? " wide" : "") + (deps.isPinned(m.id) ? " pinned" : ""));
   wrap.dataset.mid = m.id;
@@ -386,35 +510,21 @@ export function msgEl(m) {
     meta.append(w);
   }
   const content = el("div", "content");
-  const hasTrace = Array.isArray(m.trace) && m.trace.length > 0;
-  const hasSteps = Array.isArray(m.steps) && m.steps.length > 0;
-  if (hasTrace || m.thinking || hasSteps) {
-    const stack = el("div", "o2-stack");
-    if (hasTrace) {
-      for (const item of m.trace) {
-        if (item.kind === "thinking" && item.text) {
-          const det = el("details", "think-pill");
-          det.append(thinkSummaryEl(item.text), el("pre", "think-pre", item.text.trim()));
-          stack.append(det);
-        } else if (item.kind === "tool") {
-          stack.append(toolRowEl(item, false));
-        }
-      }
-    } else {
-      if (m.thinking) {
-        const det = el("details", "think-pill");
-        det.append(thinkSummaryEl(m.thinking), el("pre", "think-pre", m.thinking));
-        stack.append(det);
-      }
-      if (hasSteps) {
-        for (const s of m.steps) stack.append(toolRowEl(s, false));
-      }
-    }
-    content.append(stack);
-  }
+  const trace = traceEl(m);
+  if (trace) content.append(trace);
   const body = el("div", "");
   body.innerHTML = renderContent(m);
   while (body.firstChild) content.append(body.firstChild);
+  if (m.who !== "me" && m.text) {
+    const actions = el("div", "msg-actions");
+    const copy = el("button", "msg-action", tr("Copy"));
+    copy.type = "button";
+    copy.dataset.copyReply = "1";
+    copy.dataset.text = m.text;
+    copy.title = tr("Copy");
+    actions.append(copy);
+    content.append(actions);
+  }
   wrap.append(meta, content);
   return wrap;
 }

@@ -229,3 +229,23 @@ def test_for_model_sees_only_text_and_the_turns_count_only_text(tmp_path):
     sessions.add(session, "user", "слово")
     assert [turn["content"] for turn in sessions.for_model(session)] == ["слово"]
     assert sessions.listed()[0]["turns"] == 1
+
+
+class _Sink:
+    async def keep(self, *args, **kwargs):
+        return None
+
+
+async def test_a_tool_result_and_its_clock_stay_with_the_step(tmp_path):
+    sessions = Sessions(tmp_path)
+    session = sessions.new()
+    kept = Kept(_Sink(), sessions)
+    kept.note_thinking("plan the change")
+    kept.note_step("run", {"command": "pytest -q"})
+    kept.note_result("run", False, 12.5, "exit 1")
+    await kept.keep("assistant", "done", "screen")
+    trace = sessions.read(session)[0]["trace"]
+    assert trace[0]["kind"] == "thinking" and "at" in trace[0]
+    assert trace[1]["kind"] == "tool" and trace[1]["arguments"]["command"] == "pytest -q"
+    assert trace[1]["ok"] is False and trace[1]["ms"] == 12.5
+    assert trace[1]["result"] == "exit 1"

@@ -814,11 +814,18 @@ class Core:
             self.state.emit("cannot", what=name, why="no such verb")
             return _("I do not know that action.")
         self.state.emit("verb", name=name, arguments=arguments)
+        started = time.monotonic()
         try:
-            return await found[1](arguments)
+            result, ok = await found[1](arguments), True
         except Exception:
             logger.exception("verb %s failed: %.200s", name, arguments)
-            return _("That did not work. Try again.")
+            result, ok = _("That did not work. Try again."), False
+        self.state.emit(
+            "verb_result", name=name, arguments=arguments, ok=ok,
+            ms=round((time.monotonic() - started) * 1000.0, 1),
+            result=str(result)[:4000],
+        )
+        return result
 
     # -- work -------------------------------------------------------------
 

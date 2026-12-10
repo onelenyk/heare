@@ -318,12 +318,22 @@ class Kept:
         if self._pending_trace and self._pending_trace[-1].get("kind") == "thinking":
             self._pending_trace[-1]["text"] += text
         else:
-            self._pending_trace.append({"kind": "thinking", "text": text})
+            self._pending_trace.append({"kind": "thinking", "text": text, "at": time.time()})
 
     def note_step(self, name: str, arguments: dict) -> None:
         if not name:
             return
-        self._pending_trace.append({"kind": "tool", "name": name, "arguments": arguments})
+        self._pending_trace.append({
+            "kind": "tool", "name": name, "arguments": arguments, "at": time.time(),
+        })
+
+    def note_result(self, name: str, ok: bool, ms: float, result: str) -> None:
+        """Attach the answer and the clock to the last matching tool."""
+        for item in reversed(self._pending_trace):
+            if (item.get("kind") == "tool" and item.get("name") == name
+                    and "result" not in item):
+                item.update(ok=bool(ok), ms=float(ms), result=str(result)[:4000])
+                return
 
     def __getattr__(self, name: str) -> object:
         return getattr(self._memory, name)
