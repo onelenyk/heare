@@ -14,7 +14,7 @@ make live         # check, зібрати й поставити застосун
 make rollback     # назад до попереднього релізу
 make e2e-dist     # встановлення, оновлення й видалення в пісочниці поруч із живим
 make soak N=…     # іспит годинника: N кіл (типово 1)
-make bench        # стенд рук і тіл (tests/heare/test_bench.py)
+make bench        # стенд рук і тіл (tests/heare/test_e2e_mcp.py)
 make eval-route   # який виконавець дістає фразу: живий heare, справжня модель
 make i18n         # зібрати каталог мов; make i18n-check — перевірити
 make prompt       # системний промпт, який живий мозок дає моделі зараз

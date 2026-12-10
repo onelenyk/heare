@@ -26,6 +26,8 @@ import re
 from pathlib import Path
 
 EFFECTS = ("read", "harmless", "change")
+TIERS = ("read", "write", "exec")
+APPROVALS = ("brain", "part", "none")
 MAX_SKILLS = 32
 MAX_ABOUT = 300
 MAX_PARAMS = 4096
@@ -65,6 +67,17 @@ def checked(raw: object) -> list[dict]:
             continue
         kept = {"name": name, "about": about.strip()[:MAX_ABOUT],
                 "params": params, "effect": skill["effect"]}
+        # What the call does and who asks: the brain reads both as they came.
+        tier = skill.get("tier")
+        if tier is not None:
+            if not isinstance(tier, str) or tier not in TIERS:
+                continue
+            kept["tier"] = tier
+        approval = skill.get("approval")
+        if approval is not None:
+            if not isinstance(approval, str) or approval not in APPROVALS:
+                continue
+            kept["approval"] = approval
         within = _within(skill.get("within"))
         if within is False:
             continue

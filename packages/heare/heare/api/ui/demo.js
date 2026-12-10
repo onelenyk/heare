@@ -347,7 +347,7 @@ export function demo(ctx) {
   $("session").textContent = tr("replies: {n}", {n: 6});
   ctx.feedClear();
   DEMO_FEED.forEach(m => ctx.feedAppend(ctx.msgEl(m)));
-  ctx.feedToEnd();
+  ctx.feedToEnd(true);
   ctx.parts(DEMO_BODIES);
   ctx.dockRender();
   ctx.show();
@@ -369,6 +369,6 @@ export function demoSession(id, ctx) {
   }
   ctx.feedClear();
   found.messages.forEach(m => ctx.feedAppend(ctx.msgEl(m)));
-  ctx.feedToEnd();
+  ctx.feedToEnd(true);
   initGames();
 }

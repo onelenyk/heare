@@ -1,4 +1,4 @@
-.PHONY: help brain chat voice keeper test bench eval-route panel-preview panel-test panel-smoke panel-deploy coverage typecheck lint format check quality eval-review eval-judge eval-voice latency fact-e2e clean app live rollback releases release soak e2e-dist prompt i18n i18n-check
+.PHONY: help brain chat voice keeper test bench eval-route panel-preview panel-test panel-smoke panel-deploy coverage voice-coverage typecheck lint format check quality eval-review eval-judge eval-voice latency fact-e2e clean app live rollback releases release soak e2e-dist prompt i18n i18n-check
 
 help:
 	@echo "heare — the app (heare/), the tests (tests/heare/)"
@@ -51,7 +51,7 @@ panel-test:
 # The hands and the bodies on a bench: a real brain on a temporary home,
 # native hands and virtual boards over 127.0.0.1, scripted models.
 bench:
-	uv run pytest tests/heare/test_bench.py -v
+	uv run pytest tests/heare/test_e2e_mcp.py -v
 
 # Which hands each phrase reaches, and how fast: the live heare, the real model.
 eval-route:
@@ -76,6 +76,10 @@ panel-deploy:
 coverage:
 	uv run pytest tests/heare -q --cov=heare --cov-report=term-missing --cov-fail-under=80
 
+voice-coverage:
+	COVERAGE_FILE=.coverage.voice uv run coverage run --rcfile=scripts/voice_coverage.ini -m pytest tests/heare/test_voice_routing.py -q
+	COVERAGE_FILE=.coverage.voice uv run coverage report --rcfile=scripts/voice_coverage.ini
+
 typecheck:
 	uv run mypy
 
@@ -87,7 +91,7 @@ format:
 
 check: lint test panel-test i18n-check
 
-quality: check coverage typecheck
+quality: check coverage typecheck voice-coverage
 
 # Not part of check: a real model, real keys, real cost. The quality gate
 # for the daily review prompt.

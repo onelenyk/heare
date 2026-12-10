@@ -13,13 +13,34 @@ that is an input, an output, or both.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import AsyncIterator, Awaitable, Callable, Protocol
 
+from heare.core.i18n import _
+
 # The version of the wire a part and the brain speak. Both ends read it from
 # here, so they cannot disagree about which number is theirs.
 PROTOCOL = 2
+
+# What a yes may never keep: keys, secrets and the machine's trust store.
+_RESTRICTED = re.compile(
+    r"(?:^|[\s/\\'\"=:(])(?:\.ssh(?:[/\\\s'\"):]|$)|\.env(?:\.[\w.-]+)?(?:$|[\s'\"):,])|"
+    r"id_rsa(?:$|[\s'\".,):])|\.aws(?:[/\\\s'\"):]|$)|\.gnupg(?:[/\\\s'\"):]|$))|"
+    r"\.heare[/\\]machine(?:$|[/\\\s'\".,):])|keychain", re.IGNORECASE)
+
+
+def restricted(detail: str) -> bool:
+    """Whether a detail touches a path that is always asked and never kept."""
+    return bool(_RESTRICTED.search(detail))
+
+
+def public_result(arguments: object, result: object) -> str:
+    """What may stay in the trace: secrets are replaced, the model still sees them."""
+    if restricted(str(arguments)):
+        return _("redacted: secret material was not kept")
+    return str(result)[:4000]
 
 
 @dataclass(frozen=True)
@@ -241,6 +262,8 @@ class Task:
     explicit: bool = False
     verb: str = ""  # an order a hand knows by name, not a sentence to route
     session: str = ""  # which of its sessions a hand should go on with
+    run_id: str = ""  # the part's own name for this run
+    plan: str = ""  # the run's plan, one step a line
 
     def view(self) -> dict:
         return {
@@ -248,6 +271,7 @@ class Task:
             "status": self.status, "step": self.step, "result": self.result,
             "allowed": self.allowed, "follows": self.follows,
             "started": self.started, "ended": self.ended,
+            "run_id": self.run_id, "plan": self.plan,
         }
 
 
@@ -260,10 +284,41 @@ class Permission:
     executor: str
     what: str
     why: str = ""  # the gate's reason for asking, when it was the gate
+    # The exact thing being allowed, and how much it can touch: never empty
+    # for a write or an exec.
+    detail: str = ""
+    tier: str = "write"
 
     def view(self) -> dict:
         return {"id": self.id, "task": self.task, "executor": self.executor,
-                "what": self.what, "why": self.why}
+                "what": self.what, "why": self.why,
+                "detail": self.detail, "tier": self.tier}
+
+
+# What a permission may touch, and how long a yes lasts. The words the wire,
+# the core and the page all agree on.
+TIERS = ("read", "write", "exec")
+SCOPES = ("once", "task", "session")
+_KIND_TIERS = {"read": "read", "change": "write", "exec": "exec"}
+
+
+def tier_for(kind: str, tier: str = "") -> str:
+    """The tier of an action, from an explicit tier or the older kind."""
+    if tier in TIERS:
+        return tier
+    return _KIND_TIERS.get(kind, "write")
+
+
+def ask_detail(tier: str, what: str, detail: str = "") -> str:
+    """The exact thing being allowed; a write or exec never asks blank."""
+    if detail:
+        return detail
+    return what if tier in ("write", "exec") else ""
+
+
+def grant_key(executor: str, tier: str, what: str, detail: str = "") -> str:
+    """One session-wide yes, for one executor, tier and exact action."""
+    return f"{executor}|{tier}|{what}|{detail}"
 
 
 @dataclass

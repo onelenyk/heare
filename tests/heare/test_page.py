@@ -251,6 +251,15 @@ def test_what_waits_is_a_card_at_the_foot_of_the_feed():
     assert "#hold { display:grid;" in STYLE
 
 
+def test_a_running_task_shows_its_run_plan_and_a_way_to_steer_it():
+    card = SCRIPT.split("function taskCard(t)")[1].split("function intentCard")[0]
+    assert "t.run_id" in card and 'tr("run {id}"' in card
+    assert "t.plan" in card and 'el("details"' in card and 'tr("plan")' in card
+    assert "tasks/${t.id}/steer" in card and "body: {text}" in card
+    assert 'tr("Steer this run…")' in card and 'tr("steer")' in card
+    assert 'tr("stop")' in card and "tasks/${t.id}/stop" in card
+
+
 def test_a_message_with_a_script_runs_in_a_sealed_frame():
     """The page cannot run a card's script where it stands; a card that
     carries one is a sealed frame of its own, sized by its bridge."""
@@ -288,3 +297,19 @@ def test_a_saved_key_refills_the_providers_without_reopening():
     assert "function fillProviders()" in SCRIPT
     save = SCRIPT.split('$("save-key").onclick')[1].split('$("lang").value')[0]
     assert "refresh().then" in save and "fillProviders()" in save
+
+
+def test_the_permission_card_shows_detail_and_tier_with_all_four_answers():
+    card = SCRIPT.split("function permissionCard(permission)")[1].split("function approvalCard")[0]
+    assert "permission.detail" in card and "permission.tier" in card
+    for words in ("Allow once", "Allow for this task", "Allow for this session", "Deny"):
+        assert f'tr("{words}")' in card
+    for scope in ("once", "task", "session"):
+        assert f'answer(true, "{scope}")' in card
+    assert 'answer(false, "once")' in card
+
+
+def test_the_permission_card_still_answers_an_old_payload():
+    card = SCRIPT.split("function permissionCard(permission)")[1].split("function approvalCard")[0]
+    assert 'tr("Allow")' in card and 'tr("Not now")' in card
+    assert "} else {" in card

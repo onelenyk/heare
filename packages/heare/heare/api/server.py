@@ -38,6 +38,7 @@ from heare.api.routes_mind import register_mind_routes
 from heare.api.routes_sessions import register_session_routes
 from heare.api.update import Updates
 from heare.core import PROTOCOL, Core, Event, Message
+from heare.core.forms import SCOPES, ask_detail, tier_for
 from heare import words
 from heare.api import auth
 from heare.api import notify
@@ -129,6 +130,8 @@ REMOTE_WINDOW_ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/api/intents/\d+/drop$")),
     ("POST", re.compile(r"^/api/stop$")),
     ("POST", re.compile(r"^/api/tasks/\d+/stop$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/steer$")),
+    ("POST", re.compile(r"^/api/tasks/\d+/interrupt$")),
     ("POST", re.compile(r"^/api/permission/\d+$")),
     ("POST", re.compile(r"^/api/answer/\d+$")),
     ("POST", re.compile(r"^/api/mind/journal/forget$")),
@@ -643,6 +646,16 @@ def build(core: Core, settings: Any, vitals: Any = None,
                             dict(event.data.get("arguments") or {}),
                         )
                     continue
+                if event.kind == "verb_result":
+                    if kept is not None:
+                        kept.note_result(
+                            str(event.data.get("name") or ""),
+                            dict(event.data.get("arguments") or {}),
+                            bool(event.data.get("ok")),
+                            float(event.data.get("ms") or 0.0),
+                            str(event.data.get("result") or ""),
+                        )
+                    continue
                 if event.kind != "task":
                     continue
                 task = event.data["id"]
@@ -1139,6 +1152,15 @@ def build(core: Core, settings: Any, vitals: Any = None,
                 registry.left(who)
         return response
 
+    def context_usage() -> dict:
+        turn = core.last_context or {}
+        if not turn:
+            return {"tokens": 0, "limit": int(settings.context_tokens)}
+        raw = json.dumps([turn.get("messages") or [], turn.get("verbs") or []],
+                         ensure_ascii=False)
+        return {"tokens": max(0, len(raw) // 4),
+                "limit": int(settings.context_tokens)}
+
     async def state(request: web.Request) -> web.Response:
         about: dict = {}
         if vitals is not None:
@@ -1148,7 +1170,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
                 about = {"error": str(exc)}
         return web.json_response({
             **core.state.snapshot(), "controls": core.controls(),
-            "model": about, "session": tally.read(), "bodies": bodies,
+            "model": about, "session": tally.read(), "context": context_usage(),
+            "bodies": bodies,
             "running": build_info, "update": updates.state,
         })
 
@@ -1235,6 +1258,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
             pid, job_id, str(data.get("request") or ""),
             str(data.get("status") or "running"),
             str(data.get("result") or ""), str(data.get("step") or ""),
+            str(data.get("run") or ""), str(data.get("plan") or ""),
         )
         return web.json_response({"ok": True, "job": task_id})
 
@@ -1250,11 +1274,19 @@ def build(core: Core, settings: Any, vitals: Any = None,
         data = await body(request)
         pid = str(request.get("part") or data.get("part") or "")
         job_id = int(data.get("job") or 0)
+        what = str(data.get("what") or "")
+        kind = str(data.get("kind") or "change")
+        scope = str(data.get("scope") or "once")
+        scope = scope if scope in SCOPES else "once"
+        tier = tier_for(kind, str(data.get("tier") or ""))
+        detail = ask_detail(tier, what, str(data.get("detail") or "")[:4000])
         allow, by, why = await core.ask_skill_permission(
-            pid, job_id, str(data.get("what") or ""),
-            str(data.get("kind") or "change"), str(data.get("detail") or "")[:4000],
+            pid, job_id, what, kind, detail, scope=scope, tier=tier,
         )
-        return web.json_response({"allow": bool(allow), "by": by, "why": why})
+        return web.json_response({
+            "allow": bool(allow), "by": by, "why": why,
+            "tier": tier, "detail": detail, "scope": scope,
+        })
 
     async def skill_ask(request: web.Request) -> web.Response:
         data = await body(request)
@@ -1279,7 +1311,18 @@ def build(core: Core, settings: Any, vitals: Any = None,
         return web.json_response(core.state.snapshot()["tasks"])
 
     async def stop_task(request: web.Request) -> web.Response:
-        return web.json_response({"stopped": core.stop_task(int(request.match_info["id"]))})
+        stopped = await core.stop_task(int(request.match_info["id"]))
+        return web.json_response({"stopped": stopped})
+
+    async def steer_task(request: web.Request) -> web.Response:
+        data = await body(request)
+        steered = await core.steer_task(
+            int(request.match_info["id"]), str(data.get("text") or ""))
+        return web.json_response({"steered": steered})
+
+    async def interrupt_task(request: web.Request) -> web.Response:
+        interrupted = await core.interrupt_task(int(request.match_info["id"]))
+        return web.json_response({"interrupted": interrupted})
 
     async def answer(request: web.Request) -> web.Response:
         """The person's words for an executor's open question."""
@@ -1288,12 +1331,14 @@ def build(core: Core, settings: Any, vitals: Any = None,
         return web.json_response({"ok": bool(ok)})
 
     async def permit(request: web.Request) -> web.Response:
-        allow = bool((await body(request)).get("allow"))
+        data = await body(request)
+        allow = bool(data.get("allow"))
         if request.get("part") and not allow:
             # A button can say yes; no is the person's, by voice or page.
             raise web.HTTPForbidden(text="a part only says yes")
+        scope = "once" if request.get("part") else str(data.get("scope") or "once")
         return web.json_response(
-            {"answered": core.permit(int(request.match_info["id"]), allow)}
+            {"answered": core.permit(int(request.match_info["id"]), allow, scope)}
         )
 
     # -- settings and keys ------------------------------------------------
@@ -1472,6 +1517,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.post("/api/stop", stop),
         web.get("/api/tasks", tasks),
         web.post("/api/tasks/{id:\\d+}/stop", stop_task),
+        web.post("/api/tasks/{id:\\d+}/steer", steer_task),
+        web.post("/api/tasks/{id:\\d+}/interrupt", interrupt_task),
         web.post("/api/permission/{id:\\d+}", permit),
         web.post("/api/answer/{id:\\d+}", answer),
         web.get("/api/settings", get_settings),

@@ -40,3 +40,6 @@ apps/mac/.cache/
 .scratch-home/
 packages/heare-core/heare/core/locale/heare.pot
 reports/
+
+# voice-only coverage run
+.coverage.voice

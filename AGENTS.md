@@ -1,8 +1,7 @@
 # heare
 
 macOS voice assistant: it listens, decides when to answer, and acts
-through an agent (omp, over its stdio RPC) without blocking the
-conversation.
+through its own native tools without blocking the conversation.
 The app is four distributions under `packages/` sharing one `heare`
 namespace (`heare`, `heare-hands`, `heare-gateway`, `heare-voice`); the old app that
 lived in `src/` was removed on 18 October 2026 and its last commit is
@@ -113,7 +112,6 @@ deploys nothing; a tag always builds the client release.
 Parts — separate processes that knock and wait for approval on the page:
 
 ```bash
-uv run heare-cli-hands     # руки через агентний CLI (omp)
 uv run heare-native-hands  # термінал на цій машині й тіла, без агента
 uv run heare-bodies        # що вміють тіла; один скіл однієї частини
 uv run heare-eyes
@@ -133,10 +131,8 @@ model — and are excluded by default.
 | A spoken sentence becomes a reply | `packages/heare/heare/core/conversation.py` |
 | The door: HTTP, events, page, parts registry | `packages/heare/heare/api/server.py`, `packages/heare/heare/api/page.html` |
 | The canvas & timeline: what the model shows | `packages/heare/heare/api/timeline.py` |
-| Hands: omp, over stdio RPC | `packages/heare-hands/heare/cli_hands.py`, `packages/heare-hands/heare/reach/omp.py`; `docs/product/omp.md`; the agent's way back (`show`) as a host tool (`set_host_tools`), no socket |
-| Native hands: a terminal on this machine, no agent | `packages/heare-hands/heare/native_hands.py` (`run`, `read_file`, `list_dir`, `grep`) |
+| Native hands: a terminal on this machine, no agent | `packages/heare-hands/heare/native_hands.py` (`read_file`, `write_file`, `edit_file`, `run`, `verify`, `review`) |
 | Skills: what a part can do, calls with answers | `packages/heare/heare/api/skills.py`; protocol §6 |
-| Hands' runner: which CLI, sign-in, models | `packages/heare-hands/heare/reach/runner.py` — the hands', never the brain's |
 | How a part lives: knock, key, stream, reports, outliving the brain | `packages/heare/heare/part.py` — `part.live(about, work)`; every part uses it |
 | Which parts the brain knows, trust, presence, who hears what | `packages/heare/heare/api/registry.py` |
 | Gateway: external messaging bridges (Telegram, etc.) | `packages/heare-gateway/heare/gateway_cli.py`, `packages/heare-gateway/heare/gateway/` |
@@ -149,7 +145,7 @@ model — and are excluded by default.
 | Profile, journal, recall, memory CLI | `packages/heare/heare/memory/` |
 | Delivering: branches, images, Coolify, rollback | `docs/deploy.md`, `.github/workflows/ci.yml`, `docker/server.Dockerfile`, `docker/entrypoint.sh` |
 | A release on this Mac | `make live` (`scripts/live.py`); client releases `scripts/release.py`, `docs/product/delivery.md` |
-| The plan & doc index | `docs/README.md`, `docs/architecture.md`, `docs/product/README.md`, `docs/product/next.md`, `docs/product/brain-v2.md`, `docs/product/omp.md`, `docs/product/memory.md` |
+| The plan & doc index | `docs/README.md`, `docs/architecture.md`, `docs/product/README.md`, `docs/product/next.md`, `docs/product/brain-v2.md`, `docs/product/memory.md` |
 | Language: the catalog, the page words, the Mac's | `packages/heare/heare/core/i18n.py`, `packages/heare/heare/words.py`, `apps/mac/Sources/heare/Words.swift`; `docs/product/language.md` |
 | What the voice knows of its body | `packages/heare/heare/reactive/agent/prompt/body.py`; `docs/product/voice-context.md` |
 | The laws | `packages/heare/heare/laws.py`, `docs/laws.md` |
@@ -167,7 +163,7 @@ it.
 Documentation in `docs/` is split into **Stable / Active / Archive** (see `docs/README.md`):
 
 - **Stable core & contracts:** `docs/architecture.md` (canonical stable core & definitions), `docs/laws.md`, `docs/deploy.md`, and stable subsystem contracts in `docs/product/`. Keep them aligned when contracts, boundaries, or CLI behavior change.
-- **Active plans & tracks:** `docs/product/next.md`, `docs/product/brain-v2.md`, `docs/product/omp.md`, `docs/product/observability.md`, `docs/product/delivery.md`, `docs/product/hands-machines.md`, `docs/product/mobile.md`.
+- **Active plans & tracks:** `docs/product/next.md`, `docs/product/brain-v2.md`, `docs/product/observability.md`, `docs/product/delivery.md`, `docs/product/hands-machines.md`, `docs/product/mobile.md`.
 - Before architectural or cross-module changes, check `docs/README.md`, `docs/architecture.md`, and the matching spec in `docs/product/`, plus any local `AGENTS.md` inside the directory you edit (`firmware/`, `docs/`).
 - **Archive & history (frozen):** ignore `docs/archive/` (including `docs/archive/history/`), files marked «Історичний документ», `.omc/`, and `.sisyphus/` as sources of current truth. Session notes and drafts are not committed.
 

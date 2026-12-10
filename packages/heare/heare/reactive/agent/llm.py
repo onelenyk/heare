@@ -33,6 +33,20 @@ class LLMConfig:
     api_style: str = "openai"
 
 
+def provider_chain(settings: object, provider: str | None = None) -> list[str]:
+    """Provider names that have a key, the chosen one first."""
+    from heare.providers import PROVIDERS
+
+    wanted = (provider or getattr(settings, "llm_provider", "") or "deepseek").lower()
+    names = [wanted] + [name for name in PROVIDERS if name != wanted]
+    available = [
+        name for name in names
+        if (cfg := PROVIDERS.get(name)) is not None
+        and getattr(settings, cfg.api_key_attr, None)
+    ]
+    return available or [wanted]
+
+
 def resolve_llm(settings: object, provider: str | None = None) -> LLMConfig:
     """The provider you chose — or the nearest one that can actually answer.
 

@@ -120,6 +120,19 @@ export function vitals(s) {
   drawUpdate(s.update);
   $("up").title = run.commit ? tr("commit {c}", {c: run.commit}) : "";
   $("session").textContent = tr("replies: {n}", {n: t.turns});
+  const ctx = s.context || {}, used = Number(ctx.tokens || 0), limit = Math.max(1, Number(ctx.limit || 0));
+  const pct = ctx.limit ? Math.min(999, Math.round(used / limit * 100)) : 0;
+  const ctxEl = $("status-context"), costEl = $("status-cost");
+  if (ctxEl) {
+    ctxEl.textContent = ctx.limit ? `${pct}%` : "—";
+    ctxEl.title = `${tr("Context")}: ${used} / ${limit || "—"}`;
+    ctxEl.classList.toggle("warn", Boolean(ctx.limit && pct >= 90));
+  }
+  if (costEl) {
+    const cost = Number(t.cost_usd || 0), unpriced = Number(t.unpriced || 0);
+    costEl.textContent = `$${cost.toFixed(4)}${unpriced ? " · ?" : ""}`;
+    costEl.title = unpriced ? tr("{n} unpriced replies", {n: unpriced}) : "$";
+  }
 }
 
 /* ── a newer heare ── */
@@ -284,13 +297,32 @@ function permissionCard(permission) {
   const box = el("div", "ask hold-card");
   box.append(holdTitle(tr("HANDS ASK FOR PERMISSION")),
              el("p", "", tr("{who} wants to: {what}", {who: permission.executor, what: permission.what})));
+  if (permission.tier) box.append(el("p", "why", tr("This is a {tier} action.", {tier: permission.tier})));
+  if (permission.detail) box.append(el("pre", "detail", permission.detail));
   if (permission.why) box.append(el("p", "why", tr("I ask because {why}", {why: permission.why})));
   const acts = el("div", "acts");
-  const yes = el("button", "btn primary", tr("Allow")), no = el("button", "btn", tr("Not now"));
-  yes.type = "button"; no.type = "button";
-  yes.onclick = () => api(`permission/${permission.id}`, {method: "POST", body: {allow: true}});
-  no.onclick = () => api(`permission/${permission.id}`, {method: "POST", body: {allow: false}});
-  acts.append(yes, no);
+  const answer = (allow, scope) => api(`permission/${permission.id}`, {method: "POST", body: {allow, scope}});
+  if (permission.tier) {
+    // A yes lasts as long as the person says: this call, this action for the
+    // task, or every such action for the session weighted by its tier.
+    const once = el("button", "btn primary", tr("Allow once"));
+    const task = el("button", "btn", tr("Allow for this task"));
+    const session = el("button", "btn", tr("Allow for this session"));
+    const no = el("button", "btn", tr("Deny"));
+    for (const b of [once, task, session, no]) b.type = "button";
+    once.onclick = () => answer(true, "once");
+    task.onclick = () => answer(true, "task");
+    session.onclick = () => answer(true, "session");
+    no.onclick = () => answer(false, "once");
+    acts.append(once, task, session, no);
+  } else {
+    // An older card, from a part that does not yet send a tier.
+    const yes = el("button", "btn primary", tr("Allow")), no = el("button", "btn", tr("Not now"));
+    yes.type = "button"; no.type = "button";
+    yes.onclick = () => answer(true, "once");
+    no.onclick = () => answer(false, "once");
+    acts.append(yes, no);
+  }
   box.append(acts);
   return box;
 }
@@ -335,6 +367,7 @@ function taskCard(t) {
   const how = {running: t.step || tr("working"), done: tr("done"), failed: tr("failed"), stopped: tr("stopped")}[t.status];
   const secs = Math.round((t.ended || Date.now() / 1000) - t.started);
   line.append(el("i", "sdot"), el("b", "", t.executor || tr("Hands")), el("span", "", [how, tr("{s} s", {s: secs})].filter(Boolean).join(" · ")));
+  if (t.run_id) line.append(el("span", "", tr("run {id}", {id: t.run_id})));
   if (t.status === "running") {
     const stop = el("button", "mini", tr("stop"));
     stop.type = "button";
@@ -343,6 +376,14 @@ function taskCard(t) {
   }
   card.append(line);
   if (t.request) card.append(el("p", "taskwhat", t.request));
+  if (t.plan) {
+    // A plan is folded: its steps are there when wanted, not before the work.
+    const plan = el("details", "tsteps");
+    plan.append(el("summary", "", tr("plan")));
+    for (const step of String(t.plan).split("\n").map(line => line.trim()).filter(Boolean))
+      plan.append(el("div", "", step));
+    card.append(plan);
+  }
   const logged = stepLog.get(`${t.id}`);
   if (logged && logged.request === t.request) {
     // The title already carries the step in flight; the trail holds the
@@ -354,6 +395,28 @@ function taskCard(t) {
       for (const step of steps) trail.append(el("div", "", `· ${step.step}`));
       card.append(trail);
     }
+  }
+  if (t.status === "running") {
+    const field = el("input");
+    field.placeholder = tr("Steer this run…");
+    field.autocomplete = "off";
+    const steer = el("button", "mini", tr("steer"));
+    steer.type = "button";
+    const send = () => {
+      const text = field.value.trim();
+      if (!text) return;
+      steer.disabled = true;
+      api(`tasks/${t.id}/steer`, {method: "POST", body: {text}}).then(answer => {
+        steer.disabled = false;
+        if (answer && answer.steered) { field.value = ""; toast(tr("Steered.")); }
+        else toast(tr("That run could not be steered."));
+      }).catch(() => { steer.disabled = false; toast(tr("That run could not be steered.")); });
+    };
+    steer.onclick = send;
+    field.onkeydown = e => { if (e.key === "Enter") send(); };
+    const row = el("div", "pair");
+    row.append(field, steer);
+    card.append(row);
   }
   return card;
 }
@@ -388,7 +451,7 @@ function renderHold(jump = false) {
   hold.replaceChildren(...parts);
   hold.hidden = !parts.length;
   holdShow();
-  if (jump) deps.feedToEnd();
+  if (jump) deps.feedToEnd(true);
 }
 export function drawIntents() { renderHold(); }
 const heldNow = () => api("intents")

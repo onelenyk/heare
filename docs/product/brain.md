@@ -25,7 +25,7 @@
 - `Desk` — інтерфейс кроків, дозволів і запитань для виконавця (раніше `hand.py`);
 - `Gate` і `Delegator` — оцінка ризику дій та маршрутизація/підсумки справ.
 
-Ядро (`heare.core`) не знає, що стоїть за цими протоколами: мікрофон, конкретний LLM-провайдер чи `omp`.
+Ядро (`heare.core`) не знає, що стоїть за цими протоколами: мікрофон, конкретний LLM-провайдер.
 
 ## Зовнішній контракт (через двері)
 
@@ -44,7 +44,7 @@
 - **[`heare-memory`](../../packages/heare/heare/memory/)** — єдине SQLite-сховище, FTS5-пошук, факти, профіль і журнал;
 - **[`heare-brain`](../../packages/heare/heare/)** — когнітивна збірка: [`reactive/`](../../packages/heare/heare/reactive/) (тонкий LangGraph-агент, `Toolbox`, `Router`, системний промпт, мовні правила), [`proactive/`](../../packages/heare/heare/proactive/) (`Attention`, `Engine`, `MergeGate`, `Critic`, `Intents`) та [`sleep.py`](../../packages/heare/heare/sleep.py). Деталі еволюції цього шару — у [brain-v2.md](brain-v2.md).
 
-Частини (`heare-voice`, `heare-eyes`, `heare-cli-hands`, `heare-native-hands`, `heare-chat`, `heare-gateway`, `heare-sources`) підключаються ззовні як окремі процеси. Мозок не тримає дочірніх процесів частин і не імпортує їх; межі автоматично охороняє [`test_dependencies.py`](../../tests/heare/test_dependencies.py).
+Частини (`heare-voice`, `heare-eyes`, `heare-native-hands`, `heare-chat`, `heare-gateway`, `heare-sources`) підключаються ззовні як окремі процеси. Мозок не тримає дочірніх процесів частин і не імпортує їх; межі автоматично охороняє [`test_dependencies.py`](../../tests/heare/test_dependencies.py).
 
 ## Розгортання, довіра й стан
 

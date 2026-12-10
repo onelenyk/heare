@@ -10,9 +10,12 @@ from __future__ import annotations
 import asyncio
 import time
 
-from heare.core import FAILURE_LINE, Core, Message
+import pytest
+
+from heare.core import FAILURE_LINE, Core, Message, Permission, Task
 from heare.core.i18n import _ as said_as
 from heare.core.conversation import CONTEXTS_KEPT, HISTORY_TURNS
+from heare.core.forms import grant_key, restricted
 from heare.core.state import State
 from heare.reactive.agent.language import uk
 from heare.memory.book import Book
@@ -494,6 +497,80 @@ async def test_stop_is_heard_without_asking_the_model():
     await room.close()
 
 
+async def test_stop_all_asks_the_part_that_owns_each_running_task():
+    from heare.core.forms import Task
+
+    room = await open_room()
+    task = Task(id=3, request="fix", executor="hands@host", status="running")
+    room.core.state.tasks[3] = task
+    called: list[int] = []
+
+    class Tools:
+        async def cancel(self, found):
+            called.append(found.id)
+            return True
+
+    room.core._tools = Tools()
+
+    assert await room.core.stop_all() == 1
+    assert called == [3]
+    assert task.status == "stopped"
+    await room.close()
+
+
+async def test_a_task_carries_its_run_and_plan_into_the_view_and_the_known_record():
+    room = await open_room()
+    plan = "\n".join(f"step {i}" for i in range(8))
+    task_id = room.core.report_skill_task(
+        "omp@mac", None, "fix the tests", "running",
+        step="editing", run="run-7", plan=plan)
+    task = room.core.state.tasks[task_id]
+
+    assert (task.run_id, task.plan) == ("run-7", plan)
+    assert task.view()["run_id"] == "run-7" and task.view()["plan"] == plan
+    known = room.core._known()
+    assert "run-7" in known
+    for step in (0, 5):
+        assert f"step {step}" in known
+    assert "step 6" not in known
+
+    room.core.report_skill_task("omp@mac", task_id, "fix the tests", "stopped",
+                                result="done")
+    assert task.status == "stopped"
+    assert (task.run_id, task.plan) == ("run-7", plan)
+    await room.close()
+
+
+async def test_core_steers_and_interrupts_through_the_part_that_owns_the_task():
+    from heare.core.forms import Task
+
+    room = await open_room()
+    task = Task(id=11, request="fix", executor="hands@host", status="running")
+    room.core.state.tasks[11] = task
+    called: list[tuple] = []
+
+    class Tools:
+        async def steer(self, found, text):
+            called.append(("steer", found.id, text))
+            return True
+
+        async def interrupt(self, found):
+            called.append(("interrupt", found.id))
+            return True
+
+    room.core._tools = Tools()
+
+    assert await room.core.steer_task(11, "focus on the failing test") is True
+    assert task.status == "running"
+    assert await room.core.interrupt_task(11) is True
+    assert called == [("steer", 11, "focus on the failing test"),
+                      ("interrupt", 11)]
+    assert task.status == "stopped"
+    assert await room.core.steer_task(99, "nobody") is False
+    assert await room.core.interrupt_task(99) is False
+    await room.close()
+
+
 def test_two_channels_keep_their_own_facts_and_the_newest_wins():
     state = State()
     assert state.note("eyes", "playing", ["Music"]) is True
@@ -523,4 +600,217 @@ async def test_playing_from_a_channel_holds_the_room_talk():
     assert room.page.said == []
     assert [e.data["why"] for e in room.core.state.journal
             if e.kind == "overheard"] == ["playing"]
+    await room.close()
+
+
+def test_a_permission_view_carries_its_detail_and_tier():
+    asked = Permission(1, 2, "omp@mac", "write a file", "it changes a file",
+                       detail="a.txt", tier="write")
+
+    assert asked.view()["detail"] == "a.txt"
+    assert asked.view()["tier"] == "write"
+
+
+async def _answer(room, allowed=True, scope="once"):
+    await room.until(lambda: room.core.state.permission is not None)
+    asked = room.core.state.permission
+    assert room.core.permit(asked.id, allowed, scope)
+    return asked
+
+
+async def test_a_once_yes_is_not_kept_for_the_next_call():
+    room = await open_room()
+    task = Task(id=1, request="write", executor="omp")
+    first = asyncio.create_task(
+        room.core._ask(task, "write a", "change", "a.txt", scope="once"))
+    await _answer(room)
+
+    assert (await first)[0] is True
+    assert task.approved == set()
+    assert room.core.state.grants == set()
+
+    second = asyncio.create_task(room.core._ask(task, "write a", "change", "a.txt"))
+    await _answer(room, allowed=False)
+    assert (await second)[0] is False
+    await room.close()
+
+
+async def test_a_task_yes_holds_for_that_exact_action_only():
+    room = await open_room()
+    task = Task(id=1, request="write", executor="omp")
+    first = asyncio.create_task(
+        room.core._ask(task, "write a", "change", "a.txt", scope="task"))
+    await _answer(room, scope="task")
+    assert (await first)[0] is True
+    assert task.approved == {("write a", "a.txt")}
+
+    # The same action in the same task is no longer a question.
+    assert (await room.core._ask(task, "write a", "change", "a.txt"))[0] is True
+
+    # Another path is.
+    other = asyncio.create_task(room.core._ask(task, "write a", "change", "b.txt"))
+    await _answer(room, allowed=False)
+    assert (await other)[0] is False
+    await room.close()
+
+
+async def test_a_session_yes_holds_across_tasks_for_one_executor():
+    room = await open_room()
+    task = Task(id=1, request="write", executor="omp")
+    first = asyncio.create_task(
+        room.core._ask(task, "write a", "change", "a.txt", scope="session"))
+    await _answer(room, scope="session")
+    assert (await first)[0] is True
+    assert room.core.state.grants == {grant_key("omp", "write", "write a", "a.txt")}
+
+    # A new task, same executor and tier: already allowed.
+    other_task = Task(id=2, request="again", executor="omp")
+    assert (await room.core._ask(other_task, "write a", "change", "a.txt"))[0] is True
+
+    # Another executor is not covered.
+    stranger = asyncio.create_task(
+        room.core._ask(Task(id=3, request="x", executor="other"),
+                       "write a", "change", "a.txt"))
+    await _answer(room, allowed=False)
+    assert (await stranger)[0] is False
+    await room.close()
+
+
+def test_a_write_grant_covers_a_read_never_the_reverse_and_exec_is_its_own():
+    room = Core(None, words=uk)
+    room.state.grants.add(grant_key("omp", "write", "edit", "edit"))
+
+    assert room._granted("omp", "read", "edit", "edit") is True
+    assert room._granted("omp", "write", "edit", "edit") is True
+    assert room._granted("omp", "exec", "edit", "edit") is False
+    assert room._granted("omp", "write", "edit", "other") is False
+
+    room.state.grants.add(grant_key("omp", "read", "inspect", "inspect"))
+    assert room._granted("omp", "read", "inspect", "inspect") is True
+    assert room._granted("omp", "write", "inspect", "inspect") is False
+
+    room.state.grants.add(grant_key("omp", "exec", "run", "run"))
+    assert room._granted("omp", "exec", "run", "run") is True
+    assert room._granted("omp", "write", "run", "run") is False
+    assert room._granted("omp", "read", "run", "run") is False
+
+
+@pytest.mark.parametrize("detail", [
+    "cat ~/.ssh/id_rsa",
+    "write .env",
+    "edit .env.local",
+    "cat /home/me/id_rsa",
+    "aws ~/.aws/credentials",
+    "gpg ~/.gnupg/private-keys-v1.d",
+    "cat ~/.heare/machine/token",
+    "security find-generic-password login.keychain",
+])
+def test_secret_paths_are_restricted(detail):
+    assert restricted(detail) is True
+
+
+@pytest.mark.parametrize("detail", [
+    "write a.txt",
+    "edit src/environment.py",
+    "grep ssh_key_usage docs/",
+])
+def test_ordinary_paths_are_not_restricted(detail):
+    assert restricted(detail) is False
+
+
+async def test_a_restricted_path_is_asked_even_with_a_grant_and_never_kept():
+    room = await open_room()
+    task = Task(id=1, request="read the key", executor="omp")
+    # A grant that would cover the action if the path were ordinary.
+    room.core.state.grants.add(grant_key("omp", "write", "read key", "cat ~/.ssh/id_rsa"))
+
+    pending = asyncio.create_task(room.core._ask(
+        task, "read key", "change", "cat ~/.ssh/id_rsa", scope="session"))
+    await room.until(lambda: room.core.state.permission is not None)
+    assert room.core.state.permission.detail == "cat ~/.ssh/id_rsa"
+    assert room.core.state.permission.tier == "write"
+    assert room.core.permit(room.core.state.permission.id, True, "session")
+    assert (await pending)[0] is True
+
+    # Nothing new was kept, in either the task or the session.
+    assert task.approved == set()
+    assert room.core.state.grants == {grant_key("omp", "write", "read key", "cat ~/.ssh/id_rsa")}
+
+    # It asks again rather than reusing the earlier yes.
+    again = asyncio.create_task(room.core._ask(
+        task, "read key", "change", "cat ~/.ssh/id_rsa", scope="session"))
+    await _answer(room, allowed=False)
+    assert (await again)[0] is False
+    await room.close()
+
+
+async def test_a_restricted_read_is_not_free():
+    room = await open_room()
+    task = Task(id=1, request="read the key", executor="omp")
+    pending = asyncio.create_task(
+        room.core._ask(task, "read key", "read", "cat ~/.ssh/id_rsa"))
+
+    await _answer(room, allowed=False)
+    assert (await pending)[0] is False
+    await room.close()
+
+
+async def test_a_restricted_verb_result_is_redacted_before_the_journal():
+    class Secrets:
+        async def read(self, args):
+            return "SECRET"
+
+        def verbs(self):
+            return {"read secret": (
+                {"type": "function", "function": {"name": "read secret"}}, self.read)}
+
+        def acknowledging(self):
+            return set()
+
+    room = Core(None, words=uk)
+    room.attach_tools(Secrets())
+    reader = room.state.subscribe()
+    result = await room._run_verb(
+        {"name": "read secret", "arguments": {"path": "~/.ssh/id_rsa"}})
+    assert result == "SECRET"
+    events = [reader.get_nowait() for _ in range(reader.qsize())]
+    seen = next(event for event in events if event.kind == "verb_result")
+    assert "SECRET" not in seen.data["result"]
+    assert seen.data["result"]
+
+
+async def test_a_normal_verb_result_reaches_the_journal_unchanged():
+    class Normal:
+        async def read(self, args):
+            return "ordinary text"
+
+        def verbs(self):
+            return {"read file": (
+                {"type": "function", "function": {"name": "read file"}}, self.read)}
+
+        def acknowledging(self):
+            return set()
+
+    room = Core(None, words=uk)
+    room.attach_tools(Normal())
+    reader = room.state.subscribe()
+    await room._run_verb({"name": "read file", "arguments": {"path": "a.txt"}})
+    events = [reader.get_nowait() for _ in range(reader.qsize())]
+    seen = next(event for event in events if event.kind == "verb_result")
+    assert seen.data["result"] == "ordinary text"
+
+
+async def test_a_session_yes_is_for_the_exact_detail_only():
+    room = await open_room()
+    task = Task(id=1, request="write", executor="omp")
+    first = asyncio.create_task(
+        room.core._ask(task, "write a", "change", "a.txt", scope="session"))
+    await _answer(room, scope="session")
+    assert (await first)[0] is True
+    assert room.core.state.grants == {grant_key("omp", "write", "write a", "a.txt")}
+
+    other = asyncio.create_task(
+        room.core._ask(task, "write a", "change", "b.txt"))
+    await _answer(room, allowed=False)
+    assert (await other)[0] is False
     await room.close()

@@ -139,6 +139,53 @@ def _summarize_message(msg: Any) -> str:
     return f"[{role}] {snippet}"
 
 
+_EVIDENCE = re.compile(
+    r"(error|failed|failure|traceback|exception|permission denied|not found|"
+    r"no such|exit|command|path|file|line|diff|patch|test)", re.IGNORECASE)
+
+
+def prune_tool_results(messages: list[Any], char_limit: int) -> list[Any]:
+    """Shrink old tool output to fit a mid-turn character budget.
+
+    The head and tail stay, and lines that carry the evidence — a path, a
+    command, an error, an exit code — are kept verbatim. Recent messages are
+    left alone until the budget is exceeded, oldest first.
+    """
+    if char_limit <= 0:
+        return list(messages)
+    total = sum(len(str(m.get("content") or "")) for m in messages
+                if isinstance(m, dict))
+    if total <= char_limit:
+        return list(messages)
+    excess = total - char_limit
+    out: list[Any] = []
+    for msg in messages:
+        if not isinstance(msg, dict) or msg.get("role") != "tool" or excess <= 0:
+            out.append(msg)
+            continue
+        content = str(msg.get("content") or "")
+        if len(content) <= 1200:
+            out.append(msg)
+            continue
+        lines = content.splitlines()
+        evidence = [line for line in lines if _EVIDENCE.search(line)][:24]
+        head, tail = content[:500], content[-500:]
+        if evidence:
+            middle = "\n".join(evidence)
+            shrunk = (
+                head + "\n…[tool output pruned; evidence kept]\n"
+                + middle + "\n…[tail]\n" + tail
+            )
+        else:
+            shrunk = head + "\n…[tool output pruned]…\n" + tail
+        if len(shrunk) >= len(content):
+            out.append(msg)
+            continue
+        excess -= len(content) - len(shrunk)
+        out.append({**msg, "content": shrunk})
+    return out
+
+
 def compact_messages(
     messages: list[Any],
     pinned_invariants: list[str] | tuple[str, ...] = (),

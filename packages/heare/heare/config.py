@@ -60,22 +60,15 @@ DEFAULTS = {
     # Where the keeper's setup form listens. Fixed, with a fallback to the
     # next free port; the address is printed when the form starts.
     "setup_port": 9791,
-    # The agent that does the work; one at a time.
-    "executor": "omp",
-    # Which binary and how it signs in. A blank binary means "find the
-    # known one"; a key is named by its variable, never kept here.
-    "executor_binary": "",
-    "executor_model": "",
-    "executor_auth": "login",
-    "executor_auth_env": "",
     # How much the agent does without asking: careful · normal · auto.
     "executor_mode": "normal",
     # Who weighs an action in «normal»; blank: the one that writes tasks.
     "judge_provider": "",
-    # Where agents work. Never the home folder: on 12 October an agent
-    # left files in four places there.
-    "executor_cwd": Path.home() / "heare-work",
     "context_tokens": 6000,
+    # A model stream that dies before the first word is tried again with
+    # exponential backoff; once a word is spoken, a break is a break.
+    "llm_retries": 2,
+    "llm_retry_backoff": 0.25,
     # Proactivity has brakes: no unsolicited news at night, and only this
     # many news intents a day. Reminders the person asked for are exempt.
     "quiet_from": "22:00",

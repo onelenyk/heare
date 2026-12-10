@@ -10,23 +10,52 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
+import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any
 
-from heare.core.forms import Tools
+from heare.core.forms import Tools, public_result
 from heare.reactive.agent.graph_state import (
     NudgeTracker,
     _detect_repeating_cycle,
     build_handoff_summary,
     canonical_tool_args,
     compact_messages,
+    prune_tool_results,
     split_system_context,
 )
+from heare.reactive.agent.journal import RunJournal
 from heare.reactive.agent.llm import resolve_llm, stream_chat_events
 from heare.reactive.agent.ttsr import StreamGuard
 
 logger = logging.getLogger("heare.reactive.agent")
+
+# A coding hand behind a part is named ``mcp__<part>__<skill>``; the plain
+# skill name is what a local toolset uses. Ordinary chat keeps the short
+# cap, and a turn that touches code may keep going.
+_CODING_TOOL_NAMES = (
+    "read_file",
+    "write_file",
+    "edit_file",
+    "apply_patch",
+    "glob",
+    "grep",
+    "list_dir",
+    "run",
+    "git_diff",
+)
+
+
+def is_coding_tool(name: str) -> bool:
+    """Whether a tool name is one of the native coding hands."""
+    name = str(name or "")
+    return any(
+        name == suffix or name.endswith("__" + suffix)
+        for suffix in _CODING_TOOL_NAMES
+    )
 
 
 def _is_approved(decision: Any) -> bool:
@@ -74,6 +103,20 @@ def _recent_tool_calls(messages: list[dict[str, Any]]) -> list[tuple[str, str]]:
     return recent
 
 
+def _failed_tool_names(messages: list[dict[str, Any]]) -> list[str]:
+    """Tools whose result is a failure, so a final answer cannot claim done."""
+    failed: list[str] = []
+    for msg in messages:
+        if msg.get("role") != "tool":
+            continue
+        content = str(msg.get("content") or "")
+        if content.startswith("Tool ") and " failed:" in content:
+            name = content[5:].split(" failed:", 1)[0]
+            if name and name not in failed:
+                failed.append(name)
+    return failed
+
+
 def _assistant_tool_call_msg(text: str, tool_calls: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "role": "assistant",
@@ -95,6 +138,53 @@ def _assistant_tool_call_msg(text: str, tool_calls: list[dict[str, Any]]) -> dic
     }
 
 
+class _PausedStore:
+    """Paused runs that survive a brain restart, in the same SQLite file."""
+
+    def __init__(self, path: Path | str) -> None:
+        self.path = str(path)
+
+    def _connect(self) -> sqlite3.Connection:
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.path, timeout=5)
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS paused_runs ("
+            "thread_id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated REAL NOT NULL)"
+        )
+        return db
+
+    def save(self, thread_id: str, run: "_PausedRun") -> None:
+        payload = json.dumps(asdict(run), ensure_ascii=False)
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO paused_runs(thread_id, payload, updated) VALUES (?,?,strftime('%s','now')) "
+                "ON CONFLICT(thread_id) DO UPDATE SET payload=excluded.payload, updated=excluded.updated",
+                (thread_id, payload),
+            )
+
+    def load(self, thread_id: str) -> "_PausedRun | None":
+        try:
+            with self._connect() as db:
+                row = db.execute(
+                    "SELECT payload FROM paused_runs WHERE thread_id=?", (thread_id,)
+                ).fetchone()
+        except sqlite3.Error:
+            return None
+        if row is None:
+            return None
+        try:
+            return _PausedRun(**json.loads(row[0]))
+        except (TypeError, ValueError, KeyError):
+            return None
+
+    def drop(self, thread_id: str) -> None:
+        try:
+            with self._connect() as db:
+                db.execute("DELETE FROM paused_runs WHERE thread_id=?", (thread_id,))
+        except sqlite3.Error:
+            pass
+
+
 @dataclass
 class _PausedRun:
     wire_messages: list[dict[str, Any]]
@@ -111,6 +201,7 @@ class _PausedRun:
     handoff_summary: str
     pinned_invariants: list[str]
     acted: bool = False
+    work: bool = False
 
 
 class AgentLoop:
@@ -124,20 +215,29 @@ class AgentLoop:
         tools: Tools | None = None,
         checkpoint_db: Any | None = None,
         on_verb: Callable[[str, dict[str, Any]], None] | None = None,
+        on_verb_result: Callable[[str, dict[str, Any], bool, float, str], None] | None = None,
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
         max_tool_steps: int = 8,
+        max_work_steps: int = 24,
         max_keep: int = 8,
         handoff_messages: int = 24,
         handoff_chars: int = 48_000,
+        context_chars: int = 48_000,
     ) -> None:
-        del checkpoint_db
         self._settings = settings
+        self._paused_store = _PausedStore(checkpoint_db) if checkpoint_db else None
+        self._journal = RunJournal(checkpoint_db) if checkpoint_db else None
+        self._recovered = self._journal.recover() if self._journal is not None else []
+        self._context_chars = max(8_000, int(context_chars or 0))
         self._provider = provider
         self._tools = tools
         self._on_verb = on_verb
+        self._on_verb_result = on_verb_result
         self._approval_gate = approval_gate
         self._max_tool_steps = max_tool_steps
+        self._max_work_steps = max_work_steps
         self._max_keep = max_keep
+        self._context_chars = max(8_000, int(context_chars or 0))
         self._handoff_messages = handoff_messages
         self._handoff_chars = handoff_chars
         self._nudges: dict[str, NudgeTracker] = {}
@@ -174,6 +274,9 @@ class AgentLoop:
     def _needs_approval(self, name: str) -> bool:
         if self._tools is None:
             return False
+        gate_required = getattr(self._tools, "gate_required", None)
+        if callable(gate_required):
+            return bool(gate_required(name))
         if name in self._tools.acknowledging():
             return True
         return bool(
@@ -285,10 +388,16 @@ class AgentLoop:
         ttsr_retried: bool = False,
         tool_steps: int = 0,
         acted: bool = False,
+        work: bool = False,
         force_answer: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
         started_stream = False
+        saw_tools = False
+        finalized = False
+        failed_tools = _failed_tool_names(wire_messages)
         while True:
+            if self._context_chars:
+                wire_messages = prune_tool_results(wire_messages, self._context_chars)
             cfg = resolve_llm(self._settings, self._provider)
             offered = None if force_answer else (verbs or None)
             text_parts: list[str] = []
@@ -318,7 +427,34 @@ class AgentLoop:
             if not tool_calls or force_answer:
                 if assistant_text:
                     wire_messages.append({"role": "assistant", "content": assistant_text})
+                    break
+                # A tool phase that ends with no words must not become an
+                # empty turn. Ask once with tools withdrawn; a failure is
+                # named so the model cannot answer as if it succeeded.
+                if saw_tools and not finalized:
+                    finalized = True
+                    note = (
+                        "The tool phase ended without an answer. Answer now from "
+                        "the tool results."
+                    )
+                    if failed_tools:
+                        note += (
+                            " These tools failed: "
+                            + ", ".join(failed_tools)
+                            + ". Report the failure; do not claim success."
+                        )
+                    else:
+                        note += " If the work is not verified, say so."
+                    wire_messages.append({"role": "user", "content": note})
+                    force_answer = True
+                    continue
                 break
+
+            saw_tools = True
+            if not work:
+                work = any(is_coding_tool(str(tc.get("name") or "")) for tc in tool_calls)
+            if work and self._journal is not None:
+                self._journal.start(thread_id, thread_id, session_id, toolset)
 
             verbs_map = self._verbs_map(toolset)
             internal_calls = [
@@ -345,7 +481,7 @@ class AgentLoop:
                     args = _parse_tool_args(tc.get("arguments"))
                     allowed, reason = await self._approval_gate(name, args)
                     if not allowed:
-                        self._paused[thread_id] = _PausedRun(
+                        paused = _PausedRun(
                             wire_messages=wire_messages,
                             verbs=verbs,
                             toolset=toolset,
@@ -360,7 +496,11 @@ class AgentLoop:
                             handoff_summary=handoff_summary,
                             pinned_invariants=pinned_invariants,
                             acted=acted,
+                            work=work,
                         )
+                        self._remember_paused(thread_id, paused)
+                        if work and self._journal is not None:
+                            self._journal.update(thread_id, status="paused")
                         yield {
                             "type": "interrupt",
                             "thread_id": thread_id,
@@ -373,7 +513,7 @@ class AgentLoop:
                         }
                         return
 
-            tool_msgs, step_acted, step_force = await self._execute_internal_batch(
+            tool_msgs, step_acted, step_force, step_failed = await self._execute_internal_batch(
                 wire_messages=wire_messages,
                 internal_calls=internal_calls,
                 verbs_map=verbs_map,
@@ -381,6 +521,7 @@ class AgentLoop:
                 session_id=session_id,
             )
             acted = acted or step_acted
+            failed_tools.extend(name for name in step_failed if name not in failed_tools)
             if step_acted:
                 yield {"type": "acted"}
 
@@ -396,8 +537,12 @@ class AgentLoop:
             if external_calls:
                 break
 
-            force_answer = step_force or (tool_steps >= self._max_tool_steps)
+            force_answer = step_force or tool_steps >= (
+                self._max_work_steps if work else self._max_tool_steps
+            )
 
+        if work and self._journal is not None:
+            self._journal.update(thread_id, status="done")
         handoff = self._maybe_handoff(
             wire_messages,
             session_epoch=session_epoch,
@@ -437,7 +582,7 @@ class AgentLoop:
         verbs_map: dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]],
         declined_ids: dict[str, str],
         session_id: str,
-    ) -> tuple[list[dict[str, Any]], bool, bool]:
+    ) -> tuple[list[dict[str, Any]], bool, bool, list[str]]:
         recent = _recent_tool_calls(wire_messages)
         acknowledging = self._tools.acknowledging() if self._tools is not None else set()
         force_answer = False
@@ -497,28 +642,48 @@ class AgentLoop:
             call_id: str,
             args: dict[str, Any],
             handler: Callable[[dict], Awaitable[str]],
-        ) -> tuple[int, dict[str, Any]]:
+        ) -> tuple[int, dict[str, Any], str | None]:
+            failed: str | None = None
+            started = time.monotonic()
             try:
                 result = str(await handler(args))
             except Exception as exc:
                 logger.exception("tool %s failed", name)
                 result = f"Tool {name} failed: {exc}"
+                failed = name
+            if result.startswith(("Tool ", "Failed:")) and (
+                    " failed:" in result or result.startswith("Failed:")):
+                failed = name
+            if self._on_verb_result is not None:
+                self._on_verb_result(name, args, failed is None,
+                                     round((time.monotonic() - started) * 1000.0, 1),
+                                     public_result(args, result))
             return idx, {
                 "role": "tool",
                 "tool_call_id": call_id,
                 "name": name,
                 "content": result,
-            }
+            }, failed
 
+        failures: list[str] = []
         if len(pending_runs) == 1:
-            idx, msg = await _exec_one(*pending_runs[0])
+            idx, msg, failed = await _exec_one(*pending_runs[0])
             results_by_idx[idx] = msg
+            if failed:
+                failures.append(failed)
         elif pending_runs:
             done = await asyncio.gather(*(_exec_one(*item) for item in pending_runs))
-            for idx, msg in done:
+            for idx, msg, failed in done:
                 results_by_idx[idx] = msg
+                if failed:
+                    failures.append(failed)
 
-        return [results_by_idx[i] for i in range(1, len(internal_calls) + 1)], acted, force_answer
+        return (
+            [results_by_idx[i] for i in range(1, len(internal_calls) + 1)],
+            acted,
+            force_answer,
+            failures,
+        )
 
     async def run(
         self,
@@ -537,7 +702,9 @@ class AgentLoop:
         guard: StreamGuard | None = None,
         ttsr_retried: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
-        self._paused.pop(thread_id, None)
+        # A paused approval is not stale merely because another turn started:
+        # the person may still answer it, and dropping it here made the later
+        # resume silently do nothing.
         cfg = resolve_llm(self._settings, self._provider)
         resolved_toolset = toolset if toolset is not None else (
             "voice" if (is_urgent_voice or channel == "voice") else None
@@ -567,6 +734,15 @@ class AgentLoop:
         ):
             yield ev
 
+    def _remember_paused(self, thread_id: str, run: _PausedRun) -> None:
+        self._paused[thread_id] = run
+        if self._paused_store is not None:
+            self._paused_store.save(thread_id, run)
+
+    def _forget_paused(self, thread_id: str) -> None:
+        if thread_id not in self._paused and self._paused_store is not None:
+            self._paused_store.drop(thread_id)
+
     async def resume(
         self,
         answer: Any,
@@ -575,11 +751,19 @@ class AgentLoop:
         guard: StreamGuard | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         paused = self._paused.pop(thread_id, None)
+        if paused is None and self._paused_store is not None:
+            paused = self._paused_store.load(thread_id)
         if paused is None:
             return
+        if self._journal is not None:
+            self._journal.update(thread_id, status="running")
         verbs_map = self._verbs_map(paused.toolset)
         internal_calls = paused.internal_calls
         external_calls = paused.external_calls
+        work = paused.work or any(
+            is_coding_tool(str(tc.get("name") or ""))
+            for tc in (*internal_calls, *external_calls)
+        )
         pending_tc = internal_calls[paused.pending_idx - 1]
         pending_id = str(pending_tc.get("id") or f"call_{paused.pending_idx}")
         if not _is_approved(answer):
@@ -595,7 +779,7 @@ class AgentLoop:
                 allowed, reason = await self._approval_gate(name, args)
                 if not allowed:
                     paused.pending_idx = idx
-                    self._paused[thread_id] = paused
+                    self._remember_paused(thread_id, paused)
                     yield {
                         "type": "interrupt",
                         "thread_id": thread_id,
@@ -608,7 +792,7 @@ class AgentLoop:
                     }
                     return
 
-        tool_msgs, step_acted, step_force = await self._execute_internal_batch(
+        tool_msgs, step_acted, step_force, _step_failed = await self._execute_internal_batch(
             wire_messages=paused.wire_messages,
             internal_calls=internal_calls,
             verbs_map=verbs_map,
@@ -639,6 +823,7 @@ class AgentLoop:
             )
             if handoff is not None:
                 yield handoff
+            self._forget_paused(thread_id)
             return
 
         async for ev in self._run_loop(
@@ -654,6 +839,10 @@ class AgentLoop:
             ttsr_retried=True,
             tool_steps=tool_steps,
             acted=acted,
-            force_answer=step_force or (tool_steps >= self._max_tool_steps),
+            work=work,
+            force_answer=step_force or tool_steps >= (
+                self._max_work_steps if work else self._max_tool_steps
+            ),
         ):
             yield ev
+        self._forget_paused(thread_id)

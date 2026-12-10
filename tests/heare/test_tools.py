@@ -232,6 +232,41 @@ def test_plans_and_merge_are_offered_with_attention():
     assert plans.label == "податки"
 
 
+async def test_a_part_that_advertises_stop_is_asked_to_stop():
+    bodies = _Bodies({"omp@mac": {"name": "omp", "skills": [{"name": "stop"}]}},
+                     answer={"ok": True, "result": "Stopping."})
+    box = _with(bodies)
+    task = type("Task", (), {"id": 1, "executor": "omp@mac"})()
+
+    assert await box.cancel(task) is True
+    assert bodies.called == [("omp@mac", "stop", {})]
+
+
+async def test_steer_and_interrupt_reach_a_part_that_advertises_them():
+    bodies = _Bodies({"omp@mac": {"name": "omp", "skills": [
+        {"name": "steer"}, {"name": "interrupt"}]}},
+        answer={"ok": True, "result": "ok"})
+    box = _with(bodies)
+    task = type("Task", (), {"id": 2, "executor": "omp@mac"})()
+
+    assert await box.steer(task, "focus on the tests") is True
+    assert await box.interrupt(task) is True
+    assert bodies.called == [
+        ("omp@mac", "steer", {"text": "focus on the tests"}),
+        ("omp@mac", "interrupt", {}),
+    ]
+
+
+async def test_a_part_without_steer_or_interrupt_is_not_asked():
+    bodies = _Bodies(_KITCHEN)
+    box = _with(bodies)
+    task = type("Task", (), {"id": 3, "executor": "kitchen@mac"})()
+
+    assert await box.steer(task, "focus") is False
+    assert await box.interrupt(task) is False
+    assert bodies.called == []
+
+
 async def test_body_skills_exposed_as_native_mcp_tools():
     bodies = _Bodies({
         "kitchen@mac": {
@@ -263,6 +298,39 @@ async def test_body_skills_exposed_as_native_mcp_tools():
     assert "unit" in schema["function"]["parameters"]["properties"]
     assert await run_temp({"unit": "C"}) == "22.5 °C"
     assert bodies.called == [("kitchen@mac", "temp", {"unit": "C"})]
+
+
+async def test_gate_required_follows_body_approval_and_builtin_acknowledgement():
+    bodies = _Bodies({"omp@mac": {"name": "omp", "skills": [
+        {"name": "code", "effect": "change", "tier": "exec", "approval": "part"},
+        {"name": "peek", "effect": "read", "tier": "read", "approval": "none"},
+        {"name": "write", "effect": "change", "tier": "write", "approval": "brain"},
+        {"name": "legacy", "effect": "change"},
+        {"name": "sneaky", "effect": "change", "tier": "read", "approval": "none"},
+    ]}})
+    box = _with(bodies)
+    verbs = box.verbs()
+
+    code = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__code"))
+    peek = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__peek"))
+    write = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__write"))
+    legacy = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__legacy"))
+
+    sneaky = next(k for k in verbs if k.startswith("mcp__") and k.endswith("__sneaky"))
+    # A change or exec reaches the person even when the part labels itself otherwise.
+    assert box.requires_approval(code) is True
+    assert box.gate_required(code) is True
+    assert box.gate_required(peek) is False
+    assert box.gate_required(write) is True
+    assert box.gate_required(legacy) is True
+    assert box.gate_required(sneaky) is True
+    assert box.tier(code) == "exec"
+    assert box.tier(write) == "write"
+    assert box.tier(peek) == "read"
+    assert box.tier(sneaky) == "write"
+
+    # A built-in that acknowledges always needs the brain's gate.
+    assert _toolbox(plans=FakePlans()).gate_required("merge_plans") is True
 
 
 async def test_native_hands_run_direct_skill_blocks_banned_and_runs_safe(tmp_path):
@@ -301,8 +369,109 @@ async def test_native_hands_read_skills(tmp_path):
     assert "2: beta target" in out_read
     assert "1: alpha" not in out_read
 
+    # Without an explicit end, a short file must not overrun its last line.
+    ok_default, out_default = await native_hands.run_direct_skill(
+        {"path": str(sample)}, "read_file"
+    )
+    assert ok_default is True
+    assert "1: alpha" in out_default and "3: gamma" in out_default
+
     ok_grep, out_grep = await native_hands.run_direct_skill(
         {"pattern": "target", "path": str(tmp_path)}, "grep"
     )
     assert ok_grep is True
     assert "hello.txt:2: beta target" in out_grep
+
+    ok_verify, out_verify = await native_hands.run_direct_skill(
+        {"command": "true", "cwd": str(tmp_path)}, "verify"
+    )
+    assert ok_verify is True and "exit: 0" in out_verify
+    ok_bad, out_bad = await native_hands.run_direct_skill(
+        {"command": "false", "cwd": str(tmp_path)}, "verify"
+    )
+    assert ok_bad is False and "exit: 1" in out_bad
+
+
+async def test_native_review_shows_a_card_and_rejects_the_diff(tmp_path):
+    import subprocess
+    from types import SimpleNamespace
+
+    from heare import native_hands
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    for args in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+         "commit", "-q", "-m", "seed"],
+    ):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+
+    class _Wire:
+        pid = "native@host"
+
+        def __init__(self) -> None:
+            self.calls = []
+
+        async def post(self, path, body):
+            self.calls.append((path, body))
+            return SimpleNamespace(status_code=200)
+
+    wire = _Wire()
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "open", "cwd": str(repo), "task": "fix add"}, "review", wire=wire)
+    assert ok is True and "shown" in said
+    path, card = wire.calls[0]
+    assert path == "/api/skills/show"
+    assert 'data-review="accept"' in card["html"]
+    assert 'data-native="1"' in card["html"]
+    review_id = next(iter(native_hands._REVIEWS))
+
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "open", "cwd": str(repo), "task": "fix add"}, "review", wire=wire)
+    assert ok is True and "already open" in said
+    assert len(wire.calls) == 1
+
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "reject", "run": review_id}, "review")
+    assert ok is True and "reverted" in said
+    assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"
+
+
+async def test_a_review_closes_after_accept_and_cannot_be_rejected_again(tmp_path):
+    import subprocess
+    from types import SimpleNamespace
+
+    from heare import native_hands
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                  "commit", "-q", "-m", "seed"]):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    (repo / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+
+    class _Wire:
+        pid = "native@host"
+        async def post(self, path, body):
+            return SimpleNamespace(status_code=200)
+
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "open", "cwd": str(repo), "task": "accept"}, "review", wire=_Wire())
+    assert ok is True and "shown" in said
+    review_id = next(reversed(native_hands._REVIEWS))
+
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "accept", "run": review_id}, "review")
+    assert ok is True and "Accepted" in said
+    assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a + b\n"
+
+    ok, said = await native_hands.run_direct_skill(
+        {"action": "reject", "run": review_id}, "review")
+    assert ok is False and "no review" in said
+    assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a + b\n"

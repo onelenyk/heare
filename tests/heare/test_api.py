@@ -20,6 +20,7 @@ from heare.api import server as api_server
 from heare.api.server import Screen, VoiceOut, build
 from heare.config import Settings
 from heare.core import PROTOCOL
+from heare.core.forms import grant_key
 from heare.providers import PROVIDERS
 from tests.heare.fakes import open_room
 
@@ -592,6 +593,79 @@ async def test_the_stop_button_ends_the_reply_and_the_work_without_a_word(tmp_pa
     await _close(room, client)
 
 
+async def test_the_stop_button_reaches_the_part_that_owns_the_task(tmp_path):
+    from heare.core.forms import Task
+
+    room, client, auth, _ = await _open(tmp_path)
+    task = Task(id=7, request="fix the test", executor="hands@host", status="running")
+    room.core.state.tasks[7] = task
+    called: list[int] = []
+
+    class Tools:
+        async def cancel(self, found):
+            called.append(found.id)
+            return True
+
+    room.core._tools = Tools()
+
+    response = await client.post("/api/tasks/7/stop", headers=auth)
+    assert await response.json() == {"stopped": True}
+    assert called == [7]
+    assert task.status == "stopped"
+    await _close(room, client)
+
+
+async def test_steer_and_interrupt_reach_the_part_that_owns_the_task(tmp_path):
+    from heare.core.forms import Task
+
+    room, client, auth, _ = await _open(tmp_path)
+    task = Task(id=8, request="fix the test", executor="hands@host", status="running")
+    room.core.state.tasks[8] = task
+    called: list[tuple] = []
+
+    class Tools:
+        async def steer(self, found, text):
+            called.append(("steer", found.id, text))
+            return True
+
+        async def interrupt(self, found):
+            called.append(("interrupt", found.id))
+            return True
+
+    room.core._tools = Tools()
+
+    steered = await client.post(
+        "/api/tasks/8/steer", json={"text": "focus on the failing test"}, headers=auth)
+    assert await steered.json() == {"steered": True}
+    assert called == [("steer", 8, "focus on the failing test")]
+    assert task.status == "running"
+
+    interrupted = await client.post("/api/tasks/8/interrupt", headers=auth)
+    assert await interrupted.json() == {"interrupted": True}
+    assert called[-1] == ("interrupt", 8)
+    assert task.status == "stopped"
+
+    missing = await client.post(
+        "/api/tasks/99/steer", json={"text": "nobody"}, headers=auth)
+    assert await missing.json() == {"steered": False}
+    await _close(room, client)
+
+
+async def test_a_skill_report_carries_the_run_and_plan_to_the_page(tmp_path):
+    room, client, auth, _ = await _open(tmp_path)
+    answer = await client.post("/api/skills/report", json={
+        "request": "fix the test", "status": "running",
+        "run": "run-2", "plan": "read the test\nfix it"}, headers=auth)
+    job = (await answer.json())["job"]
+    task = room.core.state.tasks[job]
+    assert (task.run_id, task.plan) == ("run-2", "read the test\nfix it")
+
+    state = await (await client.get("/api/state", headers=auth)).json()
+    shown = next(t for t in state["tasks"] if t["id"] == job)
+    assert shown["run_id"] == "run-2" and shown["plan"] == "read the test\nfix it"
+    await _close(room, client)
+
+
 async def test_the_state_carries_the_model_the_tally_and_recent_history(tmp_path):
     from heare.api.server import build as build_api
 
@@ -1063,6 +1137,8 @@ def test_a_remote_window_keeps_the_pult_and_not_the_powers():
         ("POST", "/api/intents/12/drop"),
         ("POST", "/api/stop"),
         ("POST", "/api/tasks/12/stop"),
+        ("POST", "/api/tasks/12/steer"),
+        ("POST", "/api/tasks/12/interrupt"),
         ("POST", "/api/permission/12"),
         ("POST", "/api/answer/12"),
         ("POST", "/api/mind/journal/forget"),
@@ -2794,4 +2870,84 @@ async def test_a_part_that_cannot_run_here_says_why_on_the_page(tmp_path):
     machines = (await (await client.get("/api/machines", headers=owner)).json())["machines"]
     part = machines[0]["parts"][0]
     assert part["why_not"] == "only on a Mac" and part["on"] is False
+    await _close(room, client)
+
+
+async def test_a_button_scopes_the_yes_it_gives(tmp_path):
+    room, client, auth, _ = await _open(tmp_path)
+    job_id = room.core.report_skill_task("omp@mac", None, "пиши", "running")
+    waiter = asyncio.create_task(room.core.ask_skill_permission(
+        "omp@mac", job_id, "write a", "change", "a.txt"))
+    await room.until(lambda: room.core.state.permission is not None)
+    asked = room.core.state.permission
+    assert (asked.tier, asked.detail) == ("write", "a.txt")
+
+    answer = await client.post(
+        f"/api/permission/{asked.id}",
+        json={"allow": True, "scope": "session"}, headers=auth)
+
+    assert (await answer.json()) == {"answered": True}
+    allowed, _by, _why = await waiter
+    assert allowed is True
+    assert room.core.state.grants == {grant_key("omp@mac", "write", "write a", "a.txt")}
+    await _close(room, client)
+
+
+async def test_a_part_permit_reports_and_honours_scope_tier_and_detail(tmp_path):
+    room, client, auth, _ = await _open(tmp_path)
+    room.core.state.grants.add(grant_key("omp@mac", "write", "write a", "a.txt"))
+
+    answer = await client.post("/api/skills/permit", json={
+        "part": "omp@mac", "what": "write a", "kind": "change",
+        "detail": "a.txt", "scope": "session"}, headers=auth)
+    body = await answer.json()
+    assert body["allow"] is True
+    assert (body["tier"], body["detail"], body["scope"]) == ("write", "a.txt", "session")
+
+    # A write without a detail says what it is allowing, never blank.
+    room.core.state.grants.add(grant_key("omp@mac", "write", "write b", "write b"))
+    bare = await client.post("/api/skills/permit", json={
+        "part": "omp@mac", "what": "write b", "kind": "change"}, headers=auth)
+    bare_body = await bare.json()
+    assert (bare_body["tier"], bare_body["detail"]) == ("write", "write b")
+
+    # A read is free, has the read tier, and has no detail of its own.
+    read = await client.post("/api/skills/permit", json={
+        "part": "omp@mac", "what": "list", "kind": "read", "scope": "once"}, headers=auth)
+    read_body = await read.json()
+    assert read_body["allow"] is True
+    assert (read_body["tier"], read_body["detail"], read_body["scope"]) == ("read", "", "once")
+    await _close(room, client)
+
+
+async def test_a_part_cannot_mint_a_session_scope(tmp_path):
+    (tmp_path / "parts.json").write_text('["oled@desk"]', encoding="utf-8")
+    room, client, master, _ = await _open(tmp_path)
+    panel = await _part(client, master, "oled@desk", approves=True)
+    waiter, asked = await _asking(room)
+
+    answer = await client.post(
+        f"/api/permission/{asked}",
+        json={"allow": True, "scope": "session"}, headers=panel)
+
+    assert (await answer.json()) == {"answered": True}
+    allowed, _by, _why = await waiter
+    assert allowed is True
+    assert room.core.state.grants == set()
+    await _close(room, client)
+
+
+async def test_switching_a_session_clears_grants_and_task_yeses(tmp_path):
+    from heare.core.forms import Task
+
+    room, client, auth, _ = await _open(tmp_path)
+    task = Task(id=99, request="write", executor="omp")
+    room.core.state.tasks[task.id] = task
+    task.approved.add(("write a", "a.txt"))
+    room.core.state.grants.add(grant_key("omp", "write", "write a", "a.txt"))
+
+    assert (await client.post("/api/sessions", headers=auth)).status == 200
+
+    assert room.core.state.grants == set()
+    assert task.approved == set()
     await _close(room, client)

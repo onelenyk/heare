@@ -29,6 +29,8 @@ const trn = (n, one, other, vars) => {
   const s = Array.isArray(forms) ? forms[Math.min(i, forms.length - 1)] : [one, other][i];
   return fill(s, {n, ...vars});
 };
+globalThis.tr = tr;
+globalThis.trn = trn;
 document.querySelectorAll("[data-t]").forEach(e => { e.textContent = tr(e.textContent.trim()); });
 for (const [mark, attr] of [["title", "title"], ["placeholder", "placeholder"], ["aria", "aria-label"]])
   document.querySelectorAll(`[data-t-${mark}]`).forEach(e => e.setAttribute(attr, tr(e.getAttribute(attr))));

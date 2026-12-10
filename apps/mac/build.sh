@@ -93,7 +93,7 @@ say "check"
 "$PY" -I -B -c '
 import importlib
 for name in ("heare.brain", "heare.memory.cli", "heare.hands",
-             "heare.cli_hands", "heare.native_hands", "heare.gateway_cli",
+             "heare.native_hands", "heare.gateway_cli",
              "heare.voice"):
     importlib.import_module(name)
 print("every part imports")'

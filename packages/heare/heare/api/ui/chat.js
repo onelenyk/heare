@@ -1,4 +1,5 @@
-import { $, LOCALE, api, el, tr } from "./core.js";
+import { $, LOCALE, api, el, toast, tr } from "./core.js";
+import { renderMarkdown } from "./markdown.js";
 
 let deps = {
   getSession: () => "",
@@ -14,11 +15,169 @@ export function configureChat(next) {
   deps = {...deps, ...next};
 }
 
+// A changes card carries the run and the part that owns it. The action is
+// the person's, so it goes straight to the part's own skill, never through
+// the model's interpretation.
+document.addEventListener("click", ev => {
+  const button = ev.target.closest("[data-review]");
+  if (!button) return;
+  ev.preventDefault();
+  const action = button.dataset.review;
+  const part = button.dataset.part || "";
+  const run = button.dataset.run || "";
+  const task = button.dataset.task || "";
+  if (!part) return;
+  button.disabled = true;
+  if (action === "rerun" && button.dataset.native) {
+    if (!task) {
+      button.disabled = false;
+      toast(tr("No task to rerun."));
+      return;
+    }
+    api("input", {method: "POST", body: {
+      kind: "heard", channel: "screen", text: task, addressed: true,
+    }}).then(() => {
+      toast(tr("Rerun requested."));
+      button.closest(".review-bar")?.remove();
+    }).catch(why => { button.disabled = false; toast(String(why).slice(0, 140)); });
+    return;
+  }
+  const name = action === "rerun" ? "code" : "review";
+  const args = action === "rerun" ? {task, mode: "interrupt"} : {action, run};
+  api("skills/call", {method: "POST", body: {part, name, args}})
+    .then(answer => {
+      const said = String((answer && answer.result) || "").trim();
+      toast(said.length > 140 ? said.slice(0, 137) + "…" : said || tr("Done."));
+      button.closest(".review-bar")?.remove();
+    })
+    .catch(why => {
+      button.disabled = false;
+      toast(String(why).slice(0, 140));
+    });
+});
+
+document.addEventListener("click", ev => {
+  const button = ev.target.closest("[data-copy]");
+  if (!button) return;
+  const code = button.closest(".md-codebox")?.querySelector("code");
+  if (!code) return;
+  const text = code.textContent || "";
+  const done = () => {
+    const old = button.textContent;
+    button.textContent = tr("Copied");
+    setTimeout(() => { button.textContent = old; }, 1200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => {});
+  }
+});
+
+document.addEventListener("click", ev => {
+  const button = ev.target.closest("[data-copy-reply]");
+  if (!button) return;
+  const text = button.dataset.text || "";
+  const done = () => {
+    const old = button.textContent;
+    button.textContent = tr("Copied");
+    setTimeout(() => { button.textContent = old; }, 1200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => {});
+  }
+});
+
+function previousQuestion(node) {
+  let before = node?.previousElementSibling;
+  while (before) {
+    if (before.classList.contains("msg") && before.classList.contains("me")) {
+      return before.querySelector(".bubble")?.textContent || "";
+    }
+    before = before.previousElementSibling;
+  }
+  return "";
+}
+
+document.addEventListener("click", ev => {
+  const retry = ev.target.closest("[data-retry-reply]");
+  if (retry) {
+    const text = previousQuestion(retry.closest(".msg"));
+    if (!text) { toast(tr("Nothing to retry.")); return; }
+    api("message", {method: "POST", body: {text}}).catch(why => {
+      toast(String(why).slice(0, 140));
+    });
+    return;
+  }
+  const quote = ev.target.closest("[data-quote-reply]");
+  if (!quote) return;
+  const text = previousQuestion(quote.closest(".msg"));
+  const field = $("text");
+  if (!text || !field) { toast(tr("Nothing to quote.")); return; }
+  field.value = (field.value ? field.value + "\n" : "") +
+    text.split("\n").map(line => "> " + line).join("\n") + "\n";
+  field.focus();
+});
+
 export const NOW = {idle: tr("waiting"), hearing: tr("listening to you"), thinking: tr("thinking"), speaking: tr("speaking")};
 const VIA = {voice: tr("by voice"), text: tr("by text"), screen: ""};
 export const WHY = {busy: tr("was busy"), "chose silence": tr("chose not to answer"), playing: tr("something is playing, and no one called it")};
-export let writing = null;
-export function setWriting(v) { writing = v; }
+let writing = null;
+let replyBuffer = "";
+let replyTimer = 0;
+
+export function beginReply() {
+  if (writing) return writing;
+  replyBuffer = "";
+  const node = msgEl({
+    id: "", session_id: deps.getSession(), who: "it", kind: "text", text: "",
+    time: clock(Date.now() / 1000), channel: "", thinking: "", steps: [], trace: [],
+    html: "", artifact: null, wide: false,
+  });
+  node.classList.add("streaming");
+  node.dataset.streaming = "1";
+  writing = feedAppend(node);
+  return writing;
+}
+
+export function appendReply(text) {
+  if (!text) return;
+  replyBuffer += String(text);
+  if (!writing) beginReply();
+  if (replyTimer) return;
+  replyTimer = setTimeout(() => {
+    replyTimer = 0;
+    const body = writing && writing.querySelector(".say");
+    if (!body) return;
+    body.innerHTML = renderMarkdown(replyBuffer, {copyLabel: tr("Copy")}) +
+      '<span class="stream-caret" aria-hidden="true"></span>';
+    feedToEnd();
+  }, 50);
+}
+
+export function endReply() {
+  if (replyTimer) {
+    clearTimeout(replyTimer);
+    replyTimer = 0;
+  }
+  if (writing) writing.remove();
+  replyBuffer = "";
+  writing = null;
+}
+
+export function initDensity() {
+  const button = $("density");
+  if (!button) return;
+  const apply = on => {
+    document.body.classList.toggle("compact-work", on);
+    button.setAttribute("aria-pressed", String(on));
+  };
+  apply(localStorage.getItem("heare.compactWork") === "1");
+  button.addEventListener("click", () => {
+    const next = !document.body.classList.contains("compact-work");
+    localStorage.setItem("heare.compactWork", next ? "1" : "0");
+    apply(next);
+  });
+}
+
 export function clearPending() { pending = []; showPending(); }
 const activity = {what: "", at: 0};
 export function noteActivity(what) {
@@ -43,16 +202,27 @@ const speeds = [];
 const stepLog = new Map();   // task id -> {request, steps: [{executor, step}, …]}
 
 /* ── the conversation ── */
+function nearBottom() {
+  const f = $("feed");
+  if (!f) return true;
+  return f.scrollHeight - f.scrollTop - f.clientHeight < 120;
+}
 export function feedAppend(node) {
+  const stick = nearBottom();
   const empty = $("flow").querySelector(".feed-empty");
   if (empty) empty.remove();
   const hold = $("hold");
   if (hold && hold.parentNode === $("flow")) $("flow").insertBefore(node, hold);
   else $("flow").append(node);
-  feedToEnd();
+  if (stick) feedToEnd(true);
   return node;
 }
-export function feedToEnd() { const f = $("feed"); if (f) f.scrollTop = f.scrollHeight; }
+export function feedToEnd(force = false) {
+  const f = $("feed");
+  if (!f) return;
+  if (!force && !nearBottom()) return;
+  f.scrollTop = f.scrollHeight;
+}
 export function feedClear() {
   const hold = $("hold");
   $("flow").replaceChildren();
@@ -84,7 +254,7 @@ export function onMessage(e) {
     } else {
       finishTrace();
     }
-    if (writing) { writing.remove(); writing = null; }
+    if (writing) endReply();
     feedAppend(chipped(turnMsg(e.message), e.message.text, e.session_id, e.message.files || []));
     return;
   }
@@ -98,7 +268,7 @@ export function turnMsg(t) {
     id: t.id, session_id: t.session_id, who: t.role === "user" ? "me" : "it",
     time: clock(t.at), kind: t.kind, artifact: t.artifact, text: t.text,
     channel: t.channel || "", thinking: t.thinking || "", steps: t.steps || [], trace: t.trace || [],
-    html: t.kind === "html" && t.html ? t.html : `<p>${escapeHtml(t.text)}</p>`,
+    html: t.kind === "html" && t.html ? t.html : "",
     wide: t.width === "w",
   });
 }
@@ -173,7 +343,7 @@ export function renderContent(m) {
   if (m.kind === "step") return `<div class="step"><i class="sdot"></i>${escapeHtml(m.text)}</div>`;
   if (m.kind === "ask") {
     return `<div class="ask"><div class="atitle"><i></i>${escapeHtml(m.title || tr("HANDS ASK FOR PERMISSION"))}</div>` +
-      `<p>${m.text}</p><div class="acts"><button type="button" class="btn primary" data-ask="yes">${tr("Allow")}</button>` +
+      `<p>${escapeHtml(m.text)}</p><div class="acts"><button type="button" class="btn primary" data-ask="yes">${tr("Allow")}</button>` +
       `<button type="button" class="btn" data-ask="no">${tr("Not now")}</button></div></div>`;
   }
   if (m.kind === "link" && a.url) return lead + linkCard(a);
@@ -201,7 +371,7 @@ export function renderContent(m) {
     return lead + `<div class="artifact">${head}${inner}</div>`;
   }
   if (m.who === "me") return `<div class="bubble">${escapeHtml(m.text || "")}</div>`;
-  return `<div class="say">${m.html || `<p>${escapeHtml(m.text || "")}</p>`}</div>`;
+  return `<div class="say">${m.html || renderMarkdown(m.text || "", {copyLabel: tr("Copy")})}</div>`;
 }
 function pinButton(m) {
   const b = el("button", "pinbtn" + (deps.isPinned(m.id) ? " on" : ""));
@@ -218,9 +388,9 @@ function sourceLabel(ch) {
   if (ch === "telegram") return "✈️ Telegram";
   return PART_LABEL[ch] || ch;
 }
-function thinkSummaryEl(text) {
+function thinkSummaryEl(text, label = tr("thinking")) {
   const sum = el("summary", "");
-  sum.append(el("span", "think-lbl", tr("thinking")));
+  sum.append(el("span", "think-lbl", label));
   const clean = String(text || "").replace(/\s+/g, " ").trim();
   if (clean) {
     const cut = clean.length > 56 ? clean.slice(0, 56).trimEnd() + "…" : clean;
@@ -241,6 +411,116 @@ function toolRowEl(s, pending = false) {
   );
   return row;
 }
+function toolName(name) {
+  const text = String(name || "tool");
+  return (text.split("__").pop() || text).replace(/_/g, " ");
+}
+
+function toolArg(s) {
+  const a = s.arguments || {};
+  const raw = a.command || a.path || a.query || a.text || a.task || a.url || a.target ||
+    (a.part && a.skill ? `${a.part}.${a.skill}` : "") || "";
+  const text = String(raw).replace(/\s+/g, " ").trim();
+  return text.length > 64 ? text.slice(0, 61).trimEnd() + "…" : text;
+}
+
+function formatMs(ms) {
+  const value = Number(ms);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  if (value < 1000) return `${Math.round(value)}ms`;
+  const seconds = value / 1000;
+  return seconds < 10 ? `${seconds.toFixed(1)}s` : `${Math.round(seconds)}s`;
+}
+
+function traceOf(m) {
+  if (Array.isArray(m.trace) && m.trace.length) return m.trace;
+  const items = [];
+  if (m.thinking) items.push({kind: "thinking", text: m.thinking});
+  for (const step of (m.steps || [])) items.push({kind: "tool", ...step});
+  return items;
+}
+
+function workLabel(items) {
+  const tools = items.filter(item => item.kind === "tool");
+  const timed = items.filter(item => Number.isFinite(Number(item.at)));
+  let duration = "";
+  if (timed.length) {
+    const first = Math.min(...timed.map(item => Number(item.at)));
+    const lastItem = timed[timed.length - 1];
+    const end = Number(lastItem.at) + (Number(lastItem.ms) || 0) / 1000;
+    duration = formatMs((end - first) * 1000);
+  }
+  if (!duration) {
+    duration = tools.reduce((sum, item) => sum + (Number(item.ms) || 0), 0)
+      ? formatMs(tools.reduce((sum, item) => sum + (Number(item.ms) || 0), 0))
+      : "";
+  }
+  const label = duration ? tr("worked for {s}", {s: duration}) : tr("thinking");
+  if (!tools.length) return label;
+  const word = tools.length === 1 ? tr("step") : tr("steps");
+  return `${label} · ${tools.length} ${word}`;
+}
+
+function diffEl(text) {
+  const pre = el("pre", "tool-diff");
+  for (const line of String(text || "").split("\n")) {
+    const cls = line.startsWith("+") && !line.startsWith("+++") ? "add" :
+      line.startsWith("-") && !line.startsWith("---") ? "del" :
+      line.startsWith("@@") ? "hunk" : "ctx";
+    pre.append(el("span", "diff-" + cls, line + "\n"));
+  }
+  return pre;
+}
+
+function toolCardEl(s) {
+  const card = el("details", "tool-card" + (s.ok === false ? " failed" : ""));
+  const head = el("summary", "tool-card-head");
+  const arg = toolArg(s);
+  head.append(
+    el("span", "tool-ico", "⚙"),
+    el("span", "tool-name", toolName(s.name)),
+  );
+  if (arg) head.append(el("span", "tool-arg", arg));
+  head.append(el("span", "tool-state", s.ok === false ? "✕" : (s.result === undefined ? "·" : "✓")));
+  const ms = formatMs(s.ms);
+  if (ms) head.append(el("span", "tool-ms", ms));
+  if (s.exit_code !== undefined && s.exit_code !== null) head.append(el("span", "tool-ms", `exit ${s.exit_code}`));
+  card.append(head);
+  const body = el("div", "tool-card-body");
+  if (s.arguments && Object.keys(s.arguments).length) {
+    const args = el("pre", "tool-args");
+    args.textContent = JSON.stringify(s.arguments, null, 2);
+    body.append(args);
+  }
+  if (s.result !== undefined && String(s.result).trim()) {
+    const text = String(s.result);
+    body.append(/^(?:diff --git|@@ )/m.test(text) ? diffEl(text) : el("pre", "tool-result", text));
+  }
+  if (body.childElementCount) card.append(body);
+  return card;
+}
+
+function traceEl(m) {
+  const items = traceOf(m);
+  if (!items.length) return null;
+  const log = el("details", "worklog");
+  const head = el("summary", "worklog-head");
+  head.append(el("span", "worklog-label", workLabel(items)));
+  log.append(head);
+  const body = el("div", "worklog-body");
+  for (const item of items) {
+    if (item.kind === "thinking" && item.text) {
+      const det = el("details", "think-pill trace-think");
+      det.append(thinkSummaryEl(item.text, tr("thought")), el("pre", "think-pre", item.text.trim()));
+      body.append(det);
+    } else if (item.kind === "tool") {
+      body.append(toolCardEl(item));
+    }
+  }
+  if (body.childElementCount) log.append(body);
+  return log;
+}
+
 export function msgEl(m) {
   const wrap = el("div", "msg " + (m.who === "me" ? "me" : "it") + (m.wide ? " wide" : "") + (deps.isPinned(m.id) ? " pinned" : ""));
   wrap.dataset.mid = m.id;
@@ -269,35 +549,27 @@ export function msgEl(m) {
     meta.append(w);
   }
   const content = el("div", "content");
-  const hasTrace = Array.isArray(m.trace) && m.trace.length > 0;
-  const hasSteps = Array.isArray(m.steps) && m.steps.length > 0;
-  if (hasTrace || m.thinking || hasSteps) {
-    const stack = el("div", "o2-stack");
-    if (hasTrace) {
-      for (const item of m.trace) {
-        if (item.kind === "thinking" && item.text) {
-          const det = el("details", "think-pill");
-          det.append(thinkSummaryEl(item.text), el("pre", "think-pre", item.text.trim()));
-          stack.append(det);
-        } else if (item.kind === "tool") {
-          stack.append(toolRowEl(item, false));
-        }
-      }
-    } else {
-      if (m.thinking) {
-        const det = el("details", "think-pill");
-        det.append(thinkSummaryEl(m.thinking), el("pre", "think-pre", m.thinking));
-        stack.append(det);
-      }
-      if (hasSteps) {
-        for (const s of m.steps) stack.append(toolRowEl(s, false));
-      }
-    }
-    content.append(stack);
-  }
+  const trace = traceEl(m);
+  if (trace) content.append(trace);
   const body = el("div", "");
   body.innerHTML = renderContent(m);
   while (body.firstChild) content.append(body.firstChild);
+  if (m.who !== "me" && m.text) {
+    const actions = el("div", "msg-actions");
+    const copy = el("button", "msg-action", tr("Copy"));
+    copy.type = "button";
+    copy.dataset.copyReply = "1";
+    copy.dataset.text = m.text;
+    copy.title = tr("Copy");
+    const retry = el("button", "msg-action", tr("Retry"));
+    retry.type = "button";
+    retry.dataset.retryReply = "1";
+    const quote = el("button", "msg-action", tr("Quote"));
+    quote.type = "button";
+    quote.dataset.quoteReply = "1";
+    actions.append(copy, retry, quote);
+    content.append(actions);
+  }
   wrap.append(meta, content);
   return wrap;
 }

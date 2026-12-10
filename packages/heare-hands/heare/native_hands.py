@@ -15,23 +15,30 @@ import os
 import re
 import signal
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 import httpx
 
 from heare import layout, logs, part
+from heare.reach import changes
+from heare.reach.git import git_changes, revert_changes
 from heare.config import Settings
 from heare.core.i18n import N_
 
 logger = logging.getLogger("heare.native_hands")
 
 CHANNEL = "native-hands"
-ABOUT = "runs direct machine skills on this host: read_file, list_dir, grep, and run (/bin/sh)."
+ABOUT = ("runs direct machine skills on this host: read_file, write_file, edit_file, "
+         "apply_patch, glob, list_dir, grep, git_diff, and run (/bin/sh).")
 
 RUN_S = 300.0
 RUN_MAX_S = 600.0
 OUTPUT_CHARS = 8000
 READ_BYTES = OUTPUT_CHARS * 4
+WRITE_BYTES = 2_000_000
+GIT_S = 60.0
 
 # What a command's shell is given: a terminal's world, without the keys a
 # service may carry in its own environment.
@@ -52,6 +59,8 @@ _RUN_SKILL = {
     "name": "run",
     "about": "Run one shell command on this machine with /bin/sh (ls, ps, git, brew, open, etc.).",
     "effect": "change",
+    "tier": "exec",
+    "approval": "brain",
     "within": 30.0,
     "params": {
         "type": "object",
@@ -69,6 +78,8 @@ _READ_FILE_SKILL = {
     "name": "read_file",
     "about": "Read lines from a text file on this machine without running a shell command.",
     "effect": "read",
+    "tier": "read",
+    "approval": "brain",
     "params": {
         "type": "object",
         "required": ["path"],
@@ -84,6 +95,8 @@ _LIST_DIR_SKILL = {
     "name": "list_dir",
     "about": "List files and folders inside a directory (~ is home).",
     "effect": "read",
+    "tier": "read",
+    "approval": "brain",
     "params": {
         "type": "object",
         "properties": {
@@ -97,6 +110,8 @@ _GREP_SKILL = {
     "name": "grep",
     "about": "Search for a text or regex pattern inside a file or folder.",
     "effect": "read",
+    "tier": "read",
+    "approval": "brain",
     "params": {
         "type": "object",
         "required": ["pattern"],
@@ -108,7 +123,127 @@ _GREP_SKILL = {
     },
 }
 
-_NATIVE_SKILLS = [_RUN_SKILL, _READ_FILE_SKILL, _LIST_DIR_SKILL, _GREP_SKILL]
+_WRITE_FILE_SKILL = {
+    "name": "write_file",
+    "about": "Write a text file on this machine atomically, creating parent folders.",
+    "effect": "change",
+    "tier": "write",
+    "approval": "brain",
+    "params": {
+        "type": "object",
+        "required": ["path", "content"],
+        "properties": {
+            "path": {"type": "string", "description": "Path to write (~ is home)."},
+            "content": {"type": "string", "description": "The whole file content (max 2 MB)."},
+        },
+    },
+}
+
+_EDIT_FILE_SKILL = {
+    "name": "edit_file",
+    "about": "Replace exact old text with new text in a file, keeping the rest untouched.",
+    "effect": "change",
+    "tier": "write",
+    "approval": "brain",
+    "params": {
+        "type": "object",
+        "required": ["path", "old", "new"],
+        "properties": {
+            "path": {"type": "string", "description": "Path to edit (~ is home)."},
+            "old": {"type": "string", "description": "Exact text to find."},
+            "new": {"type": "string", "description": "Exact replacement text."},
+            "count": {"type": "integer",
+                      "description": "Max matches to replace (default 1); more matches is an error."},
+        },
+    },
+}
+
+_APPLY_PATCH_SKILL = {
+    "name": "apply_patch",
+    "about": "Apply a unified diff with git apply inside a git repository.",
+    "effect": "change",
+    "tier": "write",
+    "approval": "brain",
+    "params": {
+        "type": "object",
+        "required": ["patch"],
+        "properties": {
+            "patch": {"type": "string", "description": "The unified diff text."},
+            "cwd": {"type": "string", "description": "Repository folder (~ is home)."},
+        },
+    },
+}
+
+_GLOB_SKILL = {
+    "name": "glob",
+    "about": "Find files by glob pattern under a folder, skipping caches and deps.",
+    "effect": "read",
+    "tier": "read",
+    "approval": "brain",
+    "params": {
+        "type": "object",
+        "required": ["pattern"],
+        "properties": {
+            "pattern": {"type": "string", "description": "Glob pattern, e.g. **/*.py."},
+            "path": {"type": "string", "description": "Folder to search (~ is home)."},
+            "limit": {"type": "integer", "description": "Max paths to return (default 200)."},
+        },
+    },
+}
+
+_GIT_DIFF_SKILL = {
+    "name": "git_diff",
+    "about": "Show git status, the diff against HEAD, and untracked file names.",
+    "effect": "read",
+    "tier": "read",
+    "approval": "brain",
+    "params": {
+        "type": "object",
+        "properties": {
+            "cwd": {"type": "string", "description": "Repository folder (~ is home)."},
+        },
+    },
+}
+
+_VERIFY_SKILL = {
+    "name": "verify",
+    "about": "Run the project's own check command and return its exit code and output as evidence.",
+    "effect": "change",
+    "tier": "exec",
+    "approval": "brain",
+    "within": 30.0,
+    "params": {
+        "type": "object",
+        "required": ["command"],
+        "properties": {
+            "command": {"type": "string", "description": "The check command, e.g. make check or pytest -q."},
+            "cwd": {"type": "string", "description": "Project folder; ~ is home."},
+            "timeout": {"type": "integer", "description": "Optional timeout in seconds (1..600, default 300)."},
+        },
+    },
+}
+
+_REVIEW_SKILL = {
+    "name": "review",
+    "about": "Show the current git diff as a review card, then accept, reject, or rerun it.",
+    "effect": "change",
+    "tier": "write",
+    "approval": "brain",
+    "params": {
+        "type": "object",
+        "required": ["action"],
+        "properties": {
+            "action": {"type": "string", "enum": ["open", "accept", "reject", "rerun"]},
+            "run": {"type": "string", "description": "The review id from the card."},
+            "cwd": {"type": "string", "description": "Repository folder (~ is home)."},
+            "task": {"type": "string", "description": "The task to rerun."},
+        },
+    },
+}
+
+_NATIVE_SKILLS = [_RUN_SKILL, _VERIFY_SKILL, _READ_FILE_SKILL, _WRITE_FILE_SKILL,
+                  _EDIT_FILE_SKILL, _APPLY_PATCH_SKILL, _GLOB_SKILL, _LIST_DIR_SKILL,
+                  _GREP_SKILL, _GIT_DIFF_SKILL, _REVIEW_SKILL]
 _SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".mypy_cache", ".ruff_cache"}
 
 
@@ -116,7 +251,7 @@ def _int_arg(raw: object, default: int, lo: int, hi: int) -> int:
     try:
         val = int(raw)  # type: ignore[arg-type] — untrusted model argument
     except (TypeError, ValueError):
-        return default
+        return min(max(default, lo), hi)
     return min(max(val, lo), hi)
 
 
@@ -139,6 +274,22 @@ def _capped(text: str) -> str:
     if len(text) <= OUTPUT_CHARS:
         return text
     return text[:OUTPUT_CHARS] + f"\n… cut, {len(text)} characters in all"
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    """Write through a temp file in the same folder, then replace in one step."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def shell_env() -> dict[str, str]:
@@ -219,6 +370,28 @@ async def _shell(command: str, cwd: Path, limit: float) -> str:
     text = _capped(said.decode("utf-8", "replace"))
     tail = f"\n{text}" if text else ""
     return f"$ {command}\nexit {process.returncode}{tail}"
+
+
+async def _verify_skill(args: dict) -> tuple[bool, str]:
+    """Run a check command; the exit code is the verdict, the output the evidence."""
+    command = str(args.get("command") or "").strip()
+    if not command:
+        return False, "Failed: no command."
+    banned = refused(command)
+    if banned:
+        return False, f"Not done: {banned} is never run by the hands."
+    cwd = _folder(args.get("cwd"))
+    if cwd is None:
+        return False, f"Failed: no such folder: {str(args.get('cwd'))[:200]}"
+    result = await _shell(command, cwd, _limit(args.get("timeout")))
+    if result.startswith(("Failed:", "Not done:")):
+        return False, result
+    match = re.search(r"^exit (-?\d+)$", result, re.MULTILINE)
+    code = int(match.group(1)) if match else -1
+    output = result.split("\n", 2)[2] if result.count("\n") >= 2 else ""
+    tail = _capped(output)[-4000:]
+    said = f"verify: {command}\nexit: {code}" + (f"\n{tail}" if tail else "")
+    return code == 0, said
 
 
 def _read_file_skill(args: dict) -> tuple[bool, str]:
@@ -316,14 +489,224 @@ def _grep_skill(args: dict) -> tuple[bool, str]:
     return True, _capped("\n".join(matches))
 
 
-async def run_direct_skill(args: dict, name: str = "run") -> tuple[bool, str]:
+def _write_file_skill(args: dict) -> tuple[bool, str]:
+    raw_path = str(args.get("path") or "").strip()
+    if not raw_path:
+        return False, "Failed: no path."
+    raw = args.get("content")
+    content = "" if raw is None else str(raw)
+    data = content.encode("utf-8")
+    if len(data) > WRITE_BYTES:
+        return False, (f"Failed: content is {len(data)} bytes; "
+                       f"the limit is {WRITE_BYTES // 1_000_000} MB.")
+    path = Path(raw_path).expanduser()
+    try:
+        _atomic_write(path, data)
+    except OSError as exc:
+        return False, f"Failed: {exc}"
+    lines = len(content.splitlines())
+    return True, f"Wrote {len(data)} bytes in {lines} lines to {path}."
+
+
+def _edit_file_skill(args: dict) -> tuple[bool, str]:
+    raw_path = str(args.get("path") or "").strip()
+    if not raw_path:
+        return False, "Failed: no path."
+    old = str(args.get("old") or "")
+    new = str(args.get("new") or "")
+    if not old:
+        return False, "Failed: old text is empty."
+    path = Path(raw_path).expanduser()
+    if not path.is_file():
+        return False, f"Failed: no such file: {raw_path[:200]}"
+    count = _int_arg(args.get("count"), 1, 1, 100_000)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return False, f"Failed: {exc}"
+    found = text.count(old)
+    if found == 0:
+        return False, f"Failed: old text not found in {path}."
+    if found > count:
+        return False, f"Failed: old text found {found} times in {path}; count is {count}."
+    data = text.replace(old, new).encode("utf-8")
+    try:
+        _atomic_write(path, data)
+    except OSError as exc:
+        return False, f"Failed: {exc}"
+    return True, f"Replaced {found} occurrence(s) in {path}."
+
+
+def _glob_skill(args: dict) -> tuple[bool, str]:
+    pattern = str(args.get("pattern") or "").strip()
+    if not pattern:
+        return False, "Failed: no pattern."
+    base = _folder(args.get("path"))
+    if base is None:
+        return False, f"Failed: no such folder: {str(args.get('path'))[:200]}"
+    limit = _int_arg(args.get("limit"), 200, 1, 1000)
+    found: list[str] = []
+    try:
+        for match in base.glob(pattern):
+            try:
+                rel = match.relative_to(base)
+            except ValueError:
+                continue
+            if any(part in _SKIP_DIRS for part in rel.parts):
+                continue
+            found.append(f"{rel}/" if match.is_dir() else str(rel))
+            if len(found) > limit:
+                break
+    except (OSError, ValueError, NotImplementedError) as exc:
+        return False, f"Failed: {exc}"
+    if not found:
+        return True, "No matches."
+    found.sort()
+    shown = found[:limit]
+    if len(found) > limit:
+        shown.append(f"… and more (limit {limit})")
+    return True, _capped("\n".join(shown))
+
+
+async def _exec(cmd: list[str], cwd: Path, data: bytes | None = None,
+                limit: float = GIT_S) -> tuple[int, str]:
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *cmd, cwd=str(cwd),
+            stdin=(asyncio.subprocess.PIPE if data is not None
+                   else asyncio.subprocess.DEVNULL),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+            start_new_session=True, env=shell_env())
+    except OSError as exc:
+        return 127, f"Failed: {exc}"
+    try:
+        said, _ = await asyncio.wait_for(process.communicate(data), limit)
+    except TimeoutError:
+        await _kill(process)
+        return -1, f"Failed: no end in {int(limit)} s; the command was stopped."
+    return process.returncode or 0, _capped(said.decode("utf-8", "replace"))
+
+
+async def _in_repo(cwd: Path) -> bool:
+    code, out = await _exec(["git", "rev-parse", "--is-inside-work-tree"], cwd)
+    return code == 0 and out.strip() == "true"
+
+
+async def _apply_patch_skill(args: dict) -> tuple[bool, str]:
+    patch = str(args.get("patch") or "")
+    if not patch.strip():
+        return False, "Failed: no patch."
+    cwd = _folder(args.get("cwd"))
+    if cwd is None:
+        return False, f"Failed: no such folder: {str(args.get('cwd'))[:200]}"
+    if not await _in_repo(cwd):
+        return False, f"Failed: not a git repository: {cwd}"
+    code, out = await _exec(["git", "apply", "--whitespace=nowarn", "-"],
+                            cwd, patch.encode("utf-8"))
+    text = out.strip()
+    if code != 0:
+        return False, f"Failed: git apply exit {code}: {text or 'no output'}"
+    return True, text or "Patch applied."
+
+
+async def _git_diff_skill(args: dict) -> tuple[bool, str]:
+    cwd = _folder(args.get("cwd"))
+    if cwd is None:
+        return False, f"Failed: no such folder: {str(args.get('cwd'))[:200]}"
+    if not await _in_repo(cwd):
+        return False, f"Failed: not a git repository: {cwd}"
+    code, status = await _exec(["git", "status", "--porcelain"], cwd)
+    if code != 0:
+        return False, f"Failed: git status exit {code}: {status.strip() or 'no output'}"
+    code, diff = await _exec(["git", "diff", "HEAD"], cwd)
+    if code != 0:
+        # No commits yet: compare the working tree with the index instead.
+        code, diff = await _exec(["git", "diff"], cwd)
+        if code != 0:
+            return False, f"Failed: git diff exit {code}: {diff.strip() or 'no output'}"
+    code, untracked = await _exec(["git", "ls-files", "--others", "--exclude-standard"], cwd)
+    if code != 0:
+        untracked = ""
+    lines = ["status:", status.strip() or "(clean)", "", "diff HEAD:",
+             diff.strip() or "(none)", "", "untracked:",
+             untracked.strip() or "(none)"]
+    return True, _capped("\n".join(lines))
+
+
+_REVIEWS: dict[str, dict] = {}
+
+
+async def _review_skill(args: dict, wire: object | None = None) -> tuple[bool, str]:
+    """Open a review card, or accept/reject the last native diff."""
+    action = str(args.get("action") or "").strip().lower()
+    if action == "open":
+        cwd = _folder(args.get("cwd"))
+        if cwd is None:
+            return False, f"Failed: no such folder: {str(args.get('cwd'))[:200]}"
+        files = await asyncio.to_thread(git_changes, cwd)
+        if not files:
+            return True, "No changes to review."
+        for existing_id, existing in _REVIEWS.items():
+            if existing.get("cwd") == str(cwd) and existing.get("files") == files:
+                return True, f"Review {existing_id} already open."
+        run_id = f"native-{time.time_ns()}"
+        task = str(args.get("task") or "").strip()
+        _REVIEWS[run_id] = {"files": files, "cwd": str(cwd), "task": task}
+        if wire is None:
+            return True, f"Review {run_id} ready."
+        card = changes.card(
+            files,
+            review={"part": wire.pid, "run": run_id, "task": task, "native": True},
+        )
+        answer = await wire.post("/api/skills/show", card)
+        if answer.status_code != 200:
+            return False, f"Failed: the page did not take the card ({answer.status_code})."
+        return True, f"Review {run_id} shown."
+    run_id = str(args.get("run") or "").strip()
+    if not run_id:
+        run_id = next(reversed(_REVIEWS), "")
+    found = _REVIEWS.get(run_id)
+    if found is None:
+        return False, "Failed: no review to act on."
+    if action == "accept":
+        _REVIEWS.pop(run_id, None)
+        return True, f"Accepted review {run_id}."
+    if action == "reject":
+        cwd = Path(str(found["cwd"]))
+        ok, why = await asyncio.to_thread(revert_changes, cwd, found["files"])
+        if not ok:
+            return False, f"Failed: {why}"
+        _REVIEWS.pop(run_id, None)
+        return True, f"Rejected review {run_id}: reverted the diff."
+    if action == "rerun":
+        return True, f"Rerun task: {found.get('task') or '(no task)'}"
+    return False, f"Failed: unknown review action: {action or '(none)'}."
+
+
+async def run_direct_skill(
+    args: dict, name: str = "run", *, wire: object | None = None
+) -> tuple[bool, str]:
     """Execute a direct native-hands skill call without a secondary LLM loop."""
+    if name == "write_file":
+        return await asyncio.to_thread(_write_file_skill, args)
+    if name == "edit_file":
+        return await asyncio.to_thread(_edit_file_skill, args)
+    if name == "apply_patch":
+        return await _apply_patch_skill(args)
+    if name == "glob":
+        return await asyncio.to_thread(_glob_skill, args)
+    if name == "git_diff":
+        return await _git_diff_skill(args)
     if name == "read_file":
         return await asyncio.to_thread(_read_file_skill, args)
     if name == "list_dir":
         return await asyncio.to_thread(_list_dir_skill, args)
     if name == "grep":
         return await asyncio.to_thread(_grep_skill, args)
+    if name == "verify":
+        return await _verify_skill(args)
+    if name == "review":
+        return await _review_skill(args, wire=wire)
     if name != "run":
         return False, f"unknown skill: {name}"
     command = str(args.get("command") or "").strip()
@@ -354,7 +737,8 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
             sname = str(event.get("name") or "")
             wire.report({"work": f"{sname}"})
             try:
-                ok, result = await run_direct_skill(event.get("args") or {}, sname)
+                ok, result = await run_direct_skill(
+                    event.get("args") or {}, sname, wire=wire)
             except Exception as exc:
                 ok, result = False, f"Failed: {exc}"
             finally:

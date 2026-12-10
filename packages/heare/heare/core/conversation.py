@@ -24,7 +24,7 @@ from typing import AsyncIterator, Awaitable, Callable
 
 from heare.core.forms import (
     Gate, Input, Memory, Message, Model, Output,
-    Permission, Question, Task, Tools,
+    Permission, Question, SCOPES, Task, Tools, ask_detail, grant_key, public_result, restricted, tier_for,
 )
 from heare.core.i18n import N_, _
 from heare.core.state import State
@@ -68,7 +68,6 @@ PERMISSION_REMINDER_S = 60.0
 # An executor's question waits this long; the agent's own idle guard is 5 min.
 QUESTION_TIMEOUT_S = 240.0
 SAY_CHARS = 70
-
 
 class NoWords:
     """The language the core has when it is handed none: nothing is a
@@ -174,6 +173,7 @@ class Core:
         self._jobs: dict[int, asyncio.Task] = {}
         self._permission: Permission | None = None
         self._answered: asyncio.Future | None = None
+        self._answered_scope = "once"
         self._question: Question | None = None
         self._spoken: asyncio.Future | None = None
         self._asking = asyncio.Lock()
@@ -234,7 +234,7 @@ class Core:
         «стоп». Returns how many tasks were called off."""
         await self._interrupt()
         self._clear_interrupt()
-        called_off = self.stop_all()
+        called_off = await self.stop_all()
         self.state.emit("halted", tasks=called_off)
         self._refresh()
         return called_off
@@ -308,7 +308,7 @@ class Core:
         for output in held:
             output.stop()
         if verdict == "cancel" and self.words.is_halt(text, self.names):
-            self.stop_all()
+            asyncio.create_task(self.stop_all())
         return True
 
     def _resume(self) -> None:
@@ -451,7 +451,7 @@ class Core:
         Never sent to the model — a command has to work every time."""
         await self._interrupt()
         self._clear_interrupt()
-        called_off = self.stop_all()
+        called_off = await self.stop_all()
         await self._keep("user", message.text, message.channel)
         self.history.append({"role": "user", "content": message.text})
         line = _("Stopped.") if called_off else _("Okay.")
@@ -706,8 +706,14 @@ class Core:
                       "stopped": "stopped"}.get(task.status, task.status)
             line = f"- {status}: {task.request[:90]}"
             # What it is at and what came of it: without, «що ти знайшов?» had no answer.
-            if task.status == "running" and task.step:
-                line += f" — now: {task.step[:80]}"
+            if task.status == "running":
+                if task.step:
+                    line += f" — now: {task.step[:80]}"
+                if task.run_id:
+                    line += f"\n  run: {task.run_id}"
+                steps = [step.strip() for step in task.plan.splitlines() if step.strip()]
+                if steps:
+                    line += "\n  plan:\n" + "\n".join(f"    {step}" for step in steps[:6])
             elif task.result:
                 line += f"\n  result: {' '.join(task.result.split())[:400]}"
             lines.append(line)
@@ -789,36 +795,98 @@ class Core:
             self.state.emit("cannot", what=name, why="no such verb")
             return _("I do not know that action.")
         self.state.emit("verb", name=name, arguments=arguments)
+        started = time.monotonic()
         try:
-            return await found[1](arguments)
+            result, ok = await found[1](arguments), True
         except Exception:
             logger.exception("verb %s failed: %.200s", name, arguments)
-            return _("That did not work. Try again.")
+            result, ok = _("That did not work. Try again."), False
+        self.state.emit(
+            "verb_result", name=name, arguments=arguments, ok=ok,
+            ms=round((time.monotonic() - started) * 1000.0, 1),
+            result=public_result(arguments, result),
+        )
+        return result
 
     # -- work -------------------------------------------------------------
 
-    def stop_task(self, task_id: int) -> bool:
-        job = self._jobs.get(task_id)
-        if job is None or job.done():
-            return False
-        job.cancel()
+    async def stop_task(self, task_id: int) -> bool:
+        job = self._jobs.pop(task_id, None)
+        cancelled = job is not None and not job.done()
+        if cancelled:
+            job.cancel()
+        task = self.state.tasks.get(task_id)
+        if task is not None and task.status == "running":
+            cancel = getattr(self._tools, "cancel", None)
+            if cancel is not None:
+                try:
+                    cancelled = bool(await cancel(task)) or cancelled
+                except Exception:
+                    logger.exception("could not stop task %s", task_id)
+            if cancelled:
+                task.status, task.result, task.ended = "stopped", _("Stopped."), time.time()
+                self.state.emit("task", **task.view())
         # A question still waiting for this work is answered for it: no.
         # Hands across the door wait on it outside the job, and a question
         # that never times out would hold them for good.
         if self._permission is not None and self._permission.task == task_id:
             self.permit(self._permission.id, False)
-        return True
+        return cancelled
 
-    def stop_all(self) -> int:
+    async def stop_all(self) -> int:
         """Call off everything in flight. «Стоп» has to mean stop."""
-        return sum(self.stop_task(task_id) for task_id in list(self._jobs))
+        running = {
+            task.id for task in self.state.tasks.values() if task.status == "running"
+        }
+        ids = set(self._jobs) | running
+        done = await asyncio.gather(*(self.stop_task(i) for i in ids), return_exceptions=True)
+        return sum(1 for result in done if result is True)
+
+    async def steer_task(self, task_id: int, text: str) -> bool:
+        """Send the person's words into a running task, through its part."""
+        task = self.state.tasks.get(task_id)
+        if task is None or task.status != "running":
+            return False
+        steer = getattr(self._tools, "steer", None)
+        if steer is None:
+            return False
+        try:
+            return bool(await steer(task, text))
+        except Exception:
+            logger.exception("could not steer task %s", task_id)
+            return False
+
+    async def interrupt_task(self, task_id: int) -> bool:
+        """Cut a running task's current turn short, through its part."""
+        task = self.state.tasks.get(task_id)
+        if task is None or task.status != "running":
+            return False
+        interrupt = getattr(self._tools, "interrupt", None)
+        if interrupt is None:
+            return False
+        try:
+            interrupted = bool(await interrupt(task))
+        except Exception:
+            logger.exception("could not interrupt task %s", task_id)
+            return False
+        if interrupted:
+            task.status, task.result, task.ended = "stopped", _("Interrupted."), time.time()
+            self.state.emit("task", **task.view())
+            if self._permission is not None and self._permission.task == task_id:
+                self.permit(self._permission.id, False)
+        return interrupted
 
     def report_skill_task(self, pid: str, job_id: int | None, request: str, status: str,
-                          result: str = "", step: str = "") -> int:
+                          result: str = "", step: str = "", run: str = "",
+                          plan: str = "") -> int:
         task = self.state.tasks.get(job_id) if job_id is not None else None
         if task is None:
             task = Task(next(self._ids), request, pid, status="running", started=time.time())
             self.state.tasks[task.id] = task
+        if run:
+            task.run_id = run
+        if plan:
+            task.plan = plan
         if status == "running":
             task.step = step
             self.state.emit("task", **task.view())
@@ -828,24 +896,57 @@ class Core:
         return task.id
 
     async def ask_skill_permission(self, pid: str, job_id: int, what: str, kind: str = "change",
-                                   detail: str = "") -> tuple[bool, str, str]:
-        return await self._ask(self.state.tasks.get(job_id) or Task(job_id or next(self._ids), what, pid), what, kind, detail)
+                                   detail: str = "", scope: str = "once",
+                                   tier: str = "") -> tuple[bool, str, str]:
+        task = self.state.tasks.get(job_id) or Task(job_id or next(self._ids), what, pid)
+        return await self._ask(task, what, kind, detail, scope=scope, tier=tier)
 
     async def ask_skill_question(self, pid: str, job_id: int, question: str) -> str:
         return await self._question_of(self.state.tasks.get(job_id) or Task(job_id or next(self._ids), question, pid), question)
 
     # -- permission -------------------------------------------------------
 
+    def _granted(self, executor: str, tier: str, what: str, detail: str) -> bool:
+        """Whether a session-wide yes covers this exact action; write covers read."""
+        if grant_key(executor, tier, what, detail) in self.state.grants:
+            return True
+        return tier == "read" and grant_key(executor, "write", what, detail) in self.state.grants
+
+    async def ask_action(self, what: str, detail: str, tier: str = "write") -> tuple[bool, str]:
+        """Ask the person for a brain-gated tool call, with the same scopes."""
+        task = getattr(self, "_gate_task", None)
+        if task is None:
+            executor = "voice" if "voice" in self.outputs else "screen"
+            task = Task(0, what, executor, status="running")
+            self._gate_task = task
+        try:
+            allowed, _by, why = await self._ask(task, what, tier, detail)
+        finally:
+            # A no holds for one call, not for the whole gate task.
+            task.allowed = None
+        return allowed, why
+
     async def _ask(self, task: Task, what: str, kind: str,
-                   detail: str = "") -> tuple[bool, str, str]:
+                   detail: str = "", *, scope: str = "once",
+                   tier: str = "") -> tuple[bool, str, str]:
         """Reading is free; a change waits for the person's yes, unless the
-        gate finds it plainly what they asked for. The yes is caught by code
-        from the person's own lane, never read out of a model's reply.
+        gate finds it plainly what they asked for, or a yes already covers
+        it for this action or this session. The yes is caught by code from
+        the person's own lane, never read out of a model's reply.
         Returns (allowed, by whom, why)."""
-        if kind == "read":
+        tier = tier_for(kind, tier)
+        detail = ask_detail(tier, what, detail)
+        scope = scope if scope in SCOPES else "once"
+        secret = restricted(detail)
+        if tier == "read" and not secret:
             return True, "person", ""
+        if not secret:
+            if (what, detail) in task.approved:
+                return True, "person", ""
+            if self._granted(task.executor, tier, what, detail):
+                return True, "person", ""
         why = ""
-        if kind == "judge" and self.gate is not None:
+        if not secret and kind == "judge" and self.gate is not None:
             try:  # a gate that fails has said: ask
                 allowed, why = await self.gate.decide(
                     task, self.history[-CONTEXT_TURNS:], what, detail)
@@ -856,14 +957,12 @@ class Core:
             if allowed:
                 return True, "judge", why
         async with self._asking:
-            # A yes is kept for the exact action it was said about; a
-            # different change is a new question. A no holds for the task.
-            if kind != "judge":
-                if task.allowed is False:
-                    return False, "person", ""
-                if (what, detail) in task.approved:
-                    return True, "person", ""
-            permission = Permission(next(self._ids), task.id, task.executor, what, why)
+            # A no holds for the task. A different action is a new question.
+            if kind != "judge" and task.allowed is False:
+                return False, "person", ""
+            permission = Permission(next(self._ids), task.id, task.executor, what, why,
+                                    detail=detail, tier=tier)
+            self._answered_scope = scope
             self._answered = asyncio.get_running_loop().create_future()
             self._permission = self.state.permission = permission
             self.state.emit("permission", **permission.view())
@@ -890,17 +989,23 @@ class Core:
             finally:
                 if kind != "judge":
                     task.allowed = allowed
-                    if allowed:
+                if allowed and not secret:
+                    if self._answered_scope == "task":
                         task.approved.add((what, detail))
+                    elif self._answered_scope == "session":
+                        self.state.grants.add(
+                            grant_key(task.executor, tier, what, detail))
                 self._permission = self.state.permission = None
                 self.state.emit("permission_closed", id=permission.id, allowed=allowed)
             return allowed, "person", why
 
-    def permit(self, permission_id: int, allowed: bool) -> bool:
+    def permit(self, permission_id: int, allowed: bool, scope: str = "") -> bool:
         """Answer the open question — by voice, by text, or by a button."""
         permission, answered = self._permission, self._answered
         if permission is None or permission.id != permission_id:
             return False
+        if scope in SCOPES:
+            self._answered_scope = scope
         if answered is not None and not answered.done():
             answered.set_result(bool(allowed))
         return True

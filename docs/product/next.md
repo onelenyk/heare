@@ -1,24 +1,33 @@
 # Що в процесі
 
-Активна черга робіт після переходу на `Brain v2` (LangGraph), агентні руки `omp` через stdio RPC, шлюз `heare-gateway` та чисті скіли `heare-native-hands`. Архітектурні межі — у [../architecture.md](../architecture.md), загальна мапа продукту — у [README.md](README.md).
+Активна черга робіт після переходу на власний `AgentLoop` (без LangGraph), нативні руки `heare-native-hands` та шлюз `heare-gateway`. Архітектурні межі — у [../architecture.md](../architecture.md), загальна мапа продукту — у [README.md](README.md).
 
 ## Опора зараз
 
-- **Мозок (`heare-brain`):** контейнер у Coolify на сервері та локальний запуск `role=all`; LangGraph-агент, єдиний `MergeGate` (з адаптивним cooldown у `gate.py`), `Critic` через `Chat.structured(..., LoopVerdictSchema)`, дедуплікований `Toolbox.verbs()` (`session_search`, `schedule_wakeup`), `reflect_once` у циклі сну (`sleep.py`) та нова `Attention` без скалярної фізики працюють.
-- **Руки:** `heare-cli-hands` ведуть `omp` через stdio RPC (`show`, дозвіл, сесії, `git diff`); `heare-native-hands` дають прямі машинні скіли та `heare-bodies`.
+- **Мозок (`heare-brain`):** контейнер у Coolify на сервері та локальний запуск `role=all`; власний `AgentLoop`, єдиний `MergeGate` (з адаптивним cooldown у `gate.py`), `Critic` через `Chat.structured(..., LoopVerdictSchema)`, дедуплікований `Toolbox.verbs()` (`session_search`, `schedule_wakeup`), `reflect_once` у циклі сну (`sleep.py`) та нова `Attention` без скалярної фізики працюють.
+- **Руки:** `heare-native-hands` дають прямі машинні скіли, `verify`, `review` і картку diff.
 - **Канали:** голос (`heare-voice`), очі (`heare-eyes`), джерела (`heare-sources`), сторінка пульта (`heare-hub`) та Telegram-шлюз (`heare-gateway`).
 
 ## Активні треки
 
-### Brain v2 ([brain-v2.md](brain-v2.md))
+### Brain v2 ([brain-v2.md](brain-v2.md) — історичний план)
 
-- **Дочищення `Core` від legacy-контексту:** `fit`, `_auto_recall` та `recall_cue` уже прибрано з `Core` (`packages/heare-core/heare/core/conversation.py`) і `brain.py`; у `Core` ще лишаються модельний `history`-буфер і `_look_around` — їх перенесення зробить `LangGraph` (`AsyncSqliteSaver`) єдиним власником контексту, а `Core` — чистим транспортом кімнати й зовнішніх `Executor`-ів.
+- **Дочищення `Core` від legacy-контексту:** `fit`, `_auto_recall` та `recall_cue` уже прибрано з `Core` (`packages/heare/heare/core/conversation.py`) і `brain.py`; у `Core` лишається модельний `history`-буфер — його перенесення зробить `AgentLoop` єдиним власником контексту, а `Core` — чистим транспортом кімнати й зовнішніх `Executor`-ів.
 - **`research` subagent і typed `Router`:** додати read-only `research` subagent у `heare/reactive/agent/` і перевести результати `Router` (`heare/reactive/tools/route.py`) на типізовані контракти.
 - **Жива eval-верифікація:** прогнати `arena_bench`, `benchmark_50` (`T41–T50`) і `curiosity_suite` (`C01–C05`) у `tests/eval/` проти поточного рушія.
 
-### Руки `omp` ([omp.md](omp.md))
 
-- **`resume` між перезапусками процесу:** перевірити й закріпити відновлення сесій (`switch_session` за `sessionFile`) після рестарту процесу `omp`.
+- **P0 — правда й безпека:** зупинка рук із голосу/кнопки, адаптер дозволу, 60-секундний кап `prompt`, `session_settled`, втрачений paused-approval, повний `git diff`.
+- **P1 — run control:** `run_id`, `status`, `wait`, `steer`, `followup`, `interrupt`; `Core.Task` як дзеркало `Run`.
+- **P2 — власний work mode:** той самий агентний `AgentLoop` отримує `toolset="work"` і нативні інструменти (`read/write/edit/apply_patch/glob/grep/run/git/verify/review`).
+- **P3–P4 — дозволи, верифікація, evals:** сесійні гранти й restricted paths, результат із тестами й diff, native review.
+- **P5a — контекст і стійкість:** mid-turn pruning tool-результатів із збереженням шляхів/команд/помилок; paused-run у SQLite, тож дозвіл переживає рестарт мозку.
+- **P5b — зроблено:** retry/backoff для модельного стріму; `RunJournal` у SQLite позначає залишений `running`-хід як `interrupted` і `Chat.recovered_runs` його віддає; після вичерпання retry `Chat` переходить на наступного провайдера з ключем (`provider_chain`) і запам'ятовує робочого.
+- **E4 — зроблено:** `omp`-пакет, тести й документацію видалено/архівовано.
+- **M0–M5 — orchestrator / subagents / swarm:** [multi-agent.md](multi-agent.md); **M0 контракти/RunStore, M1 scout/reviewer, M2 паралельні read-only, M3 reviewer panel, M4 worktree worker і M5 worker fan-out зроблено**. Метрики знято `tests/eval/worker_metrics.py`: M4 — **5/5** патчів застосовуються й проходять тести; M5 — **2.9–3.8×** швидше при **1.0–1.33×** токенів. Лишились реальні merge-гейти й автоматичний merge.
+
+
+- **`resume` між перезапусками процесу:** відновлення власного `Run`-журналу після рестарту мозку.
 - **Ціна та статистика голосом:** віддавати дані `get_session_stats` у звіт рук для відповідей мозку на «скільки коштувало».
 - **Потокові дельти `message_update`:** гарантувати інкрементальну віддачу шматків тексту, щоб перше речення йшло в TTS одразу.
 - **Прокидання знімків `heare-eyes`:** передавати візуальний контекст від очей у руки як `image`-блоки через мозок.

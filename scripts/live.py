@@ -214,11 +214,11 @@ def wanted_parts() -> dict[str, str]:
     """The parts running here: their channel, by folder name.
 
     The app's own children, not a folder of manifests: the Mac starts
-    `heare.hands` (two knocks — native and agent), `heare.voice` and the
-    brain, and nothing writes `parts/*/heare.json` any more. A part added
+    `heare.hands` (native only), `heare.voice` and the brain, and nothing
+    writes `parts/*/heare.json` any more. A part added
     to the app belongs in this list on the same day.
     """
-    return {"native-hands": "native-hands", "cli-hands": "omp", "voice": "voice"}
+    return {"native-hands": "native-hands", "voice": "voice"}
 
 
 def wait(before: str) -> bool:

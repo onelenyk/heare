@@ -380,8 +380,11 @@ msgstr ""
 msgid "The brain does not answer at {url}"
 msgstr ""
 
+msgid "(no arguments)"
+msgstr ""
+
 #, python-brace-format
-msgid "Allow {name}{detail}?"
+msgid "Allow {tier} {name}{detail}?"
 msgstr ""
 
 #, python-brace-format
@@ -537,6 +540,15 @@ msgid "Archive"
 msgstr ""
 
 msgid "Model"
+msgstr ""
+
+msgid "Context"
+msgstr ""
+
+msgid "Cost"
+msgstr ""
+
+msgid "Work log density"
 msgstr ""
 
 msgid "Memory"
@@ -846,6 +858,24 @@ msgstr ""
 msgid "the app could not install the new version"
 msgstr ""
 
+msgid "No task to rerun."
+msgstr ""
+
+msgid "Rerun requested."
+msgstr ""
+
+msgid "Done."
+msgstr ""
+
+msgid "Copied"
+msgstr ""
+
+msgid "Nothing to retry."
+msgstr ""
+
+msgid "Nothing to quote."
+msgstr ""
+
 msgid "waiting"
 msgstr ""
 
@@ -952,10 +982,29 @@ msgstr ""
 msgid "Chat"
 msgstr ""
 
+#, python-brace-format
+msgid "worked for {s}"
+msgstr ""
+
+msgid "step"
+msgstr ""
+
+msgid "steps"
+msgstr ""
+
+msgid "thought"
+msgstr ""
+
 msgid "Doka"
 msgstr ""
 
 msgid "pinned"
+msgstr ""
+
+msgid "Retry"
+msgstr ""
+
+msgid "Quote"
 msgstr ""
 
 msgid "looking in memory"
@@ -1008,9 +1057,6 @@ msgstr ""
 
 #, python-brace-format
 msgid "{h} h {m} min"
-msgstr ""
-
-msgid "Context"
 msgstr ""
 
 msgid "tokens"
@@ -1184,9 +1230,6 @@ msgid "Refresh now"
 msgstr ""
 
 msgid "tests · step 2 of 4"
-msgstr ""
-
-msgid "steps"
 msgstr ""
 
 msgid "1 task"
@@ -1832,6 +1875,10 @@ msgid "commit {c}"
 msgstr ""
 
 #, python-brace-format
+msgid "{n} unpriced replies"
+msgstr ""
+
+#, python-brace-format
 msgid "downloading heare {v}…"
 msgstr ""
 
@@ -1903,7 +1950,23 @@ msgid "{who} wants to: {what}"
 msgstr ""
 
 #, python-brace-format
+msgid "This is a {tier} action."
+msgstr ""
+
+#, python-brace-format
 msgid "I ask because {why}"
+msgstr ""
+
+msgid "Allow once"
+msgstr ""
+
+msgid "Allow for this task"
+msgstr ""
+
+msgid "Allow for this session"
+msgstr ""
+
+msgid "Deny"
 msgstr ""
 
 msgid "HANDS"
@@ -1922,7 +1985,26 @@ msgstr ""
 msgid "stopped"
 msgstr ""
 
+#, python-brace-format
+msgid "run {id}"
+msgstr ""
+
 msgid "stop"
+msgstr ""
+
+msgid "plan"
+msgstr ""
+
+msgid "Steer this run…"
+msgstr ""
+
+msgid "steer"
+msgstr ""
+
+msgid "Steered."
+msgstr ""
+
+msgid "That run could not be steered."
 msgstr ""
 
 msgid "unfinished"
@@ -2170,9 +2252,6 @@ msgstr ""
 msgid "could not get a code"
 msgstr ""
 
-msgid "Copied"
-msgstr ""
-
 msgid "no microphone"
 msgstr ""
 
@@ -2206,6 +2285,9 @@ msgstr ""
 msgid "That did not work. Try again."
 msgstr ""
 
+msgid "Interrupted."
+msgstr ""
+
 msgid "the judge did not answer"
 msgstr ""
 
@@ -2219,6 +2301,9 @@ msgstr ""
 
 #, python-brace-format
 msgid "Still waiting: {who} asks leave. Allow?"
+msgstr ""
+
+msgid "redacted: secret material was not kept"
 msgstr ""
 
 #, python-brace-format
@@ -2318,9 +2403,6 @@ msgstr ""
 msgid "Permission required: {what}"
 msgstr ""
 
-msgid "Deny"
-msgstr ""
-
 msgid "Your input is needed."
 msgstr ""
 
@@ -2371,207 +2453,15 @@ msgstr ""
 msgid "Choose a session:"
 msgstr ""
 
-msgid "Type"
-msgstr ""
-
-msgid "Binary"
-msgstr ""
-
-msgid "empty — find it yourself"
-msgstr ""
-
-msgid "Folder"
-msgstr ""
-
-msgid "empty — ~/heare-work; a real project folder works too"
-msgstr ""
-
-msgid "Found"
-msgstr ""
-
-msgid "not found"
-msgstr ""
-
-msgid "empty — omp's own default"
-msgstr ""
-
-msgid "Sign-in"
-msgstr ""
-
-msgid "CLI login"
-msgstr ""
-
-msgid "Own token"
-msgstr ""
-
-msgid "the last one"
-msgstr ""
-
-msgid "Continue"
-msgstr ""
-
-msgid "pick a key"
-msgstr ""
-
-msgid "Key"
-msgstr ""
-
-msgid "Token"
-msgstr ""
-
-msgid "present (from the environment)"
-msgstr ""
-
-msgid "present (in Keychain)"
-msgstr ""
-
-msgid "pick one"
-msgstr ""
-
-msgid "Provider"
-msgstr ""
-
-msgid "Sign in"
-msgstr ""
-
-msgid "paste the key omp asks for"
-msgstr ""
-
-msgid "no provider signed in"
-msgstr ""
-
-msgid "Check"
-msgstr ""
-
-msgid "Checks"
-msgstr ""
-
-msgid "Careful — asks about every change"
-msgstr ""
-
-msgid "Normal — weighs itself whether to ask"
-msgstr ""
-
-msgid "Auto — asks nothing"
-msgstr ""
-
-#, python-brace-format
-msgid "unknown agent {kind}"
-msgstr ""
-
-#, python-brace-format
-msgid "no agent {kind}: {binary} not found — set the path in the settings"
-msgstr ""
-
-#, python-brace-format
-msgid "agent {kind} is not in the table"
-msgstr ""
-
-msgid "no agent found — see ⚙"
-msgstr ""
-
-msgid "Take work"
-msgstr ""
-
-msgid "Mode"
-msgstr ""
-
-msgid "Agent"
-msgstr ""
-
-msgid "State"
-msgstr ""
-
-msgid "not ready"
-msgstr ""
-
-msgid "Price"
-msgstr ""
-
-msgid "Plan"
-msgstr ""
-
-msgid "Agent's sessions"
-msgstr ""
-
-msgid "Terminal"
-msgstr ""
-
-msgid "no omp: set the path in the settings"
-msgstr ""
-
-msgid "paste the key"
-msgstr ""
-
-msgid "Signed in."
-msgstr ""
-
-msgid "Not signed in:"
-msgstr ""
-
-msgid "pick a provider first"
-msgstr ""
-
-msgid "signing in…"
-msgstr ""
-
-msgid "will apply the settings once free"
-msgstr ""
-
-#, python-brace-format
-msgid "hands: {name}"
-msgstr ""
-
-#, python-brace-format
-msgid "no agent: {binary} not found"
-msgstr ""
-
-#, python-brace-format
-msgid "agent's home: {where}"
-msgstr ""
-
-#, python-brace-format
-msgid "no key {name}; known: {known}"
-msgstr ""
-
-#, python-brace-format
-msgid "{name} (not shown): "
-msgstr ""
-
-msgid "nothing entered — not saved"
-msgstr ""
-
-#, python-brace-format
-msgid "{name} is saved on {host}. The hands take it when they start again: after any change in ⚙ or a restart."
-msgstr ""
-
-msgid "save the agent's token on this machine"
-msgstr ""
-
-msgid "sign the agent in to its own home"
-msgstr ""
-
-msgid "hands: new settings, starting again"
-msgstr ""
-
-msgid "change the file"
-msgstr ""
-
-msgid "delete"
-msgstr ""
-
-msgid "move"
-msgstr ""
-
-msgid "run the command"
-msgstr ""
-
 #, python-brace-format
 msgid "Changed {name}: +{added} −{removed}."
 msgstr ""
 
 #, python-brace-format
 msgid "Changed: +{added} −{removed}."
+msgstr ""
+
+msgid "Accept, reject, or rerun?"
 msgstr ""
 
 msgid "Changes"
@@ -2581,45 +2471,10 @@ msgstr ""
 msgid "… and {count} more"
 msgstr ""
 
-#, python-brace-format
-msgid "agent: {said}"
+msgid "Accept"
 msgstr ""
 
-msgid "⋯ working"
-msgstr ""
-
-msgid "──── new work ────"
-msgstr ""
-
-msgid "the judge weighs: "
-msgstr ""
-
-msgid "waiting for leave: "
-msgstr ""
-
-#, python-brace-format
-msgid "  ✓ by itself: {why}"
-msgstr ""
-
-#, python-brace-format
-msgid " (asking, because {why})"
-msgstr ""
-
-#, python-brace-format
-msgid "  ? allow: {what}{reason} → {answer}"
-msgstr ""
-
-msgid "yes"
-msgstr ""
-
-msgid "no"
-msgstr ""
-
-msgid "■ stopped"
-msgstr ""
-
-#, python-brace-format
-msgid "  … {n} more lines"
+msgid "Rerun"
 msgstr ""
 
 msgid "Sound"
@@ -2635,6 +2490,9 @@ msgid "only to its name"
 msgstr ""
 
 msgid "Keep recordings"
+msgstr ""
+
+msgid "State"
 msgstr ""
 
 msgid "paused"

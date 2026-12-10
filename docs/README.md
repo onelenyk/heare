@@ -30,7 +30,6 @@
 
 - [product/next.md](product/next.md) — що робимо далі (підсумок і пріоритети);
 - [product/brain-v2.md](product/brain-v2.md) — нове когнітивне ядро для `heare-brain`;
-- [product/omp.md](product/omp.md) — єдиний транспорт рук через `omp` (RPC по stdio);
 - [product/observability.md](product/observability.md) — журнал системи й простежуваність подій;
 - [product/delivery.md](product/delivery.md) — доставка, оновлення та релізний потік;
 - [product/hands-machines.md](product/hands-machines.md) — руки на багатьох машинах;

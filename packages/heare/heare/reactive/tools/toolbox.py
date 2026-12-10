@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import logging
 import pkgutil
 import re
 import time
@@ -23,6 +24,7 @@ from heare.reactive.tools.ports import Bodies, Plans, Reminders
 from heare.reactive.tools.spec import ToolContext, ToolSpec
 
 _SKIP_MODULES = frozenset({"__init__", "ports", "spec", "toolbox"})
+logger = logging.getLogger("heare.reactive.tools")
 
 
 def _discover_specs() -> dict[str, ToolSpec]:
@@ -62,6 +64,10 @@ class Toolbox:
         skills_dir: Path | None = None,
         record_said: Callable[[str, str], Awaitable[None]] | None = None,
         speak_aloud: Callable[[str], Awaitable[str]] | None = None,
+        subagent: Callable[[str, str], Awaitable[str]] | None = None,
+        subagents: Callable[[list[str], str], Awaitable[str]] | None = None,
+        worker: Callable[[str, str], Awaitable[str]] | None = None,
+        workers: Callable[[list[str], str], Awaitable[str]] | None = None,
     ) -> None:
         self._bodies = bodies
         self._memory_tool = (
@@ -80,8 +86,14 @@ class Toolbox:
             skills_dir=Path(skills_dir) if skills_dir is not None else None,
             record_said=record_said,
             speak_aloud=speak_aloud,
+            subagent=subagent,
+            subagents=subagents,
+            worker=worker,
+            workers=workers,
         )
         self._body_effects: dict[str, str] = {}
+        self._body_tiers: dict[str, str] = {}
+        self._body_approvals: dict[str, str] = {}
 
     def reset_turn(self) -> None:
         self._ctx.sent_in_turn = 0
@@ -105,6 +117,8 @@ class Toolbox:
 
         bodies = self._bodies()
         self._body_effects = {}
+        self._body_tiers = {}
+        self._body_approvals = {}
         if bodies is not None:
             skilled = bodies.skilled()
             for pid, entry in sorted(skilled.items()):
@@ -124,6 +138,12 @@ class Toolbox:
                         tname = f"mcp__{pid_slug}__{skill_slug}"
                     effect = str(skill.get("effect") or "read")
                     self._body_effects[tname] = effect
+                    tier = str(skill.get("tier") or "").strip().lower()
+                    if tier:
+                        self._body_tiers[tname] = tier
+                    approval = str(skill.get("approval") or "").strip().lower()
+                    if approval:
+                        self._body_approvals[tname] = approval
                     params = skill.get("params") if isinstance(skill.get("params"), dict) else {
                         "type": "object", "properties": {},
                     }
@@ -162,6 +182,78 @@ class Toolbox:
     def requires_approval(self, name: str) -> bool:
         """Whether a tool needs approval_gate before running (acknowledging or change body skill)."""
         return name in self.acknowledging() or self._body_effects.get(name) == "change"
+
+    def gate_required(self, name: str) -> bool:
+        """Whether the brain's approval_gate asks before this tool runs.
+
+        The effect decides, not the part's label: a change or exec always
+        reaches the person. A part may not downgrade a write to a read or
+        silence it with ``approval: none``.
+        """
+        if name in self.acknowledging():
+            return True
+        effect = self._body_effects.get(name)
+        if effect == "exec":
+            return True
+        if effect == "change":
+            return True
+        if effect in {"read", "harmless"}:
+            return False
+        approval = self._body_approvals.get(name)
+        if approval in {"part", "none"}:
+            return False
+        if approval == "brain":
+            return True
+        return False
+
+    def tier(self, name: str) -> str:
+        """What kind of action a body tool takes: ``read``, ``write``, or ``exec``."""
+        effect = self._body_effects.get(name)
+        if effect == "exec":
+            return "exec"
+        if effect == "change":
+            return "exec" if self._body_tiers.get(name) == "exec" else "write"
+        if effect == "read":
+            return "read"
+        return self._body_tiers.get(name, "")
+
+    async def cancel(self, task: Any) -> bool:
+        """Ask the part that owns a task to stop it.
+
+        Only a part that advertises a ``stop`` skill is asked; a part without
+        one has no way to stop, and saying otherwise would be a lie.
+        """
+        return await self._ask_part(task, "stop", {})
+
+    async def steer(self, task: Any, text: str) -> bool:
+        """Send more words into the running work, through its own part."""
+        return await self._ask_part(task, "steer", {"text": text})
+
+    async def interrupt(self, task: Any) -> bool:
+        """Cut the running turn short without ending the work."""
+        return await self._ask_part(task, "interrupt", {})
+
+    async def _ask_part(self, task: Any, skill: str, args: dict) -> bool:
+        """Only a part that advertises the skill is asked; a part without
+        one cannot do it, and saying otherwise would be a lie."""
+        bodies = self._bodies()
+        if bodies is None:
+            return False
+        pid = str(getattr(task, "executor", "") or "")
+        entry = bodies.skilled().get(pid) or {}
+        names = {
+            str(s.get("name") or "")
+            for s in entry.get("skills") or []
+            if isinstance(s, dict)
+        }
+        if skill not in names:
+            return False
+        try:
+            answer = await bodies.call(pid, skill, args)
+        except Exception:  # noqa: BLE001 — a part that cannot be reached did not act
+            logger.exception("could not ask %s to %s task %s", pid, skill, getattr(task, "id", "?"))
+            return False
+        return bool(answer.get("ok")) if isinstance(answer, dict) else False
 
     def allowed_names(self, toolset: str | None) -> frozenset[str] | None:
         if not toolset or toolset == "all":

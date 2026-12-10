@@ -1,7 +1,6 @@
 """Lightweight native ``web_search`` and ``web_fetch`` tools for ``heare-brain``.
 
-Runs inside the LangGraph ``lookup`` loop over ``httpx`` (already a dependency)
-so simple web queries do not need to spin up ``heare-cli-hands`` (``omp``).
+Runs inside the ``lookup`` loop over ``httpx`` (already a dependency).
 """
 
 from __future__ import annotations

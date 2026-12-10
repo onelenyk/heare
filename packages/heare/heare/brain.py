@@ -51,6 +51,25 @@ def voice_hears(out: object) -> bool:
     return values.get("speaker") is not False
 
 
+def _gate_detail(args: dict[str, Any]) -> str:
+    """The one thing the person is allowing, in their own words: the command,
+    the path, or the first of the content. Never empty when there is an argument."""
+    for key in ("command", "path", "patch", "content", "task", "text"):
+        value = args.get(key)
+        if isinstance(value, str) and value.strip():
+            said = " ".join(value.split())
+            return " · " + (said[:120] + "…" if len(said) > 120 else said)
+    if args:
+        return " · " + str(args)[:120]
+    return ""
+
+
+def _gate_tier(args: dict[str, Any]) -> str:
+    """The kind of call when the tool itself did not say: a command is exec,
+    anything else that changes the machine is a write."""
+    return "exec" if str(args.get("command") or "").strip() else "write"
+
+
 def model_info(settings: Settings) -> dict:
     """Which model is answering — and whether it is the one that was chosen.
 
@@ -125,14 +144,26 @@ class Brain:
                 return True, ""
             if not name.startswith("mcp__"):
                 return True, ""
-            cmd = str(args.get("command") or "").strip()
-            detail = f" (`{cmd}`)" if cmd else ""
-            return False, _("Allow {name}{detail}?").format(name=name, detail=detail)
+            tier = ""
+            toolbox = getattr(self, "_toolbox", None)
+            tier_of = getattr(toolbox, "tier", None)
+            if callable(tier_of):
+                tier = tier_of(name)
+            if not tier:
+                tier = _gate_tier(args)
+            detail = _gate_detail(args).removeprefix(" · ") or _("(no arguments)")
+            core = getattr(self, "core", None)
+            if core is None:
+                return False, _("Allow {tier} {name}{detail}?").format(
+                    tier=tier, name=name, detail=detail)
+            return await core.ask_action(name, detail, tier)
 
         self._chat = Chat(
             self.settings,
             checkpoint_db=Path(self.settings.memory_dir) / "graph_checkpoints.sqlite",
             on_verb=lambda name, args: self.core.state.emit("verb", name=name, arguments=args),
+            on_verb_result=lambda name, args, ok, ms, result: self.core.state.emit(
+                "verb_result", name=name, arguments=args, ok=ok, ms=ms, result=result),
             approval_gate=_approval_gate,
         )
 
@@ -263,10 +294,81 @@ class Brain:
             skills_dir=self._skills_dir,
             record_said=_record_said,
             speak_aloud=_speak_aloud,
+            subagent=self._subagent,
+            subagents=self._subagents,
+            worker=self._worker,
+            workers=self._workers,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)
         self._chat.attach_tools(toolbox)
+
+    async def _worker(self, brief: str, repo: str) -> str:
+        from pathlib import Path
+
+        from heare.reactive.agent.contracts import TaskBrief
+        from heare.reactive.agent.run_store import RunStore
+        from heare.reactive.agent.subagent import run_worker
+
+        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        result = await run_worker(
+            self.settings, self._toolbox,
+            TaskBrief(role="worker", goal=brief,
+                      parent_run_id=self._chat.current_run_id, workspace="worktree"),
+            repo, store=store,
+        )
+        patch = result.artifacts[0] if result.artifacts else ""
+        return result.summary + (f"\n\nPatch:\n{patch}" if patch else "")
+
+    async def _workers(self, briefs: list[str], repo: str) -> str:
+        from pathlib import Path
+
+        from heare.reactive.agent.run_store import RunStore
+        from heare.reactive.agent.subagent import run_workers
+
+        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        results = await run_workers(
+            self.settings, self._toolbox, briefs, repo,
+            parent_run_id=self._chat.current_run_id, store=store,
+        )
+        parts = []
+        for index, result in enumerate(results, 1):
+            patch = result.artifacts[0] if result.artifacts else ""
+            parts.append(f"[worker {index}] {result.summary}" +
+                         (f"\n{patch}" if patch else ""))
+        return "\n\n".join(parts)
+
+    async def _subagents(self, briefs: list[str], role: str) -> str:
+        from pathlib import Path
+
+        from heare.reactive.agent.run_store import RunStore
+        from heare.reactive.agent.subagent import run_children
+
+        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        results = await run_children(
+            self.settings, self._toolbox, briefs,
+            role=role, parent_run_id=self._chat.current_run_id, store=store,
+        )
+        return "\n\n".join(
+            f"[{role} {index}] {result.summary}"
+            for index, result in enumerate(results, 1)
+        )
+
+    async def _subagent(self, brief: str, role: str) -> str:
+        from pathlib import Path
+
+        from heare.reactive.agent.contracts import TaskBrief
+        from heare.reactive.agent.run_store import RunStore
+        from heare.reactive.agent.subagent import run_child
+
+        store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+        result = await run_child(
+            self.settings, self._toolbox,
+            TaskBrief(role=role, goal=brief,
+                      parent_run_id=self._chat.current_run_id),
+            store=store,
+        )
+        return result.summary
 
     def _build_background_loops(self) -> None:
         """Isolated parallel background loops (`LOOPS: tuple[LoopSpec, ...]`)."""

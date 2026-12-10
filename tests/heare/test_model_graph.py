@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -292,6 +293,225 @@ async def test_unowned_tool_routes_to_finalize_and_max_tool_steps_caps_loop(monk
     assert "".join(e["text"] for e in events2 if e["type"] == "delta") == "capped"
 
 
+def test_coding_tool_detector_accepts_namespaced_and_plain_names():
+    from heare.reactive.agent.loop import is_coding_tool
+
+    for name in (
+        "mcp__native__read_file",
+        "mcp__native__write_file",
+        "mcp__native__edit_file",
+        "mcp__native__apply_patch",
+        "mcp__native__glob",
+        "mcp__native__grep",
+        "mcp__native__list_dir",
+        "mcp__native__run",
+        "mcp__native__git_diff",
+        "read_file",
+        "write_file",
+        "edit_file",
+        "apply_patch",
+        "glob",
+        "grep",
+        "list_dir",
+        "run",
+        "git_diff",
+    ):
+        assert is_coding_tool(name), name
+    for name in ("recall", "canvas_show", "mcp__native__read", "recall__runx", ""):
+        assert not is_coding_tool(name), name
+
+
+class _WorkTools:
+    def __init__(self, names: set[str]) -> None:
+        self._names = names
+        self.calls: list[str] = []
+
+    def verbs(self):
+        result = {}
+        for name in self._names:
+
+            async def handler(args: dict, _name: str = name) -> str:
+                self.calls.append(_name)
+                return f"{_name}:ok"
+
+            result[name] = (
+                {"type": "function", "function": {"name": name}},
+                handler,
+            )
+        return result
+
+    def acknowledging(self) -> set[str]:
+        return set()
+
+    def lookup(self, name: str) -> bool:
+        return name in self._names
+
+
+async def _run_work_loop(
+    monkeypatch,
+    *,
+    tools: _WorkTools,
+    coding_from: int = 1,
+    stop_after: int = 100,
+    max_tool_steps: int = 8,
+    max_work_steps: int = 24,
+) -> tuple[str, list[bool]]:
+    offered: list[bool] = []
+    verbs = [schema for schema, _handler in tools.verbs().values()]
+    offered_names = {
+        str((verb.get("function") or {}).get("name") or "") for verb in verbs
+    }
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        offered.append(tools is not None)
+        turn = len(offered)
+        if tools is None:
+            yield {"type": "delta", "text": "capped"}
+            return
+        if turn > stop_after:
+            yield {"type": "delta", "text": "done"}
+            return
+        name = "run" if turn >= coding_from else "recall"
+        assert name in offered_names
+        yield {
+            "type": "tool_call",
+            "id": f"c{turn}",
+            "name": name,
+            "arguments": json.dumps({"command": f"op-{turn}"}),
+        }
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    loop = AgentLoop(
+        _FakeSettings(),
+        tools=tools,
+        max_tool_steps=max_tool_steps,
+        max_work_steps=max_work_steps,
+    )
+    events = [
+        ev
+        async for ev in loop.run(
+            [{"role": "user", "content": "go"}],
+            verbs,
+            thread_id="t",
+            session_id="s",
+            session_epoch=0,
+            handoff_summary="",
+            pinned_invariants=[],
+        )
+    ]
+    text = "".join(e["text"] for e in events if e.get("type") == "delta")
+    return text, offered
+
+
+@pytest.mark.asyncio
+async def test_coding_loop_survives_more_than_the_chat_cap(monkeypatch):
+    tools = _WorkTools({"run"})
+    text, offered = await _run_work_loop(
+        monkeypatch, tools=tools, stop_after=12
+    )
+
+    assert text == "done"
+    assert len(tools.calls) == 12
+    assert all(offered), offered
+
+
+@pytest.mark.asyncio
+async def test_non_coding_loop_still_stops_at_the_chat_cap(monkeypatch):
+    tools = _WorkTools({"recall"})
+    text, offered = await _run_work_loop(
+        monkeypatch, tools=tools, coding_from=1000
+    )
+
+    assert text == "capped"
+    assert len(tools.calls) == 8
+    assert offered == [True] * 8 + [False]
+
+
+@pytest.mark.asyncio
+async def test_mixed_loop_switches_to_the_work_limit_after_a_coding_call(monkeypatch):
+    tools = _WorkTools({"recall", "run"})
+    text, offered = await _run_work_loop(
+        monkeypatch, tools=tools, coding_from=4, stop_after=12
+    )
+
+    assert text == "done"
+    assert len(tools.calls) == 12
+    assert tools.calls[:3] == ["recall"] * 3
+    assert tools.calls[3:] == ["run"] * 9
+    assert all(offered), offered
+
+
+@pytest.mark.asyncio
+async def test_work_limit_survives_an_approval_pause_and_resume(monkeypatch):
+    class _ApprovalTools(_WorkTools):
+        def requires_approval(self, name: str) -> bool:
+            return name == "recall"
+
+    tools = _ApprovalTools({"recall", "run"})
+    approvals: list[str] = []
+
+    async def gate(name: str, args: dict) -> tuple[bool, str]:
+        approvals.append(name)
+        return False, "ask"
+
+    offered: list[bool] = []
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        offered.append(tools is not None)
+        if tools is None:
+            yield {"type": "delta", "text": "capped"}
+            return
+        if turn == 13:
+            yield {"type": "delta", "text": "done"}
+            return
+        name = "recall" if turn == 2 else "run"
+        yield {
+            "type": "tool_call",
+            "id": f"c{turn}",
+            "name": name,
+            "arguments": json.dumps({"command": f"op-{turn}"}),
+        }
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    loop = AgentLoop(
+        _FakeSettings(),
+        tools=tools,
+        approval_gate=gate,
+        max_tool_steps=8,
+        max_work_steps=24,
+    )
+    verbs = [schema for schema, _handler in tools.verbs().values()]
+    first = [
+        ev
+        async for ev in loop.run(
+            [{"role": "user", "content": "go"}],
+            verbs,
+            thread_id="t",
+            session_id="s",
+            session_epoch=0,
+            handoff_summary="",
+            pinned_invariants=[],
+        )
+    ]
+    assert any(ev.get("type") == "interrupt" for ev in first)
+    assert tools.calls == ["run"]
+    assert approvals == ["recall"]
+
+    rest = [
+        ev
+        async for ev in loop.resume("yes", thread_id="t")
+    ]
+    text = "".join(e["text"] for e in rest if e.get("type") == "delta")
+
+    assert text == "done"
+    assert len(tools.calls) == 12
+    assert tools.calls[:2] == ["run", "recall"]
+    assert all(offered), offered
+
+
 @pytest.mark.asyncio
 async def test_static_system_prefix_stays_byte_identical_across_dynamic_updates(monkeypatch):
     seen_systems: list[str] = []
@@ -313,6 +533,7 @@ async def test_static_system_prefix_stays_byte_identical_across_dynamic_updates(
 @pytest.mark.asyncio
 async def test_chat_set_session_and_on_verb_callback(monkeypatch):
     seen_verbs: list[tuple[str, dict]] = []
+    seen_results: list[tuple] = []
 
     async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
         if len(seen_verbs) == 0:
@@ -326,10 +547,16 @@ async def test_chat_set_session_and_on_verb_callback(monkeypatch):
         tools=_FakeTools(lookup_names={"recall"}),
         session_id="s1",
         on_verb=lambda name, args: seen_verbs.append((name, args)),
+        on_verb_result=lambda name, args, ok, ms, result: seen_results.append(
+            (name, args, ok, ms, result)),
     )
     events = [ev async for ev in chat.reply([{"role": "user", "content": "check"}], [], channel="chat")]
     assert "".join(e["text"] for e in events if e["type"] == "delta") == "done"
     assert seen_verbs == [("recall", {"query": "x"})]
+    assert len(seen_results) == 1
+    name, args, ok, ms, result = seen_results[0]
+    assert (name, args, ok, result) == ("recall", {"query": "x"}, True, "recalled:x")
+    assert ms >= 0
 
     chat.set_session("s2")
     assert chat._session_id == "s2"
@@ -430,6 +657,42 @@ async def test_interrupt_and_resume_persists_across_restart(tmp_path, monkeypatc
     assert "".join(e["text"] for e in ev4 if e["type"] == "delta") == "Cancelled."
     assert len(tools.calls) == 1
     await chat1.aclose()
+
+
+@pytest.mark.asyncio
+async def test_another_turn_does_not_drop_a_paused_approval(monkeypatch):
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "tool_call", "id": "d1", "name": "delegate",
+                   "arguments": '{"task": "delete old logs"}'}
+        elif turn == 2:
+            yield {"type": "delta", "text": "Another answer."}
+        else:
+            assert any(m.get("role") == "tool" and "delegated" in m.get("content", "")
+                       for m in messages)
+            yield {"type": "delta", "text": "Done, delegated."}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    tools = _FakeTools(lookup_names={"recall"})
+
+    async def gate(name: str, args: dict):
+        return False, f"Allow {name}?"
+
+    chat = Chat(_FakeSettings(), tools=tools, approval_gate=gate)
+    ev1 = [ev async for ev in chat.reply([{"role": "user", "content": "clean logs"}], [])]
+    thread_id = [e for e in ev1 if e["type"] == "interrupt"][0]["thread_id"]
+
+    ev2 = [ev async for ev in chat.reply([{"role": "user", "content": "never mind"}], [])]
+    assert "".join(e["text"] for e in ev2 if e["type"] == "delta") == "Another answer."
+
+    ev3 = [ev async for ev in chat.resume("так", thread_id=thread_id)]
+    assert "".join(e["text"] for e in ev3 if e["type"] == "delta") == "Done, delegated."
+    assert tools.calls == [("delegate", {"task": "delete old logs"})]
+    await chat.aclose()
 
 
 @pytest.mark.asyncio
@@ -541,3 +804,373 @@ async def test_node_tools_requires_approval_for_dynamic_body_change(monkeypatch,
     assert "".join(e["text"] for e in ev2 if e["type"] == "delta") == "Ran it."
     assert tools.calls == [("mcp__nh__run", {"command": "echo hi"})]
     await chat.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_part_approved_body_tool_runs_without_a_brain_interrupt(monkeypatch):
+    class _PartTools:
+        def __init__(self) -> None:
+            self.calls: list[dict] = []
+
+        def verbs(self):
+            async def handler(args: dict) -> str:
+                self.calls.append(args)
+                return "part:ok"
+
+            return {
+                "code": (
+                    {"type": "function", "function": {"name": "code"}},
+                    handler,
+                ),
+            }
+
+        def acknowledging(self) -> set[str]:
+            return set()
+
+        def requires_approval(self, name: str) -> bool:
+            return name == "code"
+
+        def gate_required(self, name: str) -> bool:
+            return False
+
+        def lookup(self, name: str) -> bool:
+            return True
+
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "code",
+                   "arguments": json.dumps({"task": "fix it"})}
+        else:
+            yield {"type": "delta", "text": "done"}
+
+    asked: list[str] = []
+
+    async def gate(name: str, args: dict) -> tuple[bool, str]:
+        asked.append(name)
+        return False, "ask"
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    tools = _PartTools()
+    loop = AgentLoop(_FakeSettings(), tools=tools, approval_gate=gate)
+    verbs = [schema for schema, _handler in tools.verbs().values()]
+    events = [
+        ev
+        async for ev in loop.run(
+            [{"role": "user", "content": "go"}],
+            verbs,
+            thread_id="t",
+            session_id="s",
+            session_epoch=0,
+            handoff_summary="",
+            pinned_invariants=[],
+        )
+    ]
+
+    assert not [ev for ev in events if ev.get("type") == "interrupt"]
+    assert tools.calls == [{"task": "fix it"}]
+    assert asked == []
+    assert "".join(ev["text"] for ev in events if ev.get("type") == "delta") == "done"
+
+
+@pytest.mark.asyncio
+async def test_a_brain_approved_native_write_still_pauses(monkeypatch):
+    class _NativeTools:
+        def __init__(self) -> None:
+            self.calls: list[dict] = []
+
+        def verbs(self):
+            async def handler(args: dict) -> str:
+                self.calls.append(args)
+                return "written"
+
+            return {
+                "write_file": (
+                    {"type": "function", "function": {"name": "write_file"}},
+                    handler,
+                ),
+            }
+
+        def acknowledging(self) -> set[str]:
+            return set()
+
+        def requires_approval(self, name: str) -> bool:
+            return False
+
+        def gate_required(self, name: str) -> bool:
+            return True
+
+        def lookup(self, name: str) -> bool:
+            return True
+
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "tool_call", "id": "w1", "name": "write_file",
+                   "arguments": json.dumps({"path": "~/notes.txt", "content": "hi"})}
+        else:
+            yield {"type": "delta", "text": "done"}
+
+    async def gate(name: str, args: dict) -> tuple[bool, str]:
+        return False, f"Allow write {name} · {args.get('path', '')}?"
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    tools = _NativeTools()
+    loop = AgentLoop(_FakeSettings(), tools=tools, approval_gate=gate)
+    verbs = [schema for schema, _handler in tools.verbs().values()]
+    first = [
+        ev
+        async for ev in loop.run(
+            [{"role": "user", "content": "write"}],
+            verbs,
+            thread_id="t",
+            session_id="s",
+            session_epoch=0,
+            handoff_summary="",
+            pinned_invariants=[],
+        )
+    ]
+
+    interrupts = [ev for ev in first if ev.get("type") == "interrupt"]
+    assert len(interrupts) == 1
+    assert interrupts[0]["payload"]["tool"] == "write_file"
+    assert tools.calls == []
+
+    rest = [ev async for ev in loop.resume("yes", thread_id="t")]
+    assert tools.calls == [{"path": "~/notes.txt", "content": "hi"}]
+    assert "".join(ev["text"] for ev in rest if ev.get("type") == "delta") == "done"
+
+
+@pytest.mark.asyncio
+async def test_tool_phase_without_words_gets_one_final_answer(monkeypatch):
+    turns: list[object] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        turns.append(tools)
+        if len(turns) == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "recall", "arguments": '{"query": "x"}'}
+        elif len(turns) == 2:
+            return
+        else:
+            assert tools is None
+            assert any(
+                m.get("role") == "user"
+                and "tool phase ended without an answer" in str(m.get("content") or "")
+                for m in messages
+            )
+            yield {"type": "delta", "text": "Done from the result."}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_FakeSettings(), tools=_FakeTools(lookup_names={"recall"}))
+    verbs = [{"type": "function", "function": {"name": "recall"}}]
+
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], verbs)]
+    assert "".join(e["text"] for e in events if e["type"] == "delta") == "Done from the result."
+    assert len(turns) == 3 and turns[-1] is None
+
+
+@pytest.mark.asyncio
+async def test_final_answer_names_a_failed_tool(monkeypatch):
+    turns: list[object] = []
+
+    class _FailingTools(_FakeTools):
+        def verbs(self):
+            async def _boom(args: dict) -> str:
+                raise RuntimeError("disk full")
+
+            return {"recall": ({"type": "function", "function": {"name": "recall"}}, _boom)}
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        turns.append(tools)
+        if len(turns) == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "recall", "arguments": "{}"}
+        elif len(turns) == 2:
+            return
+        else:
+            note = next(
+                str(m.get("content") or "")
+                for m in messages
+                if m.get("role") == "user" and "tool phase ended" in str(m.get("content") or "")
+            )
+            assert "recall" in note and "failed" in note and "do not claim success" in note
+            yield {"type": "delta", "text": "The recall tool failed: disk full."}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_FakeSettings(), tools=_FailingTools(lookup_names={"recall"}))
+    verbs = [{"type": "function", "function": {"name": "recall"}}]
+
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], verbs)]
+    assert "failed" in "".join(e["text"] for e in events if e["type"] == "delta")
+
+
+def test_pruning_keeps_the_evidence_and_the_tail():
+    from heare.reactive.agent.graph_state import prune_tool_results
+
+    body = "path=/tmp/calc.py\n" + "x" * 5000 + "\ncommand=pytest -q\nerror: expected 5\n" + "y" * 5000
+    messages = [{"role": "user", "content": "go"},
+                {"role": "tool", "name": "run", "content": body}]
+    pruned = prune_tool_results(messages, 2000)
+
+    assert len(pruned[1]["content"]) < len(body)
+    assert "path=/tmp/calc.py" in pruned[1]["content"]
+    assert "command=pytest -q" in pruned[1]["content"]
+    assert "error: expected 5" in pruned[1]["content"]
+    assert pruned[1]["content"].endswith("y" * 100)
+
+
+@pytest.mark.asyncio
+async def test_a_paused_run_survives_a_new_loop(monkeypatch, tmp_path):
+    turns = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turns
+        turns += 1
+        if turns == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "delegate",
+                   "arguments": '{"query": "x"}'}
+        else:
+            yield {"type": "delta", "text": "Done."}
+
+    async def gate(name, args):
+        return False, "ask"
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    tools = _FakeTools(lookup_names={"recall"})
+    db = tmp_path / "ckpt.sqlite"
+    first = Chat(_FakeSettings(), tools=tools, checkpoint_db=db, approval_gate=gate)
+    events = [ev async for ev in first.reply([{"role": "user", "content": "go"}], [])]
+    assert any(ev.get("type") == "interrupt" for ev in events)
+
+    second = Chat(_FakeSettings(), tools=tools, checkpoint_db=db)
+    resumed = [ev async for ev in second.resume(True, thread_id="default:0")]
+    assert "".join(ev["text"] for ev in resumed if ev["type"] == "delta") == "Done."
+    assert tools.calls == [("delegate", {"query": "x"})]
+
+
+def test_a_run_left_running_is_recovered_as_interrupted(tmp_path):
+    from heare.reactive.agent.journal import RunJournal
+
+    db = tmp_path / "journal.sqlite"
+    first = RunJournal(db)
+    first.start("thread-1", "thread-1", "s1", "work")
+    second = RunJournal(db)
+    recovered = second.recover()
+
+    assert recovered[0]["run_id"] == "thread-1"
+    assert second.get("thread-1")["status"] == "interrupted"
+
+
+@pytest.mark.asyncio
+async def test_a_model_stream_is_retried_with_backoff(monkeypatch):
+    calls = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.TransportError("dropped")
+        yield {"type": "delta", "text": "ok"}
+
+    class _RetrySettings(_FakeSettings):
+        llm_retries = 2
+        llm_retry_backoff = 0.0
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_RetrySettings())
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], [])]
+
+    assert "".join(ev["text"] for ev in events if ev["type"] == "delta") == "ok"
+    assert calls == 2
+
+
+def test_chat_reports_runs_left_by_a_dead_process(tmp_path):
+    from heare.reactive.agent.journal import RunJournal
+
+    db = tmp_path / "journal.sqlite"
+    RunJournal(db).start("thread-2", "thread-2", "s2", "work")
+    chat = Chat(_FakeSettings(), checkpoint_db=db)
+
+    assert chat.recovered_runs[0]["run_id"] == "thread-2"
+
+
+@pytest.mark.asyncio
+async def test_a_dead_provider_falls_back_to_the_next_key(monkeypatch):
+    seen: list[str] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        seen.append(cfg.provider)
+        if cfg.provider == "deepseek":
+            raise httpx.TransportError("down")
+        yield {"type": "delta", "text": "from openrouter"}
+
+    class _TwoKeys(_FakeSettings):
+        openrouter_api_key = "or-key"
+        llm_retry_backoff = 0.0
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_TwoKeys())
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "go"}], [])]
+
+    assert "".join(ev["text"] for ev in events if ev["type"] == "delta") == "from openrouter"
+    assert seen == ["deepseek", "deepseek", "openrouter"]
+
+
+@pytest.mark.asyncio
+async def test_a_provider_failure_after_output_does_not_fallback(monkeypatch):
+    seen: list[str] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        seen.append(cfg.provider)
+        yield {"type": "delta", "text": "partial"}
+        raise httpx.TransportError("broke after words")
+
+    class _TwoKeys(_FakeSettings):
+        openrouter_api_key = "or-key"
+        llm_retry_backoff = 0.0
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_TwoKeys())
+    with pytest.raises(httpx.TransportError):
+        async for _ in chat.reply([{"role": "user", "content": "go"}], []):
+            pass
+    assert seen == ["deepseek"]
+
+
+def test_pruning_is_idempotent():
+    from heare.reactive.agent.graph_state import prune_tool_results
+
+    messages = [{"role": "tool", "name": "run",
+                 "content": "path=/x\n" + "x" * 5000 + "\nerror: bad\n" + "y" * 5000}]
+    once = prune_tool_results(messages, 1500)
+    twice = prune_tool_results(once, 1500)
+    assert twice == once
+
+
+@pytest.mark.asyncio
+async def test_the_agent_loop_redacts_restricted_results_for_the_page(monkeypatch):
+    seen: list[tuple] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        if not seen:
+            yield {"type": "tool_call", "id": "v1", "name": "recall",
+                   "arguments": '{"query": "cat ~/.ssh/id_rsa"}'}
+        else:
+            yield {"type": "delta", "text": "done"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(
+        _FakeSettings(), tools=_FakeTools(), session_id="s1",
+        on_verb_result=lambda name, args, ok, ms, result: seen.append(
+            (name, args, ok, ms, result)),
+    )
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "read it"}], [])]
+    assert "".join(e["text"] for e in events if e["type"] == "delta") == "done"
+    assert len(seen) == 1 and seen[0][2] is True
+    assert "recalled:cat ~/.ssh/id_rsa" not in seen[0][4]
+    assert seen[0][4]

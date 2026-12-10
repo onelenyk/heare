@@ -1,7 +1,12 @@
 # Brain v2 — Нове когнітивне ядро для `heare`
 
+> **Історичний документ.** Це план, а не поточна архітектура: `LangGraph` /
+> `AsyncSqliteSaver` не використовуються, рушій — власний `AgentLoop`
+> (`packages/heare/heare/reactive/agent/`). Актуальний план і межі —
+> [coworker.md](../archive/coworker.md) і [multi-agent.md](multi-agent.md).
+
 > Архітектурний план нового модуля `brain` для `packages/heare-brain/`, що поєднує:
-> - **тіло, порти й протокол `heare`** (`packages/heare-core`, `packages/heare-hub/heare/api`, `heare-memory`, `heare-cli-hands`, `heare-native-hands`, `heare-voice`, `heare-eyes`),
+> - **тіло, порти й протокол `heare`** (`packages/heare-core`, `packages/heare-hub/heare/api`, `heare-memory`, `heare-native-hands`, `heare-voice`, `heare-eyes`),
 > - **практичний цикл `hermes-agent`** (єдиний агент, нативна пам'ять, пошук по сесіях, самостійні скіли, nudges, планування пробуджень),
 > - **перевірені запобіжники й evals з `sasori/`** (`SILENT`-first вердикт, `epoch`/`cause_event_id`, безпечна компресія, гігієна FTS, анти-луп, `arena_bench`/`benchmark_50`/`curiosity_suite`),
 > - **тонкий `LangChain + LangGraph` шар** у `packages/heare-brain/heare/reactive/agent/`.
@@ -154,4 +159,4 @@ packages/heare-brain/heare/
 3. **Жива eval-верифікація (§5):** прогнати набори `arena_bench`, `benchmark_50` (`T41–T50`) і `curiosity_suite` (`C01–C05`) поза `packages/` (у `tests/eval/`).
 
 ### Чого НЕ переносити в `heare-brain`
-- LSP, DAP, GitHub `pr://` VFS, код-воркери та TUI з `oh-my-pi` належать агентним рукам (`heare-cli-hands` / `omp`), а не `heare-brain`.
+- LSP, DAP, GitHub `pr://` VFS, код-воркери та TUI — або нативний тул, або зовнішній інструмент; `heare-brain` їх не тримає.
