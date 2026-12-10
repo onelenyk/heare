@@ -140,7 +140,10 @@ class Brain:
 
         store = getattr(self, "_runs", None)
         if store is None:
-            store = RunStore(Path(self.settings.memory_dir) / "runs.sqlite")
+            store = RunStore(
+                Path(self.settings.memory_dir) / "runs.sqlite",
+                notify=lambda: self.core.state.emit("feature", id="runs", state="changed"),
+            )
             try:
                 store.recover()
             except (OSError, sqlite3.Error):

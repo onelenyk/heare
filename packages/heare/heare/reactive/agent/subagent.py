@@ -121,6 +121,7 @@ async def run_child(
         {"role": "user", "content": brief.prompt()},
     ]
     text: list[str] = []
+    usage = {"input": 0, "output": 0, "cost": 0.0}
     lease = _Lease(store, rid)
     try:
         async for event in loop.run(
@@ -135,10 +136,16 @@ async def run_child(
             lease.tick()
             if event.get("type") == "delta":
                 text.append(str(event.get("text") or ""))
+            elif event.get("type") == "usage":
+                usage["input"] += int(event.get("input_tokens") or 0)
+                usage["output"] += int(event.get("output_tokens") or 0)
+                if event.get("cost_usd") is not None:
+                    usage["cost"] += float(event.get("cost_usd") or 0.0)
         result = AgentResult(
             role=brief.role,
             status="done",
             summary="".join(text).strip() or "The scout found nothing to report.",
+            usage=usage,
         )
     except Exception as exc:  # noqa: BLE001 — a child failure is a result, not a crash
         result = AgentResult(role=brief.role, status="failed", summary=f"Failed: {exc}")

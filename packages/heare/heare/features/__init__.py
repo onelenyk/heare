@@ -32,7 +32,10 @@ logger = logging.getLogger("heare.features")
 
 # The drawers the page shows. A feature names one; a group without features
 # is not sent. The number is the drawer's place, not the feature's.
-GROUPS: dict[str, tuple[str, int]] = {"memory": (N_("Memory"), 10)}
+GROUPS: dict[str, tuple[str, int]] = {
+    "memory": (N_("Memory"), 10),
+    "work": (N_("Work"), 20),
+}
 
 _FEATURES_DIR = Path(__file__).resolve().parent
 _ASSET_RE = re.compile(r"^[a-z0-9_-]+\.(?:js|css)$")

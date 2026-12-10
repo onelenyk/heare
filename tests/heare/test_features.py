@@ -145,6 +145,15 @@ class _Brain:
         self.reviewed = 0
         self.consolidated = 0
 
+    def _run_store(self):
+        from heare.reactive.agent.run_store import RunStore
+
+        store = getattr(self, "_runs", None)
+        if store is None:
+            store = RunStore(self.settings.memory_dir / "runs.sqlite")
+            self._runs = store
+        return store
+
     async def review_once(self):
         from heare.brain import ReviewRun
 
@@ -155,13 +164,17 @@ class _Brain:
         self.consolidated += 1
 
 
-def test_the_first_slice_has_two_memory_features(tmp_path):
+def test_the_first_slice_has_two_memory_features_and_the_run_tree(tmp_path):
     features = build_features(_Brain(tmp_path))
 
     listed = features.list()
 
     assert [item["id"] for item in listed["features"]] == [
-        "review", "consolidation"]
+        "review", "consolidation", "runs"]
+    assert listed["groups"] == [
+        {"id": "memory", "title": "Memory", "order": 10},
+        {"id": "work", "title": "Work", "order": 20},
+    ]
     review = listed["features"][0]
     assert review["title"] == "Daily review"
     assert review["group"] == "memory" and review["order"] == 10
@@ -178,6 +191,45 @@ def test_the_first_slice_has_two_memory_features(tmp_path):
     assert consolidation["note"] == "ще не було"
     assert [control["name"] for control in consolidation["controls"]] == [
         "run", "last"]
+
+
+def test_the_run_tree_shows_roles_states_and_children(tmp_path):
+    from heare.reactive.agent.run_store import Run
+
+    brain = _Brain(tmp_path)
+    store = brain._run_store()
+    store.start(Run(run_id="root", role="orchestrator", state="running"), now=10.0)
+    store.start(Run(run_id="w1", role="worker", parent_run_id="root",
+                    workspace="worktree:/tmp/x"), now=20.0)
+    store.finish("w1", "done", {"summary": "fixed add",
+                                "files": [{"file": "calc.py"}]}, now=21.0)
+    store.start(Run(run_id="s1", role="scout", parent_run_id="root",
+                    workspace="read-only"), now=22.0)
+    store.finish("s1", "failed", {"summary": "no answer"}, now=23.0)
+
+    view = next(item for item in build_features(brain).list()["features"]
+                if item["id"] == "runs")
+
+    assert view["group"] == "work" and view["order"] == 10
+    assert view["title"] == "Runs" and view["ui"] == "/features-ui/runs.js"
+    assert view["note"] == "Запусків: 3"
+    assert len(view["runs"]) == 1  # the stored root holds the children
+    root = view["runs"][0]
+    assert root["role_label"] == "оркестратор" and root["state"] == "running"
+    children = {child["id"]: child for child in root["children"]}
+    assert set(children) == {"w1", "s1"}
+    assert children["w1"]["workspace"] == "робоче дерево"
+    assert children["w1"]["summary"] == "fixed add"
+    assert children["w1"]["files"] == 1
+    assert children["s1"]["state_label"] == "не вдалося"
+
+
+def test_an_empty_run_tree_says_so(tmp_path):
+    view = next(item for item in build_features(_Brain(tmp_path)).list()["features"]
+                if item["id"] == "runs")
+
+    assert view["note"] == "Запусків ще не було"
+    assert view["runs"] == [] and view["empty"] == "Запусків ще не було"
 
 
 async def test_review_settings_are_validated_and_saved(tmp_path):

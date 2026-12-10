@@ -2341,6 +2341,52 @@ msgstr ""
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr ""
 
+#, python-brace-format
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "orchestrator"
+msgstr ""
+
+msgid "scout"
+msgstr ""
+
+msgid "reviewer"
+msgstr ""
+
+msgid "worker"
+msgstr ""
+
+msgid "queued"
+msgstr ""
+
+msgid "running"
+msgstr ""
+
+msgid "partial"
+msgstr ""
+
+msgid "worktree"
+msgstr ""
+
+msgid "read-only"
+msgstr ""
+
+#, python-brace-format
+msgid "runs: {n}"
+msgstr ""
+
+msgid "no runs yet"
+msgstr ""
+
+msgid "Runs"
+msgstr ""
+
+msgid "What the brain's children did, and how each one ended."
+msgstr ""
+
 msgid "you were saying"
 msgstr ""
 

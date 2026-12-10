@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-10 12:39+0200\n"
+"POT-Creation-Date: 2026-12-10 19:29+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -2357,6 +2357,52 @@ msgstr ""
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr ""
 
+#, python-brace-format
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "orchestrator"
+msgstr ""
+
+msgid "scout"
+msgstr ""
+
+msgid "reviewer"
+msgstr ""
+
+msgid "worker"
+msgstr ""
+
+msgid "queued"
+msgstr ""
+
+msgid "running"
+msgstr ""
+
+msgid "partial"
+msgstr ""
+
+msgid "worktree"
+msgstr ""
+
+msgid "read-only"
+msgstr ""
+
+#, python-brace-format
+msgid "runs: {n}"
+msgstr ""
+
+msgid "no runs yet"
+msgstr ""
+
+msgid "Runs"
+msgstr ""
+
+msgid "What the brain's children did, and how each one ended."
+msgstr ""
+
 msgid "you were saying"
 msgstr ""
 
@@ -3590,5 +3636,8 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "  … {n} more lines"
+#~ msgstr ""
+
+#~ msgid "files"
 #~ msgstr ""
 

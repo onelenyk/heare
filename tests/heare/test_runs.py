@@ -83,3 +83,14 @@ def test_a_finished_run_is_not_recovered_as_failed(tmp_path):
 
     assert store.recover(stale_after=1.0, now=999.0) == []
     assert store.get("done").state == "done"
+
+
+def test_recent_lists_the_last_moved_runs_and_notifies_the_page(tmp_path):
+    seen: list[int] = []
+    store = RunStore(tmp_path / "runs.sqlite", notify=lambda: seen.append(1))
+    store.start(Run(run_id="a", role="scout"), now=1.0)
+    store.start(Run(run_id="b", role="worker"), now=2.0)
+    store.heartbeat("a", now=3.0)
+
+    assert [run.run_id for run in store.recent(2)] == ["a", "b"]
+    assert len(seen) == 2  # started twice; a heartbeat is not a new state

@@ -9,11 +9,15 @@ is marked ``failed`` by recovery instead of being silently forgotten.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger("heare.runs")
 
 TERMINAL = frozenset({"done", "failed", "stopped", "partial"})
 
@@ -41,8 +45,19 @@ class Run:
 
 
 class RunStore:
-    def __init__(self, path: Path | str) -> None:
+    def __init__(self, path: Path | str, *,
+                 notify: Callable[[], None] | None = None) -> None:
         self.path = str(path)
+        self._notify = notify
+
+    def _changed(self) -> None:
+        """Tell the page a run moved; a listener's failure is not the run's."""
+        if self._notify is None:
+            return
+        try:
+            self._notify()
+        except Exception:  # noqa: BLE001 — a broken listener must not stop a run
+            logger.exception("run store listener failed")
 
     def _connect(self) -> sqlite3.Connection:
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
@@ -61,6 +76,7 @@ class RunStore:
                 (run.run_id, run.parent_run_id, json.dumps(run.to_dict(), ensure_ascii=False),
                  run.lease),
             )
+        self._changed()
         return run
 
     def heartbeat(self, run_id: str, *, now: float | None = None) -> None:
@@ -83,6 +99,7 @@ class RunStore:
                 data["result"] = result
             db.execute("UPDATE runs SET payload=?, lease=? WHERE run_id=?",
                        (json.dumps(data, ensure_ascii=False), data["lease"], run_id))
+        self._changed()
 
     def get(self, run_id: str) -> Run | None:
         with self._connect() as db:
@@ -94,6 +111,15 @@ class RunStore:
             rows = db.execute(
                 "SELECT payload FROM runs WHERE parent_run_id=? ORDER BY run_id",
                 (parent_run_id,),
+            ).fetchall()
+        return [Run(**json.loads(row[0])) for row in rows]
+
+    def recent(self, limit: int = 60) -> list[Run]:
+        """The runs whose lease moved last, newest first, for the page's tree."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT payload FROM runs ORDER BY lease DESC LIMIT ?",
+                (max(0, int(limit)),),
             ).fetchall()
         return [Run(**json.loads(row[0])) for row in rows]
 

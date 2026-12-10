@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-10 12:39+0200\n"
+"POT-Creation-Date: 2026-12-10 19:29+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -2366,6 +2366,53 @@ msgstr "Щоденний огляд"
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr "Раз на добу перечитує вчорашню розмову і запамʼятовує пропущене."
 
+#, python-brace-format
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] "{n} файл"
+msgstr[1] "{n} файли"
+msgstr[2] "{n} файлів"
+
+msgid "orchestrator"
+msgstr "оркестратор"
+
+msgid "scout"
+msgstr "розвідник"
+
+msgid "reviewer"
+msgstr "рецензент"
+
+msgid "worker"
+msgstr "виконавець"
+
+msgid "queued"
+msgstr "у черзі"
+
+msgid "running"
+msgstr "виконується"
+
+msgid "partial"
+msgstr "частково"
+
+msgid "worktree"
+msgstr "робоче дерево"
+
+msgid "read-only"
+msgstr "лише читання"
+
+#, python-brace-format
+msgid "runs: {n}"
+msgstr "Запусків: {n}"
+
+msgid "no runs yet"
+msgstr "Запусків ще не було"
+
+msgid "Runs"
+msgstr "Запуски"
+
+msgid "What the brain's children did, and how each one ended."
+msgstr "Що робили дочірні запуски мозку і чим кожен закінчився."
+
 msgid "you were saying"
 msgstr "ти казав"
 
@@ -3599,4 +3646,7 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 
 #~ msgid "  … {n} more lines"
 #~ msgstr "  … ще {n} рядків"
+
+#~ msgid "files"
+#~ msgstr "файлів"
 

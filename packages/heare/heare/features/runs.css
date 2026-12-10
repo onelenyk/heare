@@ -1,0 +1,73 @@
+.run-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.run-tree .run-tree {
+  margin-left: 12px;
+  border-left: 1px solid var(--line);
+  padding-left: 8px;
+}
+
+.run {
+  padding: 6px 0;
+}
+
+.run-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.run-role {
+  font-weight: 600;
+}
+
+.run-state {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--meta);
+}
+
+.run-running {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.run-done {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.run-failed {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.run-partial,
+.run-stopped {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.run-at {
+  color: var(--meta);
+  font-size: 11px;
+  margin-left: auto;
+}
+
+.run-meta {
+  color: var(--meta);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.run-summary {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
