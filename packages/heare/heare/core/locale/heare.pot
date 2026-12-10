@@ -542,6 +542,15 @@ msgstr ""
 msgid "Model"
 msgstr ""
 
+msgid "Context"
+msgstr ""
+
+msgid "Cost"
+msgstr ""
+
+msgid "Work log density"
+msgstr ""
+
 msgid "Memory"
 msgstr ""
 
@@ -861,6 +870,12 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
+msgid "Nothing to retry."
+msgstr ""
+
+msgid "Nothing to quote."
+msgstr ""
+
 msgid "waiting"
 msgstr ""
 
@@ -977,10 +992,19 @@ msgstr ""
 msgid "steps"
 msgstr ""
 
+msgid "thought"
+msgstr ""
+
 msgid "Doka"
 msgstr ""
 
 msgid "pinned"
+msgstr ""
+
+msgid "Retry"
+msgstr ""
+
+msgid "Quote"
 msgstr ""
 
 msgid "looking in memory"
@@ -1033,9 +1057,6 @@ msgstr ""
 
 #, python-brace-format
 msgid "{h} h {m} min"
-msgstr ""
-
-msgid "Context"
 msgstr ""
 
 msgid "tokens"
@@ -1854,6 +1875,10 @@ msgid "commit {c}"
 msgstr ""
 
 #, python-brace-format
+msgid "{n} unpriced replies"
+msgstr ""
+
+#, python-brace-format
 msgid "downloading heare {v}…"
 msgstr ""
 
@@ -2276,6 +2301,9 @@ msgstr ""
 
 #, python-brace-format
 msgid "Still waiting: {who} asks leave. Allow?"
+msgstr ""
+
+msgid "redacted: secret material was not kept"
 msgstr ""
 
 #, python-brace-format
