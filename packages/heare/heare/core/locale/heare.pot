@@ -2348,15 +2348,6 @@ msgstr ""
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr ""
 
-#, python-brace-format
-msgid "{n} file"
-msgid_plural "{n} files"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "orchestrator"
-msgstr ""
-
 msgid "scout"
 msgstr ""
 
@@ -2364,6 +2355,61 @@ msgid "reviewer"
 msgstr ""
 
 msgid "worker"
+msgstr ""
+
+msgid "same as conversation"
+msgstr ""
+
+msgid "provider default"
+msgstr ""
+
+msgid "the cost cap must be a number of dollars"
+msgstr ""
+
+msgid "the cost cap cannot be negative"
+msgstr ""
+
+msgid "cost cap, USD"
+msgstr ""
+
+msgid "0 — no cap"
+msgstr ""
+
+msgid "reset"
+msgstr ""
+
+msgid "Each role follows the conversation until you pick a model."
+msgstr ""
+
+#, python-brace-format
+msgid "unknown role: {role}"
+msgstr ""
+
+#, python-brace-format
+msgid "unknown provider: {provider}"
+msgstr ""
+
+#, python-brace-format
+msgid "{model} is not allowed for {provider}"
+msgstr ""
+
+#, python-brace-format
+msgid "unknown action: {name}"
+msgstr ""
+
+msgid "Models per role"
+msgstr ""
+
+msgid "A cheaper model for scouts, a stronger one for reviewers and workers."
+msgstr ""
+
+#, python-brace-format
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "orchestrator"
 msgstr ""
 
 msgid "merge"

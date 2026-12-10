@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-10 22:05+0200\n"
+"POT-Creation-Date: 2026-12-10 23:10+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -2373,6 +2373,61 @@ msgstr "Щоденний огляд"
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr "Раз на добу перечитує вчорашню розмову і запамʼятовує пропущене."
 
+msgid "scout"
+msgstr "розвідник"
+
+msgid "reviewer"
+msgstr "рецензент"
+
+msgid "worker"
+msgstr "виконавець"
+
+msgid "same as conversation"
+msgstr "як у розмові"
+
+msgid "provider default"
+msgstr "типова для провайдера"
+
+msgid "the cost cap must be a number of dollars"
+msgstr "ліміт витрат має бути числом у доларах"
+
+msgid "the cost cap cannot be negative"
+msgstr "ліміт витрат не може бути відʼємним"
+
+msgid "cost cap, USD"
+msgstr "ліміт витрат, USD"
+
+msgid "0 — no cap"
+msgstr "0 — без ліміту"
+
+msgid "reset"
+msgstr "скинути"
+
+msgid "Each role follows the conversation until you pick a model."
+msgstr "Кожна роль успадковує модель розмови, доки не вибереш іншу."
+
+#, python-brace-format
+msgid "unknown role: {role}"
+msgstr "невідома роль: {role}"
+
+#, python-brace-format
+msgid "unknown provider: {provider}"
+msgstr "невідомий провайдер: {provider}"
+
+#, python-brace-format
+msgid "{model} is not allowed for {provider}"
+msgstr "{model} не дозволена для {provider}"
+
+#, python-brace-format
+msgid "unknown action: {name}"
+msgstr "невідома дія: {name}"
+
+msgid "Models per role"
+msgstr "Моделі за ролями"
+
+msgid "A cheaper model for scouts, a stronger one for reviewers and workers."
+msgstr "Дешевша модель для розвідників, сильніша для рецензентів і виконавців."
+
 #, python-brace-format
 msgid "{n} file"
 msgid_plural "{n} files"
@@ -2382,15 +2437,6 @@ msgstr[2] "{n} файлів"
 
 msgid "orchestrator"
 msgstr "оркестратор"
-
-msgid "scout"
-msgstr "розвідник"
-
-msgid "reviewer"
-msgstr "рецензент"
-
-msgid "worker"
-msgstr "виконавець"
 
 msgid "merge"
 msgstr "злиття"

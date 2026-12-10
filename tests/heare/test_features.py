@@ -170,7 +170,7 @@ def test_the_first_slice_has_two_memory_features_and_the_run_tree(tmp_path):
     listed = features.list()
 
     assert [item["id"] for item in listed["features"]] == [
-        "review", "consolidation", "runs"]
+        "review", "consolidation", "runs", "role_models"]
     assert listed["groups"] == [
         {"id": "memory", "title": "Memory", "order": 10},
         {"id": "work", "title": "Work", "order": 20},
@@ -339,3 +339,29 @@ def test_build_features_discovers_modules_from_a_package(tmp_path, monkeypatch):
     brain = _Brain(tmp_path)
     features = build_features(brain, package="custom_feats")
     assert features.has("alpha")
+
+
+async def test_role_models_read_and_write_the_settings(tmp_path):
+    brain = _Brain(tmp_path)
+    features = build_features(brain)
+
+    await features.act("role_models", "scout_provider", "deepseek")
+    assert brain.settings.scout_provider == "deepseek"
+
+    await features.act("role_models", "scout_model", "deepseek-v4-pro")
+    assert brain.settings.scout_model == "deepseek-v4-pro"
+    with pytest.raises(ValueError):
+        await features.act("role_models", "scout_model", "not-a-model")
+    with pytest.raises(ValueError):
+        await features.act("role_models", "scout_provider", "nope")
+
+    await features.act("role_models", "worker_cost_cap", "0.25")
+    assert brain.settings.worker_cost_cap == 0.25
+    with pytest.raises(ValueError):
+        await features.act("role_models", "worker_cost_cap", "-1")
+
+    await features.act("role_models", "reset_worker", True)
+    reset = await features.act("role_models", "reset_scout", True)
+    assert brain.settings.scout_provider == ""
+    assert brain.settings.scout_model == ""
+    assert "Кожна роль" in reset["feature"]["note"]
