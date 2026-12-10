@@ -674,21 +674,6 @@ msgstr ""
 msgid "what you hear and see"
 msgstr ""
 
-msgid "Coding"
-msgstr ""
-
-msgid "who writes the code"
-msgstr ""
-
-msgid "native tools"
-msgstr ""
-
-msgid "omp"
-msgstr ""
-
-msgid "both"
-msgstr ""
-
 msgid "Audio"
 msgstr ""
 
@@ -873,6 +858,9 @@ msgstr ""
 msgid "Done."
 msgstr ""
 
+msgid "Copied"
+msgstr ""
+
 msgid "waiting"
 msgstr ""
 
@@ -977,6 +965,13 @@ msgid "Page"
 msgstr ""
 
 msgid "Chat"
+msgstr ""
+
+#, python-brace-format
+msgid "worked for {s}"
+msgstr ""
+
+msgid "steps"
 msgstr ""
 
 msgid "Doka"
@@ -1211,9 +1206,6 @@ msgid "Refresh now"
 msgstr ""
 
 msgid "tests · step 2 of 4"
-msgstr ""
-
-msgid "steps"
 msgstr ""
 
 msgid "1 task"
@@ -2232,9 +2224,6 @@ msgstr ""
 msgid "could not get a code"
 msgstr ""
 
-msgid "Copied"
-msgstr ""
-
 msgid "no microphone"
 msgstr ""
 
@@ -2433,201 +2422,6 @@ msgstr ""
 msgid "Choose a session:"
 msgstr ""
 
-msgid "Type"
-msgstr ""
-
-msgid "Binary"
-msgstr ""
-
-msgid "empty — find it yourself"
-msgstr ""
-
-msgid "Folder"
-msgstr ""
-
-msgid "empty — ~/heare-work; a real project folder works too"
-msgstr ""
-
-msgid "Found"
-msgstr ""
-
-msgid "not found"
-msgstr ""
-
-msgid "empty — omp's own default"
-msgstr ""
-
-msgid "Sign-in"
-msgstr ""
-
-msgid "CLI login"
-msgstr ""
-
-msgid "Own token"
-msgstr ""
-
-msgid "the last one"
-msgstr ""
-
-msgid "Continue"
-msgstr ""
-
-msgid "pick a key"
-msgstr ""
-
-msgid "Key"
-msgstr ""
-
-msgid "Token"
-msgstr ""
-
-msgid "present (from the environment)"
-msgstr ""
-
-msgid "present (in Keychain)"
-msgstr ""
-
-msgid "pick one"
-msgstr ""
-
-msgid "Provider"
-msgstr ""
-
-msgid "Sign in"
-msgstr ""
-
-msgid "paste the key omp asks for"
-msgstr ""
-
-msgid "no provider signed in"
-msgstr ""
-
-msgid "Check"
-msgstr ""
-
-msgid "Checks"
-msgstr ""
-
-msgid "Careful — asks about every change"
-msgstr ""
-
-msgid "Normal — weighs itself whether to ask"
-msgstr ""
-
-msgid "Auto — asks nothing"
-msgstr ""
-
-#, python-brace-format
-msgid "unknown agent {kind}"
-msgstr ""
-
-#, python-brace-format
-msgid "no agent {kind}: {binary} not found — set the path in the settings"
-msgstr ""
-
-#, python-brace-format
-msgid "agent {kind} is not in the table"
-msgstr ""
-
-msgid "no agent found — see ⚙"
-msgstr ""
-
-msgid "Take work"
-msgstr ""
-
-msgid "Mode"
-msgstr ""
-
-msgid "Agent"
-msgstr ""
-
-msgid "State"
-msgstr ""
-
-msgid "not ready"
-msgstr ""
-
-msgid "Price"
-msgstr ""
-
-msgid "Plan"
-msgstr ""
-
-msgid "Agent's sessions"
-msgstr ""
-
-msgid "Terminal"
-msgstr ""
-
-msgid "no omp: set the path in the settings"
-msgstr ""
-
-msgid "paste the key"
-msgstr ""
-
-msgid "Signed in."
-msgstr ""
-
-msgid "Not signed in:"
-msgstr ""
-
-msgid "pick a provider first"
-msgstr ""
-
-msgid "signing in…"
-msgstr ""
-
-msgid "will apply the settings once free"
-msgstr ""
-
-#, python-brace-format
-msgid "hands: {name}"
-msgstr ""
-
-#, python-brace-format
-msgid "no agent: {binary} not found"
-msgstr ""
-
-#, python-brace-format
-msgid "agent's home: {where}"
-msgstr ""
-
-#, python-brace-format
-msgid "no key {name}; known: {known}"
-msgstr ""
-
-#, python-brace-format
-msgid "{name} (not shown): "
-msgstr ""
-
-msgid "nothing entered — not saved"
-msgstr ""
-
-#, python-brace-format
-msgid "{name} is saved on {host}. The hands take it when they start again: after any change in ⚙ or a restart."
-msgstr ""
-
-msgid "save the agent's token on this machine"
-msgstr ""
-
-msgid "sign the agent in to its own home"
-msgstr ""
-
-msgid "hands: new settings, starting again"
-msgstr ""
-
-msgid "change the file"
-msgstr ""
-
-msgid "delete"
-msgstr ""
-
-msgid "move"
-msgstr ""
-
-msgid "run the command"
-msgstr ""
-
 #, python-brace-format
 msgid "Changed {name}: +{added} −{removed}."
 msgstr ""
@@ -2652,47 +2446,6 @@ msgstr ""
 msgid "Rerun"
 msgstr ""
 
-#, python-brace-format
-msgid "agent: {said}"
-msgstr ""
-
-msgid "⋯ working"
-msgstr ""
-
-msgid "──── new work ────"
-msgstr ""
-
-msgid "the judge weighs: "
-msgstr ""
-
-msgid "waiting for leave: "
-msgstr ""
-
-#, python-brace-format
-msgid "  ✓ by itself: {why}"
-msgstr ""
-
-#, python-brace-format
-msgid " (asking, because {why})"
-msgstr ""
-
-#, python-brace-format
-msgid "  ? allow: {what}{reason} → {answer}"
-msgstr ""
-
-msgid "yes"
-msgstr ""
-
-msgid "no"
-msgstr ""
-
-msgid "■ stopped"
-msgstr ""
-
-#, python-brace-format
-msgid "  … {n} more lines"
-msgstr ""
-
 msgid "Sound"
 msgstr ""
 
@@ -2706,6 +2459,9 @@ msgid "only to its name"
 msgstr ""
 
 msgid "Keep recordings"
+msgstr ""
+
+msgid "State"
 msgstr ""
 
 msgid "paused"
