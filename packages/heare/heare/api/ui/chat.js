@@ -1,4 +1,5 @@
 import { $, LOCALE, api, el, toast, tr } from "./core.js";
+import { renderMarkdown } from "./markdown.js";
 
 let deps = {
   getSession: () => "",
@@ -84,16 +85,27 @@ const speeds = [];
 const stepLog = new Map();   // task id -> {request, steps: [{executor, step}, …]}
 
 /* ── the conversation ── */
+function nearBottom() {
+  const f = $("feed");
+  if (!f) return true;
+  return f.scrollHeight - f.scrollTop - f.clientHeight < 120;
+}
 export function feedAppend(node) {
+  const stick = nearBottom();
   const empty = $("flow").querySelector(".feed-empty");
   if (empty) empty.remove();
   const hold = $("hold");
   if (hold && hold.parentNode === $("flow")) $("flow").insertBefore(node, hold);
   else $("flow").append(node);
-  feedToEnd();
+  if (stick) feedToEnd(true);
   return node;
 }
-export function feedToEnd() { const f = $("feed"); if (f) f.scrollTop = f.scrollHeight; }
+export function feedToEnd(force = false) {
+  const f = $("feed");
+  if (!f) return;
+  if (!force && !nearBottom()) return;
+  f.scrollTop = f.scrollHeight;
+}
 export function feedClear() {
   const hold = $("hold");
   $("flow").replaceChildren();
@@ -139,7 +151,7 @@ export function turnMsg(t) {
     id: t.id, session_id: t.session_id, who: t.role === "user" ? "me" : "it",
     time: clock(t.at), kind: t.kind, artifact: t.artifact, text: t.text,
     channel: t.channel || "", thinking: t.thinking || "", steps: t.steps || [], trace: t.trace || [],
-    html: t.kind === "html" && t.html ? t.html : `<p>${escapeHtml(t.text)}</p>`,
+    html: t.kind === "html" && t.html ? t.html : "",
     wide: t.width === "w",
   });
 }
@@ -214,7 +226,7 @@ export function renderContent(m) {
   if (m.kind === "step") return `<div class="step"><i class="sdot"></i>${escapeHtml(m.text)}</div>`;
   if (m.kind === "ask") {
     return `<div class="ask"><div class="atitle"><i></i>${escapeHtml(m.title || tr("HANDS ASK FOR PERMISSION"))}</div>` +
-      `<p>${m.text}</p><div class="acts"><button type="button" class="btn primary" data-ask="yes">${tr("Allow")}</button>` +
+      `<p>${escapeHtml(m.text)}</p><div class="acts"><button type="button" class="btn primary" data-ask="yes">${tr("Allow")}</button>` +
       `<button type="button" class="btn" data-ask="no">${tr("Not now")}</button></div></div>`;
   }
   if (m.kind === "link" && a.url) return lead + linkCard(a);
@@ -242,7 +254,7 @@ export function renderContent(m) {
     return lead + `<div class="artifact">${head}${inner}</div>`;
   }
   if (m.who === "me") return `<div class="bubble">${escapeHtml(m.text || "")}</div>`;
-  return `<div class="say">${m.html || `<p>${escapeHtml(m.text || "")}</p>`}</div>`;
+  return `<div class="say">${m.html || renderMarkdown(m.text || "")}</div>`;
 }
 function pinButton(m) {
   const b = el("button", "pinbtn" + (deps.isPinned(m.id) ? " on" : ""));

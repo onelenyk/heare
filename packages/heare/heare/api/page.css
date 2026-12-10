@@ -359,8 +359,31 @@ button { cursor:pointer; }
 .say em { color:var(--soft); }
 .say code { font:12.5px var(--mono); background:var(--card-2); border:1px solid var(--line); padding:1px 5px; border-radius:5px; }
 .say a { color:var(--accent); }
-.say ul, .say ol { margin:4px 0 0 18px; padding:0; }
-.bubble { padding:9px 13px; border-radius:14px; border-bottom-right-radius:4px; background:var(--accent); color:var(--accent-ink); font:13.5px/1.5 var(--sans); max-width:60ch; overflow-wrap:anywhere; }
+.say ul, .say ol { margin:4px 0 8px 18px; padding:0; }
+.say li { margin:2px 0; }
+.say li > ul, .say li > ol { margin:4px 0 4px 16px; }
+.say h1, .say h2, .say h3, .say h4, .say h5, .say h6 { margin:2px 0 7px; color:var(--ink); font-family:var(--sans); line-height:1.3; letter-spacing:-.2px; }
+.say h1 { font-size:19px; }
+.say h2 { font-size:17px; }
+.say h3 { font-size:15.5px; }
+.say h4, .say h5, .say h6 { font-size:14.5px; color:var(--soft); }
+.say h1:not(:first-child), .say h2:not(:first-child), .say h3:not(:first-child) { margin-top:14px; }
+.say del { color:var(--soft); }
+.say hr.md-rule { border:0; border-top:1px solid var(--line); margin:12px 0; }
+.say blockquote.md-quote { margin:8px 0; padding:2px 0 2px 11px; border-left:2px solid color-mix(in srgb, var(--accent) 55%, var(--line)); color:var(--soft); }
+.say blockquote.md-quote p { margin:0 0 4px; }
+.say pre.md-code { margin:9px 0 10px; padding:0; border:1px solid var(--line); border-radius:9px; background:var(--bg); overflow:auto; max-width:100%; }
+.say pre.md-code[data-lang]::before { content:attr(data-lang); display:block; padding:5px 10px; border-bottom:1px solid var(--line); color:var(--soft); font:9.5px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+.say pre.md-code code { display:block; padding:10px 12px; border:0; background:transparent; color:var(--ink); font:12px/1.55 var(--mono); white-space:pre; }
+.say pre.md-plain { margin:9px 0; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--soft); font:12px/1.55 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; max-height:420px; overflow:auto; }
+.say table.md-table { width:100%; margin:9px 0 12px; border-collapse:collapse; font-size:13px; }
+.say table.md-table th, .say table.md-table td { padding:6px 9px; border:1px solid var(--line); text-align:left; vertical-align:top; }
+.say table.md-table th { color:var(--soft); background:var(--card-2); font:600 10px var(--mono); letter-spacing:.05em; text-transform:uppercase; }
+.say table.md-table .md-center { text-align:center; }
+.say table.md-table .md-right { text-align:right; }
+.say img.md-img { max-width:100%; height:auto; border-radius:8px; margin:4px 0; }
+.say input[type="checkbox"] { accent-color:var(--accent); vertical-align:middle; margin-right:4px; }
+.bubble { padding:9px 13px; border-radius:14px; border-bottom-right-radius:4px; background:var(--accent); color:var(--accent-ink); font:13.5px/1.5 var(--sans); max-width:60ch; overflow-wrap:anywhere; white-space:pre-wrap; }
 .msg.pinned .say { border-left:2px solid var(--accent); padding-left:12px; margin-left:-14px; }
 .msg.pinned .bubble { box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 .msg.pinned .artifact { border-color:color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow:0 0 0 3px rgba(157,124,255,.06); }

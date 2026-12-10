@@ -438,7 +438,7 @@ function renderHold(jump = false) {
   hold.replaceChildren(...parts);
   hold.hidden = !parts.length;
   holdShow();
-  if (jump) deps.feedToEnd();
+  if (jump) deps.feedToEnd(true);
 }
 export function drawIntents() { renderHold(); }
 const heldNow = () => api("intents")

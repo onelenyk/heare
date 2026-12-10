@@ -151,7 +151,7 @@ configureSettings({
   onLiveChange: (on) => {
     if (on) {
       ensureVoiceCanvas();
-      feedToEnd();
+      feedToEnd(true);
     }
   },
 });

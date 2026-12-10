@@ -272,7 +272,7 @@ export async function loadSessions() {
   deps.feedClear();
   if (!turns.length) deps.feedEmpty();
   turns.forEach(t => deps.feedAppend(deps.chipped(deps.turnMsg(t), t.text, session, t.files)));
-  deps.feedToEnd();
+  deps.feedToEnd(true);
 }
 
 const sessionAct = (path, body) => api(path, body ? {method: "POST", body} : {method: "POST"})
