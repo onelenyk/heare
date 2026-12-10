@@ -16,6 +16,7 @@ _ROLES = {
     "scout": N_("scout"),
     "reviewer": N_("reviewer"),
     "worker": N_("worker"),
+    "merge": N_("merge"),
 }
 _STATES = {
     "queued": N_("queued"),

@@ -374,10 +374,26 @@ async def run_worker(
                     usage["cost"] += float(event.get("cost_usd") or 0.0)
         files = await asyncio.to_thread(_diff_files, worktree)
         patch = "".join(str(found.get("patch") or "") for found in files)
+        commit = ""
+        if files:
+            paths = [str(found["file"]) for found in files]
+            staged = _git(worktree, "add", "--", *paths)
+            if staged.returncode == 0:
+                made = _git(
+                    worktree, "-c", "user.name=heare worker",
+                    "-c", "user.email=worker@heare.invalid",
+                    "commit", "-q", "-m", f"worker: {brief.goal[:72]}", "--", *paths,
+                )
+                if made.returncode == 0:
+                    commit = _git(worktree, "rev-parse", "HEAD").stdout.strip()
+        if commit:
+            # Keep the SHA reachable for the review and the merge gate.
+            _git(source, "update-ref", f"refs/heare/workers/{rid}", commit)
         result = AgentResult(
             role=brief.role,
             status="done",
             summary="".join(text).strip() or "The worker finished without a summary.",
+            commit=commit,
             files=files,
             artifacts=[patch] if patch else [],
             usage=usage,

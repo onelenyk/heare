@@ -139,6 +139,7 @@ parent_run_id: str
 role: scout | reviewer | worker
 status: done | partial | failed | stopped | needs_approval
 summary: str
+commit: str            # the worker's immutable SHA (empty for scouts)
 files: [{path, lines}]
 findings: [{severity, text, evidence}]
 tests: [{command, exit, tail}]
@@ -473,7 +474,7 @@ O: spawn(tasks=[T1..Tn])
 | **PWR6** | автономне self-spawning | depth/budget/quota/approval/audit | PWR5 + explicit grant |
 | **PWR7** | спільна мутабельна пам'ять | append-only, версії, lease | PWR3 + race tests |
 | **PWR8** | peer messaging | typed, quota, audit | PWR7 |
-| **PWR9** | auto-merge | тести + review + rollback | PWR3 + P4 |
+| **PWR9** | auto-merge | тести + review + rollback | PWR3 + P4; гейт і rollback зроблено, автозапуск без людини — ні |
 | **PWR10** | динамічна паралельність | governor CPU/пам'ять/ціна | метрики |
 
 ### 19.1 Self-spawning
@@ -555,6 +556,12 @@ O: spawn(tasks=[T1..Tn])
 - Rollback — на merge commit/entry, не на спільний старий тег.
 - Protected branch: worker не пише в target напряму.
 - **Гейт**: PWR3 + P4; інакше — ручне застосування.
+- **Стан:** зроблено в `reactive/agent/merge_queue.py` і тулах `merge` /
+  `merge_rollback`: worker віддає immutable SHA, перевірка біжить на merge
+  commit, ref рухається лише через compare-and-swap, rollback — на запис
+  мержу, secret paths і deploy surface — завжди людині, зайнята гілка не
+  рухається під робочим деревом. Автоматичної черги без дозволу людини ще
+  немає.
 
 ### 19.7 Динамічна паралельність
 

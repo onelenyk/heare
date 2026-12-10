@@ -187,9 +187,23 @@ async def test_a_worker_writes_only_in_a_worktree_and_returns_a_patch(monkeypatc
     assert result.status == "done"
     assert result.summary == "fixed"
     assert "+    return a + b" in "".join(result.artifacts)
+    assert len(result.commit) == 40
+    subprocess.run(["git", "cat-file", "-e", f"{result.commit}^{{commit}}"],
+                   cwd=repo, check=True)
     assert "def add(a, b):\n    return a - b\n" == (repo / "calc.py").read_text()
     subprocess.run(["git", "apply", "--check", "-"], cwd=repo,
                    input=result.artifacts[0], text=True, check=True)
+
+    # The gate merges that immutable commit into another branch.
+    from heare.reactive.agent.merge_queue import MergeGate
+
+    subprocess.run(["git", "branch", "release"], cwd=repo, check=True)
+    merged = MergeGate(repo, "release", "grep -q 'return a + b' calc.py").attempt(
+        result.commit)
+    assert merged.status == "merged"
+    assert "return a + b" in subprocess.run(
+        ["git", "-C", str(repo), "show", "release:calc.py"],
+        capture_output=True, text=True, check=True).stdout
 
 
 @pytest.mark.asyncio

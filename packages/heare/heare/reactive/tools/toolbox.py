@@ -68,6 +68,8 @@ class Toolbox:
         subagents: Callable[[list[str], str], Awaitable[str]] | None = None,
         worker: Callable[[str, str], Awaitable[str]] | None = None,
         workers: Callable[[list[str], str], Awaitable[str]] | None = None,
+        merge: Callable[[str, str, str, str, str], Awaitable[str]] | None = None,
+        merge_rollback: Callable[[str, str, str, str], Awaitable[str]] | None = None,
     ) -> None:
         self._bodies = bodies
         self._memory_tool = (
@@ -90,6 +92,8 @@ class Toolbox:
             subagents=subagents,
             worker=worker,
             workers=workers,
+            merge=merge,
+            merge_rollback=merge_rollback,
         )
         self._body_effects: dict[str, str] = {}
         self._body_tiers: dict[str, str] = {}

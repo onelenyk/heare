@@ -35,6 +35,8 @@ class ToolContext:
     subagents: Callable[[list[str], str], Awaitable[str]] | None = None
     worker: Callable[[str, str], Awaitable[str]] | None = None
     workers: Callable[[list[str], str], Awaitable[str]] | None = None
+    merge: Callable[[str, str, str, str, str], Awaitable[str]] | None = None
+    merge_rollback: Callable[[str, str, str, str], Awaitable[str]] | None = None
     sent_in_turn: int = 0
 
 

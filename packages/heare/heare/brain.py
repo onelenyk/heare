@@ -54,7 +54,7 @@ def voice_hears(out: object) -> bool:
 def _gate_detail(args: dict[str, Any]) -> str:
     """The one thing the person is allowing, in their own words: the command,
     the path, or the first of the content. Never empty when there is an argument."""
-    for key in ("command", "path", "patch", "content", "task", "text"):
+    for key in ("command", "check", "path", "patch", "content", "task", "text"):
         value = args.get(key)
         if isinstance(value, str) and value.strip():
             said = " ".join(value.split())
@@ -319,6 +319,8 @@ class Brain:
             subagents=self._subagents,
             worker=self._worker,
             workers=self._workers,
+            merge=self._merge,
+            merge_rollback=self._merge_rollback,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)
@@ -336,7 +338,8 @@ class Brain:
             repo, store=store,
         )
         patch = result.artifacts[0] if result.artifacts else ""
-        return result.summary + (f"\n\nPatch:\n{patch}" if patch else "")
+        commit = f"\n\nCommit: {result.commit}" if result.commit else ""
+        return result.summary + commit + (f"\n\nPatch:\n{patch}" if patch else "")
 
     async def _workers(self, briefs: list[str], repo: str) -> str:
         from heare.reactive.agent.subagent import run_workers
@@ -378,6 +381,31 @@ class Brain:
             store=store,
         )
         return result.summary
+
+    async def _merge(self, repo: str, sha: str, target: str, check: str,
+                     reviewed: str) -> str:
+        from heare.reactive.agent.merge_queue import MergeGate, run_merge
+
+        gate = MergeGate(repo, target, check)
+        result = await run_merge(
+            gate, sha, store=self._run_store(),
+            parent_run_id=self._chat.current_run_id,
+        )
+        return result.report()
+
+    async def _merge_rollback(self, repo: str, target: str, merge_sha: str,
+                              previous: str) -> str:
+        from heare.reactive.agent.merge_queue import MergeGate, run_rollback
+
+        gate = MergeGate(repo, target, "true")
+        result = await run_rollback(
+            gate, merge_sha, previous, store=self._run_store(),
+            parent_run_id=self._chat.current_run_id,
+        )
+        if result.merged:
+            return (f"Rolled {target} back from {merge_sha[:10]} to "
+                    f"{previous[:10]}.")
+        return f"Did not roll back: {result.reason or result.status}."
 
     def _build_background_loops(self) -> None:
         """Isolated parallel background loops (`LOOPS: tuple[LoopSpec, ...]`)."""

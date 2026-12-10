@@ -2359,6 +2359,9 @@ msgstr ""
 msgid "worker"
 msgstr ""
 
+msgid "merge"
+msgstr ""
+
 msgid "queued"
 msgstr ""
 

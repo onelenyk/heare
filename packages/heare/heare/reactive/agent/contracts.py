@@ -67,6 +67,7 @@ class AgentResult:
     role: str
     status: str = "done"
     summary: str = ""
+    commit: str = ""
     files: list[dict[str, Any]] = field(default_factory=list)
     findings: list[dict[str, Any]] = field(default_factory=list)
     tests: list[dict[str, Any]] = field(default_factory=list)

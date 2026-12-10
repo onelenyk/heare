@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-10 19:29+0200\n"
+"POT-Creation-Date: 2026-12-10 19:52+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -2384,6 +2384,9 @@ msgstr "рецензент"
 
 msgid "worker"
 msgstr "виконавець"
+
+msgid "merge"
+msgstr "злиття"
 
 msgid "queued"
 msgstr "у черзі"
