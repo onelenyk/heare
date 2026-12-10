@@ -24,6 +24,7 @@ from heare.core.forms import restricted
 from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
 from heare.reactive.agent.loop import AgentLoop
 from heare.reactive.agent.run_store import TERMINAL, Run, RunStore
+from heare.reactive.agent.run_tree import forget, register
 
 _READ_ONLY_NAMES = frozenset({"subagent", "scouts", "reviewers", "worker", "workers"})
 # What a worker may call: the coding skills of the machine, plus read-only
@@ -41,6 +42,19 @@ _NOISE = re.compile(
     r"(^|/)(__pycache__|node_modules|\.venv|venv|\.git|\.mypy_cache|"
     r"\.pytest_cache|\.ruff_cache|\.idea)(/|$)|\.(?:pyc|pyo|so|dylib)$"
 )
+
+
+def _settled(results: list[Any], role: str) -> list[AgentResult]:
+    """A stopped branch is a result; a broken one does not fail the wave."""
+    out: list[AgentResult] = []
+    for result in results:
+        if isinstance(result, asyncio.CancelledError):
+            out.append(AgentResult(role=role, status="stopped", summary="Stopped."))
+        elif isinstance(result, BaseException):
+            out.append(AgentResult(role=role, status="failed", summary=f"Failed: {result}"))
+        else:
+            out.append(result)
+    return out
 
 
 def _skill(name: str) -> str:
@@ -215,6 +229,9 @@ async def run_child(
               workspace=brief.workspace)
     if store is not None:
         store.start(run)
+    task = asyncio.current_task()
+    if task is not None:
+        register(rid, task)
 
     async def spawn(briefs: list[str], role: str) -> str:
         if depth >= 2:
@@ -282,6 +299,8 @@ async def run_child(
         )
     except Exception as exc:  # noqa: BLE001 — a child failure is a result, not a crash
         result = AgentResult(role=brief.role, status="failed", summary=f"Failed: {exc}")
+    finally:
+        forget(rid)
     if store is not None:
         store.finish(rid, result.status, result.to_dict())
     return result
@@ -315,7 +334,7 @@ async def run_children(
         )
         for goal in goals
     ]
-    return list(await asyncio.gather(*tasks))
+    return _settled(list(await asyncio.gather(*tasks, return_exceptions=True)), role)
 
 
 async def run_workers(
@@ -346,7 +365,7 @@ async def run_workers(
         )
         for goal in goals
     ]
-    return list(await asyncio.gather(*tasks))
+    return _settled(list(await asyncio.gather(*tasks, return_exceptions=True)), "worker")
 
 
 async def run_read_only(
@@ -506,6 +525,9 @@ async def run_worker(
               root_run_id=tree_root, depth=depth, workspace=f"worktree:{worktree}")
     if store is not None:
         store.start(run)
+    task = asyncio.current_task()
+    if task is not None:
+        register(rid, task)
     created = False
     try:
         inside = _git(source, "rev-parse", "--is-inside-work-tree")
@@ -574,9 +596,11 @@ async def run_worker(
         )
     except Exception as exc:  # noqa: BLE001 — a worker failure is a result
         result = AgentResult(role=brief.role, status="failed", summary=f"Failed: {exc}")
+    finally:
+        if created:
+            _git(source, "worktree", "remove", "--force", str(worktree))
+        shutil.rmtree(root, ignore_errors=True)
+        forget(rid)
     if store is not None:
         store.finish(rid, result.status, result.to_dict())
-    if created:
-        _git(source, "worktree", "remove", "--force", str(worktree))
-    shutil.rmtree(root, ignore_errors=True)
     return result

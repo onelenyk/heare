@@ -132,6 +132,12 @@ class Brain:
         self.features = build_features(self)
         self._runner: Any = None
 
+    async def _stop_runs(self) -> int:
+        """«Стоп» reaches the children: cancel every live child run."""
+        from heare.reactive.agent.run_tree import stop_all
+
+        return stop_all(self._run_store())
+
     def _run_store(self) -> Any:
         """One run journal per brain; the first look fails runs a dead brain left."""
         import sqlite3
@@ -220,6 +226,7 @@ class Brain:
             names=names, judge=lambda: persona.JUDGE,
             words=lambda: for_language(self.settings.language),
         )
+        self.core.stop_runs = self._stop_runs
         self.pins = PinStore(
             Path(self.settings.memory_dir) / "sessions" / "pins.json",
             self.core.state.emit,

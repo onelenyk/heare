@@ -69,8 +69,9 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # its content too, not only by the path it names, and id_ed25519/.netrc and
 # .heare/memory are always asked. See forms._SECRET_TEXT and public_result.
 # +10 on 10 December 2026: a child's action asks on its own task, so one
-# child's no does not hold another. See Core.ask_child.
-CORE_LINES = 1584
+# child's no does not hold another. See Core.ask_child. +8 on 10 December
+# 2026: «стоп» reaches child runs through a hook the assembly installs.
+CORE_LINES = 1592
 
 
 def _imports(path: Path) -> set[str]:

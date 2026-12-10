@@ -171,6 +171,8 @@ class Core:
         self._origin = ""
         self._ids = itertools.count(1)
         self._jobs: dict[int, asyncio.Task] = {}
+        # The assembly's way to cancel child runs; the core cannot know them.
+        self.stop_runs: Callable[[], Awaitable[int]] | None = None
         self._permission: Permission | None = None
         self._answered: asyncio.Future | None = None
         self._answered_scope = "once"
@@ -840,7 +842,13 @@ class Core:
         }
         ids = set(self._jobs) | running
         done = await asyncio.gather(*(self.stop_task(i) for i in ids), return_exceptions=True)
-        return sum(1 for result in done if result is True)
+        called_off = sum(1 for result in done if result is True)
+        if self.stop_runs is not None:
+            try:
+                called_off += await self.stop_runs()
+            except Exception:
+                logger.exception("could not stop child runs")
+        return called_off
 
     async def steer_task(self, task_id: int, text: str) -> bool:
         """Send the person's words into a running task, through its part."""

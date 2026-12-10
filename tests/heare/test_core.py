@@ -763,6 +763,20 @@ async def test_a_child_no_does_not_hold_another_child():
     await room.close()
 
 
+async def test_stop_all_also_calls_child_runs():
+    room = await open_room()
+    called: list[int] = []
+
+    async def stop_runs() -> int:
+        called.append(1)
+        return 3
+
+    room.core.stop_runs = stop_runs
+    assert await room.core.stop_all() == 3
+    assert called == [1]
+    await room.close()
+
+
 async def test_a_restricted_read_is_not_free():
     room = await open_room()
     task = Task(id=1, request="read the key", executor="omp")
