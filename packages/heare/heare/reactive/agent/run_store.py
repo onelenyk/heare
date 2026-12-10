@@ -27,6 +27,9 @@ class Run:
     run_id: str
     role: str
     parent_run_id: str = ""
+    root_run_id: str = ""
+    depth: int = 0
+    fingerprint: str = ""
     executor: str = "native"
     task_id: str = ""
     state: str = "running"
@@ -42,6 +45,14 @@ class Run:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def _run(payload: str) -> Run:
+    data = json.loads(payload)
+    data.setdefault("root_run_id", data.get("parent_run_id") or data["run_id"])
+    data.setdefault("depth", 0)
+    data.setdefault("fingerprint", "")
+    return Run(**data)
 
 
 class RunStore:
@@ -65,6 +76,10 @@ class RunStore:
         db.execute(
             "CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, "
             "parent_run_id TEXT NOT NULL, payload TEXT NOT NULL, lease REAL NOT NULL)"
+        )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS ledger (root_run_id TEXT PRIMARY KEY, "
+            "steps_left INTEGER NOT NULL, runs_left INTEGER NOT NULL)"
         )
         return db
 
@@ -104,7 +119,7 @@ class RunStore:
     def get(self, run_id: str) -> Run | None:
         with self._connect() as db:
             row = db.execute("SELECT payload FROM runs WHERE run_id=?", (run_id,)).fetchone()
-        return Run(**json.loads(row[0])) if row else None
+        return _run(row[0]) if row else None
 
     def children(self, parent_run_id: str) -> list[Run]:
         with self._connect() as db:
@@ -112,7 +127,7 @@ class RunStore:
                 "SELECT payload FROM runs WHERE parent_run_id=? ORDER BY run_id",
                 (parent_run_id,),
             ).fetchall()
-        return [Run(**json.loads(row[0])) for row in rows]
+        return [_run(row[0]) for row in rows]
 
     def recent(self, limit: int = 60) -> list[Run]:
         """The runs whose lease moved last, newest first, for the page's tree."""
@@ -121,7 +136,34 @@ class RunStore:
                 "SELECT payload FROM runs ORDER BY lease DESC LIMIT ?",
                 (max(0, int(limit)),),
             ).fetchall()
-        return [Run(**json.loads(row[0])) for row in rows]
+        return [_run(row[0]) for row in rows]
+
+    def find(self, root: str, fingerprint: str, limit: int = 200) -> Run | None:
+        """The newest run of a root with the same brief fingerprint."""
+        if not fingerprint:
+            return None
+        for run in self.recent(limit=limit):
+            if run.root_run_id == root and run.fingerprint == fingerprint:
+                return run
+        return None
+
+    def ensure_root(self, root: str, *, steps: int = 60, runs: int = 8) -> None:
+        """Give a root run its one budget the first time a child asks."""
+        with self._connect() as db:
+            db.execute(
+                "INSERT OR IGNORE INTO ledger(root_run_id, steps_left, runs_left) "
+                "VALUES (?,?,?)", (root, max(1, int(steps)), max(1, int(runs))),
+            )
+
+    def reserve(self, root: str, steps: int) -> bool:
+        """Take a child's steps and one run slot atomically; false when spent."""
+        with self._connect() as db:
+            taken = db.execute(
+                "UPDATE ledger SET steps_left=steps_left-?, runs_left=runs_left-1 "
+                "WHERE root_run_id=? AND steps_left>=? AND runs_left>0",
+                (max(1, int(steps)), root, max(1, int(steps))),
+            )
+        return taken.rowcount == 1
 
     def recover(self, *, stale_after: float = 120.0,
                 now: float | None = None) -> list[str]:

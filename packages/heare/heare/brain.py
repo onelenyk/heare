@@ -350,6 +350,7 @@ class Brain:
             TaskBrief(role="worker", goal=brief,
                       parent_run_id=self._chat.current_run_id, workspace="worktree"),
             repo, store=store, approval_gate=self._child_gate,
+            depth=1, root_run_id=self._chat.current_run_id,
         )
         patch = result.artifacts[0] if result.artifacts else ""
         commit = f"\n\nCommit: {result.commit}" if result.commit else ""
@@ -365,6 +366,7 @@ class Brain:
             self.settings, self._toolbox, briefs, repo,
             parent_run_id=self._chat.current_run_id, store=store,
             approval_gate=self._child_gate,
+            depth=1, root_run_id=self._chat.current_run_id,
         )
         parts = []
         for index, result in enumerate(results, 1):
@@ -381,6 +383,7 @@ class Brain:
             self.settings, self._toolbox, briefs,
             role=role, parent_run_id=self._chat.current_run_id, store=store,
             approval_gate=self._child_gate,
+            depth=1, root_run_id=self._chat.current_run_id,
         )
         return "\n\n".join(
             f"[{role} {index}] {result.summary}"
@@ -397,6 +400,7 @@ class Brain:
             TaskBrief(role=role, goal=brief,
                       parent_run_id=self._chat.current_run_id),
             store=store, approval_gate=self._child_gate,
+            depth=1, root_run_id=self._chat.current_run_id,
         )
         return result.summary
 

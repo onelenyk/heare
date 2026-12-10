@@ -131,6 +131,8 @@ output_schema: JSON
 budget: {steps, seconds, tokens, cost}
 workspace: read-only | worktree(path)
 parent_run_id: str
+root_run_id: str       # the chat run that owns the whole tree
+depth: int             # 0 orchestrator, 1 direct child, 2 nested read-only
 ```
 
 ### 5.2 `AgentResult` — що повертає субагент
@@ -156,6 +158,8 @@ model: {provider, model, degraded}
 ```
 run_id
 parent_run_id
+root_run_id
+depth: 0 | 1 | 2
 role: orchestrator | scout | reviewer | worker
 executor: native | omp
 task_id
@@ -473,7 +477,7 @@ O: spawn(tasks=[T1..Tn])
 | **PWR2** | паралельні read-only | 2–3 одночасно | M2 |
 | **PWR3** | write worker + worktree | один writer на worktree; review | M4 |
 | **PWR4** | різні моделі за ролями | allowlist, cost cap, fallback | evals |
-| **PWR5** | nested orchestrators | depth 2, **керований** spawn depth>1, бюджет дерева | M5 + quota |
+| **PWR5** | nested orchestrators | depth 2, **керований** spawn depth>1, бюджет дерева | **частково**: depth 2 лише для read-only (scout spawnить scout-а), `root_run_id`/`depth` у `Run`/`TaskBrief`, ledger 60 steps + 8 runs на корінь, дедуплікація за fingerprint у межах кореня; kill tree — ні |
 | **PWR6** | автономне self-spawning | depth/budget/quota/approval/audit | PWR5 + explicit grant |
 | **PWR7** | спільна мутабельна пам'ять | append-only, версії, lease | PWR3 + race tests |
 | **PWR8** | peer messaging | typed, quota, audit | PWR7 |

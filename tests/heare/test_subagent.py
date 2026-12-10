@@ -397,6 +397,12 @@ async def test_a_child_keeps_its_lease_alive_while_it_works(monkeypatch):
         def __init__(self):
             self.beats = 0
             self.finished = ""
+        def ensure_root(self, root):
+            self.root = root
+        def reserve(self, root, steps):
+            return True
+        def find(self, root, fingerprint):
+            return None
         def start(self, run):
             self.run_id = run.run_id
         def heartbeat(self, run_id):
@@ -494,3 +500,118 @@ async def test_a_worker_runs_inside_and_asks_outside(monkeypatch, tmp_path):
     assert asks and asks[0].endswith("outside.txt")  # outside: asked and denied
     assert not (tmp_path / "outside.txt").exists()
     assert result.status == "done"
+
+
+def test_a_scout_can_offer_read_only_spawns():
+    from heare.reactive.agent.subagent import ReadOnlyTools
+
+    seen: list[tuple[list[str], str]] = []
+
+    async def spawn(briefs, role):
+        seen.append((briefs, role))
+        return "child answer"
+
+    tools = ReadOnlyTools(_Box(), spawn=spawn)
+    verbs = tools.verbs()
+    assert {"subagent", "scouts"} <= set(verbs)
+    assert asyncio.run(verbs["subagent"][1]({"brief": "dig", "role": "reviewer"})) == "child answer"
+    assert seen == [(["dig"], "reviewer")]
+    assert ReadOnlyTools(_Box()).verbs().keys() == {"read_file"}
+
+
+@pytest.mark.asyncio
+async def test_a_scout_spawns_one_child_and_the_tree_keeps_depth(monkeypatch, tmp_path):
+    from heare.reactive.agent.run_store import RunStore
+    from heare.reactive.agent.subagent import run_child
+
+    class _Settings:
+        deepseek_api_key = "test"
+        llm_provider = "deepseek"
+
+    calls = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "subagent",
+                   "arguments": '{"brief": "dig deeper", "role": "scout"}'}
+        else:
+            yield {"type": "delta", "text": f"answer {calls}"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    store = RunStore(tmp_path / "runs.sqlite")
+    from heare.reactive.agent.contracts import Budget, TaskBrief
+
+    result = await run_child(
+        _Settings(), _Box(),
+        TaskBrief(role="scout", goal="find add", parent_run_id="root",
+                  budget=Budget(steps=6)),
+        store=store, run_id="parent-1", depth=1, root_run_id="root",
+    )
+
+    assert result.summary == "answer 3"
+    parent = store.get("parent-1")
+    children = store.children("parent-1")
+    assert parent is not None and parent.depth == 1 and parent.root_run_id == "root"
+    assert len(children) == 1
+    assert children[0].role == "scout" and children[0].depth == 2
+    assert children[0].root_run_id == "root"
+
+
+@pytest.mark.asyncio
+async def test_a_spent_tree_budget_refuses_before_the_model(monkeypatch, tmp_path):
+    from heare.reactive.agent.contracts import Budget, TaskBrief
+    from heare.reactive.agent.run_store import RunStore
+    from heare.reactive.agent.subagent import run_child
+
+    class _Settings:
+        deepseek_api_key = "test"
+        llm_provider = "deepseek"
+
+    async def forbidden(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        raise AssertionError("the model must not run when the budget is spent")
+        yield {}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", forbidden)
+    store = RunStore(tmp_path / "runs.sqlite")
+    store.ensure_root("root", steps=1, runs=1)
+    result = await run_child(
+        _Settings(), _Box(),
+        TaskBrief(role="scout", goal="find add", parent_run_id="root",
+                  budget=Budget(steps=6)),
+        store=store, depth=1, root_run_id="root",
+    )
+    assert result.status == "failed" and "budget is spent" in result.summary
+
+
+@pytest.mark.asyncio
+async def test_a_duplicate_scout_question_reuses_the_finished_answer(monkeypatch, tmp_path):
+    from heare.reactive.agent.contracts import Budget, TaskBrief
+    from heare.reactive.agent.run_store import RunStore
+    from heare.reactive.agent.subagent import run_child
+
+    class _Settings:
+        deepseek_api_key = "test"
+        llm_provider = "deepseek"
+
+    calls = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal calls
+        calls += 1
+        yield {"type": "delta", "text": "found add"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    store = RunStore(tmp_path / "runs.sqlite")
+    brief = TaskBrief(role="scout", goal="find add", parent_run_id="root",
+                      budget=Budget(steps=6))
+
+    first = await run_child(_Settings(), _Box(), brief, store=store,
+                            run_id="s1", depth=1, root_run_id="root")
+    second = await run_child(_Settings(), _Box(), brief, store=store,
+                             run_id="s2", depth=1, root_run_id="root")
+
+    assert first.summary == second.summary == "found add"
+    assert calls == 1
+    assert store.get("s2") is None

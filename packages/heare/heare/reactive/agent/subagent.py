@@ -11,6 +11,7 @@ child's log.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 import shutil
 import subprocess
@@ -22,7 +23,7 @@ from typing import Any, Awaitable, Callable
 from heare.core.forms import restricted
 from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
 from heare.reactive.agent.loop import AgentLoop
-from heare.reactive.agent.run_store import Run, RunStore
+from heare.reactive.agent.run_store import TERMINAL, Run, RunStore
 
 _READ_ONLY_NAMES = frozenset({"subagent", "scouts", "reviewers", "worker", "workers"})
 # What a worker may call: the coding skills of the machine, plus read-only
@@ -47,11 +48,58 @@ def _skill(name: str) -> str:
     return name.rsplit("__", 1)[-1] if name.startswith("mcp__") else name
 
 
+# The same two spawn tools the main loop offers, described here because the
+# agent part may not import the tools part. The model sees one contract.
+_SPAWN_SCHEMAS = {
+    "subagent": {
+        "type": "function",
+        "function": {
+            "name": "subagent",
+            "description": (
+                "Send one more read-only scout or reviewer to inspect a small "
+                "independent question and return a short answer."
+            ),
+            "parameters": {
+                "type": "object",
+                "required": ["brief"],
+                "properties": {
+                    "brief": {"type": "string", "description": "Exactly what to find out."},
+                    "role": {"type": "string", "enum": ["scout", "reviewer"]},
+                },
+            },
+        },
+    },
+    "scouts": {
+        "type": "function",
+        "function": {
+            "name": "scouts",
+            "description": (
+                "Run two or three independent read-only scouts in parallel and "
+                "return their short answers."
+            ),
+            "parameters": {
+                "type": "object",
+                "required": ["briefs"],
+                "properties": {
+                    "briefs": {"type": "array", "minItems": 2, "maxItems": 3,
+                               "items": {"type": "string"}},
+                    "role": {"type": "string", "enum": ["scout", "reviewer"]},
+                },
+            },
+        },
+    },
+}
+
+
 class ReadOnlyTools:
     """A ``Tools`` view that exposes only calls whose effect is read."""
 
-    def __init__(self, box: Any) -> None:
+    _SPAWN = frozenset({"subagent", "scouts"})
+
+    def __init__(self, box: Any, *,
+                 spawn: Callable[[list[str], str], Awaitable[str]] | None = None) -> None:
         self._box = box
+        self._spawn = spawn
         self.calls: list[str] = []
 
     def _names(self) -> set[str]:
@@ -75,16 +123,46 @@ class ReadOnlyTools:
                 return await _run(args)
 
             out[name] = (schema, guarded)
+        if self._spawn is not None:
+            out.update(self._spawn_tools())
         return out
 
+    def _spawn_tools(self) -> dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]]:
+        schemas = {name: _SPAWN_SCHEMAS[name] for name in self._SPAWN}
+
+        async def one(args: dict) -> str:
+            brief = str(args.get("brief") or args.get("task") or "").strip()
+            role = str(args.get("role") or "scout").strip().lower()
+            if not brief or role not in ("scout", "reviewer"):
+                return "Failed: give a brief and a scout or reviewer role."
+            return await self._spawn([brief], role)
+
+        async def many(args: dict) -> str:
+            raw = args.get("briefs")
+            briefs = [str(item).strip() for item in raw] if isinstance(raw, list) else []
+            role = str(args.get("role") or "scout").strip().lower()
+            if not 2 <= len(briefs) <= 3 or role not in ("scout", "reviewer"):
+                return "Failed: give two or three briefs and a read-only role."
+            return await self._spawn(briefs, role)
+
+        handlers = {"subagent": one, "scouts": many}
+        return {name: (schemas[name], handlers[name])
+                for name in schemas if name in handlers}
+
+    def _all_names(self) -> set[str]:
+        names = self._names()
+        if self._spawn is not None:
+            names |= self._SPAWN & set(_SPAWN_SCHEMAS)
+        return names
+
     def acknowledging(self) -> set[str]:
-        return self._box.acknowledging() & self._names()
+        return self._box.acknowledging() & self._all_names()
 
     def read_only(self, name: str) -> bool:
-        return name in self._names()
+        return name in self._all_names()
 
     def lookup(self, name: str) -> bool:
-        return name in self._names()
+        return name in self._all_names()
 
 
 class _Lease:
@@ -112,24 +190,66 @@ async def run_child(
     store: RunStore | None = None,
     run_id: str | None = None,
     approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
+    depth: int = 1,
+    root_run_id: str = "",
 ) -> AgentResult:
     """Run one brief, record its Run node, and return a compact result."""
     rid = run_id or f"{brief.role}-{time.time_ns()}"
+    root = root_run_id or brief.root_run_id or brief.parent_run_id or rid
+    fingerprint = hashlib.sha256(
+        f"{brief.role}|{brief.goal}|{brief.workspace}|{'|'.join(brief.scope)}".encode()
+    ).hexdigest()[:16]
+    if store is not None:
+        prior = store.find(root, fingerprint)
+        if prior is not None:
+            if prior.state in TERMINAL and prior.result:
+                return AgentResult.from_dict(prior.result)
+            return AgentResult(role=brief.role, status="partial",
+                               summary=f"That question is already running: {prior.run_id}.")
+        store.ensure_root(root)
+        if not store.reserve(root, brief.budget.steps):
+            return AgentResult(role=brief.role, status="failed",
+                               summary="Failed: the run budget is spent.")
     run = Run(run_id=rid, role=brief.role, parent_run_id=brief.parent_run_id,
+              root_run_id=root, depth=depth, fingerprint=fingerprint,
               workspace=brief.workspace)
     if store is not None:
         store.start(run)
-    tools = ReadOnlyTools(box)
+
+    async def spawn(briefs: list[str], role: str) -> str:
+        if depth >= 2:
+            return "Failed: a nested scout may not spawn another one."
+        share = max(1, brief.budget.steps // 2)
+        if len(briefs) == 1:
+            child = await run_child(
+                settings, box,
+                TaskBrief(role=role, goal=briefs[0], parent_run_id=rid,
+                          root_run_id=root, depth=depth + 1,
+                          budget=Budget(steps=share)),
+                store=store, approval_gate=approval_gate,
+                depth=depth + 1, root_run_id=root,
+            )
+            return child.summary
+        children = await run_children(
+            settings, box, briefs, role=role, parent_run_id=rid,
+            store=store, max_steps=share, approval_gate=approval_gate,
+            depth=depth + 1, root_run_id=root,
+        )
+        return "\n\n".join(child.summary for child in children)
+
+    tools = ReadOnlyTools(box, spawn=spawn if depth < 2 else None)
     verbs = [schema for schema, _run in tools.verbs().values()]
     loop = AgentLoop(settings, tools=tools,
                      max_tool_steps=max(1, brief.budget.steps),
                      max_work_steps=max(1, brief.budget.steps),
                      approval_gate=approval_gate)
+    may_spawn = (" You may send one or two more read-only scouts if a small "
+                 "independent question needs it; they cannot write." if depth < 2 else "")
     messages = [
         {"role": "system", "content": (
             f"You are a read-only {brief.role}. Inspect and report; do not change "
             "files and do not run mutating commands. Answer briefly with the "
-            "facts the parent needs."
+            f"facts the parent needs.{may_spawn}"
         )},
         {"role": "user", "content": brief.prompt()},
     ]
@@ -177,6 +297,8 @@ async def run_children(
     store: RunStore | None = None,
     max_steps: int = 6,
     approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
+    depth: int = 1,
+    root_run_id: str = "",
 ) -> list[AgentResult]:
     """Run a bounded fan-out of two or three read-only children."""
     goals = [str(goal).strip() for goal in briefs if str(goal).strip()]
@@ -186,8 +308,10 @@ async def run_children(
         run_child(
             settings, box,
             TaskBrief(role=role, goal=goal, parent_run_id=parent_run_id,
+                      root_run_id=root_run_id, depth=depth,
                       budget=Budget(steps=max_steps)),
             store=store, approval_gate=approval_gate,
+            depth=depth, root_run_id=root_run_id,
         )
         for goal in goals
     ]
@@ -204,6 +328,8 @@ async def run_workers(
     store: RunStore | None = None,
     max_steps: int = 12,
     approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
+    depth: int = 1,
+    root_run_id: str = "",
 ) -> list[AgentResult]:
     """Run a bounded fan-out of two or three writable workers in separate worktrees."""
     goals = [str(goal).strip() for goal in briefs if str(goal).strip()]
@@ -213,8 +339,10 @@ async def run_workers(
         run_worker(
             settings, box,
             TaskBrief(role="worker", goal=goal, parent_run_id=parent_run_id,
+                      root_run_id=root_run_id, depth=depth,
                       workspace="worktree", budget=Budget(steps=max_steps)),
             repo, store=store, approval_gate=approval_gate,
+            depth=depth, root_run_id=root_run_id,
         )
         for goal in goals
     ]
@@ -360,14 +488,22 @@ async def run_worker(
     store: RunStore | None = None,
     run_id: str | None = None,
     approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
+    depth: int = 1,
+    root_run_id: str = "",
 ) -> AgentResult:
     """Run one writable worker in a disposable git worktree, then hand back its patch."""
     rid = run_id or f"worker-{time.time_ns()}"
+    tree_root = root_run_id or brief.root_run_id or brief.parent_run_id or rid
+    if store is not None:
+        store.ensure_root(tree_root)
+        if not store.reserve(tree_root, brief.budget.steps):
+            return AgentResult(role=brief.role, status="failed",
+                               summary="Failed: the run budget is spent.")
     root = Path(tempfile.mkdtemp(prefix="heare-worker-"))
     source = Path(repo).expanduser().resolve()
     worktree = root / "tree"
     run = Run(run_id=rid, role=brief.role, parent_run_id=brief.parent_run_id,
-              workspace=f"worktree:{worktree}")
+              root_run_id=tree_root, depth=depth, workspace=f"worktree:{worktree}")
     if store is not None:
         store.start(run)
     created = False

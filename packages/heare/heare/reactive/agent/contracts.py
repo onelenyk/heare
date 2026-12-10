@@ -34,6 +34,8 @@ class TaskBrief:
     budget: Budget = field(default_factory=Budget)
     workspace: str = "read-only"
     parent_run_id: str = ""
+    root_run_id: str = ""
+    depth: int = 0
 
     def prompt(self) -> str:
         lines = [f"Role: {self.role}", f"Goal: {self.goal}"]
