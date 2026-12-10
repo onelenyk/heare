@@ -112,6 +112,20 @@ def resolve_llm(settings: object, provider: str | None = None,
     )
 
 
+def estimate_cost(cfg: LLMConfig, input_tokens: int, output_tokens: int) -> float | None:
+    """The price-table cost when the provider did not state its own."""
+    from heare.providers import PROVIDERS
+
+    provider = PROVIDERS.get(cfg.provider)
+    if provider is None:
+        return None
+    for model, price_in, price_out in provider.pricing:
+        if model == cfg.model:
+            return (max(0, input_tokens) * price_in
+                    + max(0, output_tokens) * price_out) / 1_000_000.0
+    return None
+
+
 def _reported_cost(usage: dict[str, Any]) -> float | None:
     """The dollars the provider says it charged, or None if it did not say.
 

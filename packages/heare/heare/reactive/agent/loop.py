@@ -28,7 +28,7 @@ from heare.reactive.agent.graph_state import (
     split_system_context,
 )
 from heare.reactive.agent.journal import RunJournal
-from heare.reactive.agent.llm import resolve_llm, stream_chat_events
+from heare.reactive.agent.llm import estimate_cost, resolve_llm, stream_chat_events
 from heare.reactive.agent.ttsr import StreamGuard
 
 logger = logging.getLogger("heare.reactive.agent")
@@ -430,7 +430,13 @@ class AgentLoop:
                 elif kind == "tool_call":
                     tool_calls.append(dict(ev))
                 elif kind == "usage":
-                    spent += max(0.0, float(ev.get("cost_usd") or 0.0))
+                    price = ev.get("cost_usd")
+                    if price is None:
+                        price = estimate_cost(
+                            cfg, int(ev.get("input_tokens") or 0),
+                            int(ev.get("output_tokens") or 0),
+                        )
+                    spent += max(0.0, float(price or 0.0))
                     yield ev
 
             assistant_text = "".join(text_parts)

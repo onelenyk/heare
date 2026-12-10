@@ -85,3 +85,29 @@ async def test_a_run_stops_at_its_cost_cap(monkeypatch):
     assert calls == 1  # the cap stops the second model pass
     assert any("cost cap" in str(event.get("text") or "")
                for event in events if event.get("type") == "delta")
+
+
+@pytest.mark.asyncio
+async def test_the_cost_cap_uses_the_price_table_when_the_provider_is_silent(monkeypatch):
+    calls = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal calls
+        calls += 1
+        yield {"type": "tool_call", "id": "c1", "name": "peek", "arguments": "{}"}
+        yield {"type": "usage", "input_tokens": 1_000_000,
+               "output_tokens": 1_000_000, "cost_usd": None}
+        yield {"type": "delta", "text": "working"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    tools = _Tools()
+    loop = AgentLoop(_Settings(), tools=tools, max_cost=0.1)
+    events = [event async for event in loop.run(
+        [{"role": "user", "content": "look"}], [tools.verbs()["peek"][0]],
+        thread_id="t", session_id="s", session_epoch=0,
+        handoff_summary="", pinned_invariants=[],
+    )]
+
+    assert calls == 1
+    assert any("cost cap" in str(event.get("text") or "")
+               for event in events if event.get("type") == "delta")
