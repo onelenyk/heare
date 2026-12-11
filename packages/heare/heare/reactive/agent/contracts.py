@@ -36,6 +36,8 @@ class TaskBrief:
     parent_run_id: str = ""
     root_run_id: str = ""
     depth: int = 0
+    # The repo a read-only child may inspect; empty means it has no local files.
+    root: str = ""
 
     def prompt(self) -> str:
         lines = [f"Role: {self.role}", f"Goal: {self.goal}"]

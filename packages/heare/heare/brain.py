@@ -369,16 +369,20 @@ class Brain:
 
     async def _worker(self, brief: str, repo: str) -> str:
         from heare.reactive.agent.contracts import TaskBrief
-        from heare.reactive.agent.subagent import run_worker
+        from heare.reactive.agent.subagent import repo_path, run_worker
 
+        try:
+            root = str(repo_path(repo))
+        except ValueError as exc:
+            return f"Failed: {exc}"
         if not await self._allow_workers(1, brief):
             return "The person did not allow a worker to run commands."
         store = self._run_store()
         result = await run_worker(
             self.settings, self._toolbox,
-            TaskBrief(role="worker", goal=brief,
+            TaskBrief(role="worker", goal=brief, root=root,
                       parent_run_id=self._chat.current_run_id, workspace="worktree"),
-            repo, store=store, approval_gate=self._child_gate,
+            root, store=store, approval_gate=self._child_gate,
             depth=1, root_run_id=self._chat.current_run_id,
         )
         patch = result.artifacts[0] if result.artifacts else ""
@@ -386,16 +390,20 @@ class Brain:
         return result.summary + commit + (f"\n\nPatch:\n{patch}" if patch else "")
 
     async def _workers(self, briefs: list[str], repo: str) -> str:
-        from heare.reactive.agent.subagent import run_workers
+        from heare.reactive.agent.subagent import repo_path, run_workers
 
+        try:
+            root = str(repo_path(repo))
+        except ValueError as exc:
+            return f"Failed: {exc}"
         if not await self._allow_workers(len(briefs), "; ".join(briefs)):
             return "The person did not allow workers to run commands."
         store = self._run_store()
         results = await run_workers(
-            self.settings, self._toolbox, briefs, repo,
+            self.settings, self._toolbox, briefs, root,
             parent_run_id=self._chat.current_run_id, store=store,
             approval_gate=self._child_gate,
-            depth=1, root_run_id=self._chat.current_run_id,
+            depth=1, root_run_id=self._chat.current_run_id, root=root,
         )
         parts = []
         for index, result in enumerate(results, 1):
@@ -435,12 +443,19 @@ class Brain:
 
     async def _work(self, brief: str, repo: str, background: bool, steps: int) -> str:
         from heare.reactive.agent.contracts import Budget, TaskBrief
+        from heare.reactive.agent.subagent import repo_path
         from heare.reactive.agent.work import WorkLoop
 
-        context = f"Repository: {repo}" if repo else ""
+        root = ""
+        if str(repo or "").strip():
+            try:
+                root = str(repo_path(repo))
+            except ValueError as exc:
+                return f"Failed: {exc}"
+        context = f"Repository: {root}" if root else ""
         loop = WorkLoop(
             self.settings, self._toolbox,
-            TaskBrief(role="orchestrator", goal=brief, context=context,
+            TaskBrief(role="orchestrator", goal=brief, context=context, root=root,
                       budget=Budget(steps=max(4, int(steps)))),
             store=self._run_store(), parent_run_id=self._chat.current_run_id,
             approval_gate=self._child_gate, spawn_approval=self._allow_workers,

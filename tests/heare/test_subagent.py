@@ -615,3 +615,127 @@ async def test_a_duplicate_scout_question_reuses_the_finished_answer(monkeypatch
     assert first.summary == second.summary == "found add"
     assert calls == 1
     assert store.get("s2") is None
+
+
+@pytest.mark.asyncio
+async def test_a_scout_reads_only_inside_its_root(tmp_path):
+    from heare.reactive.agent.subagent import ReadOnlyTools
+
+    (tmp_path / "alpha.py").write_text("alpha_marker = 1\n")
+    secret = tmp_path.parent / "outside.txt"
+    secret.write_text("nope\n")
+    (tmp_path / "link").symlink_to(secret)
+
+    tools = ReadOnlyTools(_Box(), root=tmp_path)
+    read = tools.verbs()["read_file"][1]
+
+    assert "outside" in await read({"path": "/etc/passwd"})
+    assert "outside" in await read({"path": "../outside.txt"})
+    assert "outside" in await read({"path": "link"})
+    assert await read({"path": "alpha.py"}) == "ok"
+
+
+@pytest.mark.asyncio
+async def test_a_worker_reads_only_inside_its_worktree(tmp_path):
+    from heare.reactive.agent.subagent import WorkspaceTools
+
+    class _Box:
+        def verbs(self):
+            async def run(args):
+                return "done"
+
+            schema = {"type": "function", "function": {"name": "none"}}
+            return {
+                "read_file": (schema, run),
+                "write_file": (schema, run),
+            }
+
+        def read_only(self, name): return name == "read_file"
+        def acknowledging(self): return set()
+
+    root = tmp_path / "tree"
+    root.mkdir()
+    (tmp_path / "secret.txt").write_text("nope\n")
+    (root / "calc.py").write_text("x = 1\n")
+
+    asked = []
+
+    async def approve(name, args):
+        asked.append(name)
+        return True, ""
+
+    tools = WorkspaceTools(_Box(), root, approve=approve)
+    read = tools.verbs()["read_file"][1]
+
+    # A read outside the worktree is refused, not approved.
+    assert "refused" in await read({"path": "../secret.txt"})
+    assert "refused" in await read({"path": "/etc/passwd"})
+    assert asked == []
+    assert await read({"path": "calc.py"}) == "done"
+
+
+def test_a_work_repo_must_be_a_real_git_work_tree(tmp_path):
+    import subprocess
+
+    from heare.reactive.agent.subagent import repo_path
+
+    for refused in ("/", str(Path.home()), str(tmp_path / "missing")):
+        with pytest.raises(ValueError):
+            repo_path(refused)
+
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    with pytest.raises(ValueError):
+        repo_path(str(plain))
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
+    sub = repo / "pkg"
+    sub.mkdir()
+    # A subfolder is canonicalised to the one work tree a worker may enter.
+    assert repo_path(str(sub)) == repo.resolve()
+
+
+@pytest.mark.asyncio
+async def test_a_scout_root_reaches_its_read_tools(monkeypatch, tmp_path):
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        said = "\n".join(str(message.get("content") or "") for message in messages)
+        if "outside" in said:
+            yield {"type": "delta", "text": "refused"}
+            return
+        yield {"type": "tool_call", "id": "c1", "name": "read_file",
+               "arguments": '{"path": "/etc/passwd"}'}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    box = _Box()
+    answer = await run_read_only(
+        type("_S", (), {"deepseek_api_key": "t", "llm_provider": "deepseek"})(),
+        box, "read the host", root=str(tmp_path))
+
+    assert answer == "refused"
+    assert box.calls == []  # the hand never saw the path
+
+
+@pytest.mark.asyncio
+async def test_a_read_without_a_path_stays_in_the_root(tmp_path):
+    from heare.reactive.agent.subagent import ReadOnlyTools
+
+    seen: list[dict] = []
+
+    class _Box:
+        def verbs(self):
+            async def grep(args):
+                seen.append(dict(args))
+                return "ok"
+
+            return {"grep": ({"type": "function", "function": {"name": "grep"}}, grep)}
+
+        def read_only(self, name): return True
+        def acknowledging(self): return set()
+
+    tools = ReadOnlyTools(_Box(), root=tmp_path)
+
+    assert await tools.verbs()["grep"][1]({}) == "ok"
+    # The hand's own default is the home folder; here it is the root.
+    assert seen[0]["path"] == str(tmp_path.resolve())
