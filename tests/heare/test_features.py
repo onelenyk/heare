@@ -170,10 +170,11 @@ def test_the_first_slice_has_two_memory_features_and_the_run_tree(tmp_path):
     listed = features.list()
 
     assert [item["id"] for item in listed["features"]] == [
-        "review", "consolidation", "runs", "role_models"]
+        "review", "consolidation", "runs", "role_models", "logs"]
     assert listed["groups"] == [
         {"id": "memory", "title": "Memory", "order": 10},
         {"id": "work", "title": "Work", "order": 20},
+        {"id": "system", "title": "System", "order": 30},
     ]
     review = listed["features"][0]
     assert review["title"] == "Daily review"
@@ -233,6 +234,32 @@ def test_an_empty_run_tree_says_so(tmp_path):
 
     assert view["note"] == "Запусків ще не було"
     assert view["runs"] == [] and view["empty"] == "Запусків ще не було"
+
+
+def test_the_logs_feature_shows_what_the_parts_reported(tmp_path):
+    from heare import logs
+
+    logs.RECENT.clear()
+    logs.RECENT.add("stream", "eyes@mac", "warning", "the stream broke")
+    logs.RECENT.add("skill", "eyes@mac", "error", "the camera is gone")
+    try:
+        view = next(item for item in build_features(_Brain(tmp_path)).list()["features"]
+                    if item["id"] == "logs")
+    finally:
+        logs.RECENT.clear()
+
+    assert view["group"] == "system" and view["order"] == 10
+    assert view["ui"] == "/features-ui/logs.js" and view["css"] == "/features-ui/logs.css"
+    assert [line["kind"] for line in view["logs"]] == ["skill", "stream"]
+    assert view["logs"][0] == {
+        "kind": "skill", "part": "eyes@mac", "level": "error",
+        "message": "the camera is gone", "at": view["logs"][0]["at"],
+    }
+    assert view["levels"]["warning"] and view["labels"]["part"]
+    assert view["empty"] and view["note"]
+
+    assert next(item for item in build_features(_Brain(tmp_path)).list()["features"]
+                if item["id"] == "logs")["logs"] == []
 
 
 async def test_review_settings_are_validated_and_saved(tmp_path):

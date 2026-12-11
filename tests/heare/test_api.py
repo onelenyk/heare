@@ -2951,3 +2951,79 @@ async def test_switching_a_session_clears_grants_and_task_yeses(tmp_path):
     assert room.core.state.grants == set()
     assert task.approved == set()
     await _close(room, client)
+
+
+async def test_a_backup_is_also_kept_outside_when_a_folder_is_named(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    room, client, auth, settings = await _open(tmp_path)
+    settings.set("backup_external_dir", str(outside))
+
+    answer = await client.post("/api/backups", headers=auth, json={"sound": False})
+    made = await answer.json()
+
+    assert answer.status == 200
+    assert made["external"]["at"] == str(outside / made["name"])
+    assert (outside / made["name"]).is_file()
+    listed = await (await client.get("/api/backups", headers=auth)).json()
+    assert listed["external"] == str(outside)
+    assert [b["name"] for b in listed["backups"]] == [made["name"]]
+    await _close(room, client)
+
+
+async def test_a_part_log_reaches_the_page_and_not_the_conversation(tmp_path):
+    """A part reports a process event over the door; the page reads it from
+    the logs feature. It is not a turn and never becomes chat text."""
+    from heare import logs
+    from heare.features import Features
+    from heare.features import logs as logs_feature
+
+    (tmp_path / "parts.json").write_text('["eyes@mac"]', encoding="utf-8")
+    logs.RECENT.clear()
+    features = Features(lambda *a, **k: None)
+    features.add(logs_feature.build(None, features))
+    room, client, master, _ = await _open(tmp_path, features=features)
+    try:
+        part = await _part(client, master, "eyes@mac", approves=False)
+        answer = await client.post("/api/input", json={
+            "kind": "log", "channel": "eyes",
+            "log": {"kind": "stream", "level": "warning",
+                    "message": "the stream broke (after 5 s)"}}, headers=part)
+        assert answer.status == 200
+
+        view = await (await client.get("/api/features", headers=master)).json()
+        shown = next(f for f in view["features"] if f["id"] == "logs")
+        assert shown["logs"] == [{
+            "kind": "stream", "part": "eyes@mac", "level": "warning",
+            "message": "the stream broke (after 5 s)",
+            "at": shown["logs"][0]["at"],
+        }]
+        assert shown["note"]
+
+        # Nothing entered the talk, and no model was asked to answer it.
+        assert room.model.asked == []
+        sessions = await (await client.get("/api/sessions", headers=master)).json()
+        turns = await (await client.get(
+            f"/api/sessions/{sessions['active']}/turns", headers=master)).json()
+        assert not [t for t in turns if "stream broke" in t.get("text", "")]
+    finally:
+        await _close(room, client)
+        logs.RECENT.clear()
+
+
+async def test_an_empty_part_log_is_refused(tmp_path):
+    from heare import logs
+
+    (tmp_path / "parts.json").write_text('["eyes@mac"]', encoding="utf-8")
+    logs.RECENT.clear()
+    room, client, master, _ = await _open(tmp_path)
+    try:
+        part = await _part(client, master, "eyes@mac", approves=False)
+        answer = await client.post("/api/input", json={
+            "kind": "log", "channel": "eyes",
+            "log": {"kind": "stream", "level": "info", "message": "  "}},
+            headers=part)
+        assert answer.status == 400
+        assert len(logs.RECENT) == 0
+    finally:
+        await _close(room, client)

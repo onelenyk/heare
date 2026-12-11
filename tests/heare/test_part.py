@@ -10,6 +10,7 @@ from importlib import metadata
 import httpx
 
 from heare import part
+from heare.core import PROTOCOL
 
 
 def _brain(answers: list):
@@ -171,6 +172,25 @@ async def test_a_call_outlives_a_brain_that_restarts(monkeypatch):
         assert (await wire.post("/api/executor/claim")).json() == {"id": 3}
 
 
+async def test_a_part_reports_a_process_event_without_conversation_words():
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        wire = part.Wire(client, "http://brain", "eyes", "eyes@mac", "k")
+        wire.log("stream", "the stream broke", "warning")
+        await wire.settle()
+
+    assert seen == [{
+        "v": PROTOCOL, "channel": "eyes", "kind": "log",
+        "log": {"kind": "stream", "level": "warning",
+                "message": "the stream broke"},
+    }]
+
+
 async def test_the_stream_is_read_with_the_key_and_only_this_channel_passes(monkeypatch):
     seen: list[httpx.Request] = []
     got: list[dict] = []
@@ -235,10 +255,13 @@ async def test_a_part_says_when_it_began_and_its_errors_reach_its_card(tmp_path)
                     client=client)
     await client.aclose()
 
-    knock, reported = seen
+    knock = seen[0]
+    reported = next(body for body in seen if body.get("kind") == "state")
+    logged = next(body for body in seen if body.get("kind") == "log")
     assert knock["started"] == part.STARTED
-    assert reported["kind"] == "state"
     assert reported["values"]["trouble"].endswith(" the camera is gone")
+    assert logged["log"] == {
+        "kind": "trouble", "level": "error", "message": "the camera is gone"}
     # Gone with the part: a later error in this process is no one's card.
     assert not any(isinstance(h, part._Trouble) for h in logging.getLogger().handlers)
 

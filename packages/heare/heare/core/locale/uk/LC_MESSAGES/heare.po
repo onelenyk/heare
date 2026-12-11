@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 10:28+0200\n"
+"POT-Creation-Date: 2026-12-11 10:58+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -417,6 +417,10 @@ msgstr "мозок на {url}"
 msgid "unpair: name the machine, e.g. heare-brain unpair kitchen"
 msgstr "unpair: назви машину, наприклад heare-brain unpair kitchen"
 
+#, python-brace-format
+msgid "the backup is made, but its copy outside did not: {why}"
+msgstr "копію створено, але її копія зовні не вийшла: {why}"
+
 msgid "restore: name the backup file"
 msgstr "restore: назви файл копії"
 
@@ -516,6 +520,22 @@ msgstr "провайдер відповів {code}"
 
 msgid "alive"
 msgstr "живий"
+
+#, python-brace-format
+msgid "the backup folder outside is not there: {folder}"
+msgstr "теки для копії зовні немає: {folder}"
+
+#, python-brace-format
+msgid "a copy outside cannot live inside {home}"
+msgstr "копія зовні не може лежати всередині {home}"
+
+#, python-brace-format
+msgid "another backup already has that name there: {name}"
+msgstr "там уже є інша копія з такою назвою: {name}"
+
+#, python-brace-format
+msgid "the copy outside does not match the backup: {name}"
+msgstr "копія зовні не збігається з архівом: {name}"
 
 msgid "this is not a heare backup: no description inside"
 msgstr "це не копія heare: немає опису всередині"
@@ -2350,6 +2370,43 @@ msgstr "Запамʼятовування"
 
 msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
 msgstr "Кожні 5 хвилин читає нове сказане і запамʼятовує факти про тебе."
+
+msgid "debug"
+msgstr "налагодження"
+
+msgid "info"
+msgstr "інформація"
+
+msgid "warning"
+msgstr "попередження"
+
+#, python-brace-format
+msgid "events: {n}"
+msgstr "Подій: {n}"
+
+msgid "nothing yet"
+msgstr "поки нічого"
+
+msgid "kind"
+msgstr "тип"
+
+msgid "part"
+msgstr "частина"
+
+msgid "level"
+msgstr "рівень"
+
+msgid "when"
+msgstr "коли"
+
+msgid "Clear"
+msgstr "Очистити"
+
+msgid "System logs"
+msgstr "Системні журнали"
+
+msgid "What the parts reported about their own processes."
+msgstr "Що частини повідомили про власні процеси."
 
 #, python-brace-format
 msgid "last: {when}"

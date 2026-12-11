@@ -1,0 +1,63 @@
+.log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.log-line {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.log-line:last-child {
+  border-bottom: 0;
+}
+
+.log-time {
+  color: var(--meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.log-part {
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.log-level {
+  font-size: 10px;
+  text-transform: uppercase;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--meta);
+}
+
+.lvl-warning {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.lvl-error {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.log-kind {
+  color: var(--meta);
+}
+
+.log-message {
+  flex: 1 1 100%;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.log-clear {
+  margin-top: 8px;
+}

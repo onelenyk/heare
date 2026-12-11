@@ -35,6 +35,7 @@ logger = logging.getLogger("heare.features")
 GROUPS: dict[str, tuple[str, int]] = {
     "memory": (N_("Memory"), 10),
     "work": (N_("Work"), 20),
+    "system": (N_("System"), 30),
 }
 
 _FEATURES_DIR = Path(__file__).resolve().parent

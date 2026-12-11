@@ -34,6 +34,7 @@ from typing import Any, AsyncIterator
 from aiohttp import web
 
 from heare import keys
+from heare import logs
 from heare.api.routes_mind import register_mind_routes
 from heare.api.routes_sessions import register_session_routes
 from heare.api.update import Updates
@@ -1039,6 +1040,25 @@ def build(core: Core, settings: Any, vitals: Any = None,
             core.state.emit("part", channel=entry["channel"],
                             forms=entry["forms"], about=entry["about"],
                             host=entry["host"], state=entry["state"])
+        elif kind == "log":
+            # A part's own process event: diagnostics about the part, never
+            # the conversation. It goes to a bounded book and to the page's
+            # logs feature; it is not a turn and reaches no model.
+            line = data.get("log")
+            if not isinstance(line, dict):
+                raise web.HTTPBadRequest(text="a log line is expected")
+            who = str(request.get("part") or request.get("window") or channel)
+            try:
+                logs.RECENT.add(
+                    kind=line.get("kind", ""),
+                    part=who,
+                    level=line.get("level", "info"),
+                    message=line.get("message", ""),
+                    at=line.get("at"),
+                )
+            except ValueError as exc:
+                raise web.HTTPBadRequest(text=str(exc)) from None
+            core.state.emit("feature", id="logs", state="changed")
         elif kind == "heard":
             text = str(data.get("text", "")).strip()
             if not text:

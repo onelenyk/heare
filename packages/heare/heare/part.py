@@ -276,6 +276,8 @@ class _Trouble(logging.Handler):
         trouble = f"{time.strftime('%d.%m %H:%M', time.localtime(record.created))} {text}"
         # Errors are logged from worker threads too; the wire is the loop's.
         self._loop.call_soon_threadsafe(self._wire.report, {"trouble": trouble})
+        self._loop.call_soon_threadsafe(
+            self._wire.log, "trouble", text, "error")
 
 
 class Wire:
@@ -318,6 +320,24 @@ class Wire:
             report(self.client, self.base, self.channel, self.values))
         self._sending.add(task)
         task.add_done_callback(self._sending.discard)
+
+    def log(self, kind: str, message: str, level: str = "info") -> None:
+        """Tell the brain a process event about this part: a stream broke,
+        a skill was refused, the camera is gone. No conversation words — a
+        part's own diagnostics, shown on the page. Sent without waiting;
+        a brain that is away loses the line rather than holding the part."""
+        task = asyncio.create_task(self._log(kind, message, level))
+        self._sending.add(task)
+        task.add_done_callback(self._sending.discard)
+
+    async def _log(self, kind: str, message: str, level: str) -> None:
+        try:
+            answer = await self.client.post(f"{self.base}/api/input", json={
+                "v": PROTOCOL, "channel": self.channel, "kind": "log",
+                "log": {"kind": kind, "level": level, "message": message}})
+            answer.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.warning("could not report the log: %s", exc)
 
     async def settle(self) -> None:
         await asyncio.gather(*self._sending, return_exceptions=True)
