@@ -55,7 +55,9 @@ Mac — той, що його тримає застосунок; launchd-коп�
 версії. **Сервер-контейнер оновлюється інакше** — новим тегом образу
 (Coolify), не `install.sh` усередині.
 
-**Копія:** `heare-brain backup` і `heare-brain restore ФАЙЛ`.
+**Копія:** `heare-brain backup` і `heare-brain restore ФАЙЛ`. Якщо в
+`~/.heare/settings/config.toml` названо `backup_external_dir`, копія також
+лягає в ту теку (див. [deploy.md](deploy.md#8-дані-ключі-копії)).
 
 **Видалити:**
 

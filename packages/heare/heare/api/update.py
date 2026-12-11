@@ -184,7 +184,14 @@ class Updates:
         try:
             path = await self._fetch(release)
             self._set(state="backing_up")
-            await asyncio.to_thread(backup.make, self.home, sound=False, version=self.current)
+            made = await asyncio.to_thread(
+                backup.make, self.home, sound=False, version=self.current)
+            outside = str(getattr(self._settings, "backup_external_dir", "") or "")
+            if outside:
+                try:
+                    await asyncio.to_thread(backup.send, made, outside, home=self.home)
+                except backup.BackupError as exc:
+                    logger.warning("the copy outside was not kept: %s", exc)
         except (UpdateError, httpx.HTTPError, OSError) as exc:
             logger.warning("the update stopped: %s", exc)
             why = str(exc) if isinstance(exc, UpdateError) else _("could not download the new version")

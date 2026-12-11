@@ -11,6 +11,11 @@ brain writes is still whole. A restore cannot swap a database the brain
 has open, so it happens in two halves: ``stage`` unpacks a checked backup
 beside the live one and the brain leaves; ``apply`` puts it in place on
 the next start, before anything opens it, and keeps what it replaced.
+
+A finished archive can also be copied to a folder outside this home — a
+mounted disk, a share, another machine's folder — so the copy survives
+the machine. That copy is verified byte for byte and never replaces the
+archive here: restore still reads from ``backups/``.
 """
 
 from __future__ import annotations
@@ -136,6 +141,53 @@ def make(home: Path, *, sound: bool = True, version: str | None = None) -> Path:
         target = free_name(folder)
         os.replace(partial, target)
     return target
+
+
+def _inside(folder: Path, home: Path) -> bool:
+    try:
+        return folder.resolve().is_relative_to(home.resolve())
+    except OSError:
+        return False
+
+
+def send(path: Path, destination: str | Path, *, home: Path | None = None) -> dict:
+    """Copy a finished backup to a folder outside the home — a mounted disk,
+    a share, another machine's folder. The archive here stays where it is
+    and stays the one a restore takes; this is a second copy, compared with
+    it byte for byte. Refuses a missing folder, a folder inside the home,
+    and a name already taken by a different file."""
+    folder = Path(destination).expanduser()
+    if not folder.is_dir():
+        raise BackupError(
+            _("the backup folder outside is not there: {folder}").format(folder=folder))
+    if home is not None and _inside(folder, home):
+        raise BackupError(_("a copy outside cannot live inside {home}").format(home=home))
+    digest = _sha(path)
+    size = path.stat().st_size
+    target = folder / path.name
+    if target.exists():
+        if (target.is_file() and target.stat().st_size == size
+                and _sha(target) == digest):
+            return {"name": target.name, "at": str(target), "size": size,
+                    "sha256": digest}
+        raise BackupError(
+            _("another backup already has that name there: {name}").format(name=path.name))
+    handle, name = tempfile.mkstemp(dir=folder, prefix=f".{path.name}.", suffix=".part")
+    os.close(handle)
+    partial = Path(name)
+    try:
+        shutil.copyfile(path, partial)
+        try:
+            partial.chmod(0o600)
+        except OSError:
+            pass  # a mounted share may not carry unix modes
+        if partial.stat().st_size != size or _sha(partial) != digest:
+            raise BackupError(
+                _("the copy outside does not match the backup: {name}").format(name=path.name))
+        os.replace(partial, target)
+    finally:
+        partial.unlink(missing_ok=True)
+    return {"name": target.name, "at": str(target), "size": size, "sha256": digest}
 
 
 def _manifest(archive: zipfile.ZipFile) -> dict:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import zipfile
@@ -142,6 +143,74 @@ def test_not_a_zip_is_refused(tmp_path):
 def _facts(home):
     with sqlite3.connect(home / "memory" / "heare.db") as conn:
         return sorted(v for (v,) in conn.execute("SELECT value FROM facts"))
+
+
+def test_a_backup_can_be_kept_outside_the_home_and_restored_from_there(tmp_path):
+    home = _home(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    path = backup.make(home, version="0.1.0")
+
+    kept = backup.send(path, outside, home=home)
+
+    copy = outside / path.name
+    assert kept["at"] == str(copy)
+    assert copy.read_bytes() == path.read_bytes()
+    assert kept["sha256"] == hashlib.sha256(copy.read_bytes()).hexdigest()
+    assert backup.check(copy)["made"] == backup.check(path)["made"]
+    # The local archive is still the one the folder lists and a restore takes.
+    assert [b["name"] for b in backup.listing(home)] == [path.name]
+    with sqlite3.connect(home / "memory" / "heare.db") as conn:
+        conn.execute("DELETE FROM facts WHERE value = 'Груша'")
+    backup.stage(home, copy)
+    backup.apply(home)
+    assert _facts(home) == ["Груша", "Мрійко", "Ріко"]
+
+
+def test_the_same_backup_is_not_copied_twice(tmp_path):
+    home = _home(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    path = backup.make(home)
+
+    first = backup.send(path, outside, home=home)
+    second = backup.send(path, outside, home=home)
+
+    assert first == second
+    assert [p.name for p in outside.iterdir()] == [path.name]
+
+
+def test_a_missing_outside_folder_leaves_the_backup_here(tmp_path):
+    home = _home(tmp_path)
+    path = backup.make(home)
+
+    with pytest.raises(backup.BackupError):
+        backup.send(path, tmp_path / "not-mounted", home=home)
+
+    assert backup.check(path)["counts"]["facts"] == 2
+
+
+def test_an_outside_copy_never_lands_in_the_home(tmp_path):
+    home = _home(tmp_path)
+    path = backup.make(home)
+
+    with pytest.raises(backup.BackupError, match="всередині"):
+        backup.send(path, home / "memory", home=home)
+
+    assert list((home / "memory").glob("heare-*.zip")) == []
+
+
+def test_a_different_backup_with_the_same_name_is_not_overwritten(tmp_path):
+    home = _home(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    path = backup.make(home)
+    (outside / path.name).write_bytes(b"older")
+
+    with pytest.raises(backup.BackupError, match="такою назвою"):
+        backup.send(path, outside, home=home)
+
+    assert (outside / path.name).read_bytes() == b"older"
 
 
 def test_a_restore_brings_back_what_was_and_keeps_what_it_replaced(tmp_path):

@@ -120,8 +120,9 @@ def test_the_defaults_point_into_the_sections():
     assert config.DEFAULTS["api_token_file"] == config.MACHINE / "api_token"
     assert config.DEFAULTS["identity_file"] == config.SETTINGS / "identity.json"
     for name, value in config.DEFAULTS.items():
-        if name.endswith(("_file", "_dir", "_path")):
-            assert value.parent != config.HOME or name == "backups_dir", name
+        if name.endswith(("_file", "_dir", "_path")) and hasattr(value, "parent"):
+            assert value.parent != config.HOME or name in (
+                "backups_dir", "backup_external_dir"), name
 
 
 def test_before_the_first_move_what_lived_there_wins_over_a_newer_stray(tmp_path):

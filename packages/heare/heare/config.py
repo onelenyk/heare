@@ -43,6 +43,9 @@ DEFAULTS = {
     "heard_dir": MEMORY / "heard",
     "intents_path": MEMORY / "reminders.json",
     "backups_dir": BACKUPS,
+    # Where a finished backup is also copied: a mounted disk, a share,
+    # another machine's folder. Empty keeps the copy in ~/.heare only.
+    "backup_external_dir": "",
     "parts_file": MACHINE / "parts.json",
     "part_tokens_file": MACHINE / "part_tokens.json",
     "pair_codes_file": MACHINE / "pair_codes.json",

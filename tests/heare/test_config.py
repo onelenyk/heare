@@ -24,6 +24,16 @@ def test_no_default_is_named_like_a_key():
     assert all("key" not in name for name in DEFAULTS)
 
 
+def test_the_outside_backup_folder_is_empty_until_named(tmp_path):
+    assert Settings(tmp_path / "none.toml").backup_external_dir == ""
+
+
+def test_the_outside_backup_folder_is_written_like_any_setting(tmp_path):
+    path = tmp_path / "config.toml"
+    Settings(path).set("backup_external_dir", "/Volumes/Copies/heare")
+    assert Settings(path).backup_external_dir == "/Volumes/Copies/heare"
+
+
 def test_set_writes_the_port(tmp_path):
     path = tmp_path / "config.toml"
     Settings(path).set("api_port", 8081)

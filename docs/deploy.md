@@ -225,6 +225,42 @@ loopback-origin дає 502.
 - **Копії:** щоденний `heare-backup.sh` (cron 04:30) + tar перед переїздом
   `~/backups/heare/before-container-*.tgz`.
 
+### Копія поза машиною
+
+Щоб zip-копія жила не на тій самій машині, вкажи теку в
+`~/.heare/settings/config.toml` (для контейнера — змонтований том):
+
+```toml
+backup_external_dir = "/mnt/backup/heare"
+```
+
+Тека мусить існувати. `heare-brain backup`, кнопка «Зробити копію» на пульті й
+копія перед оновленням кладуть туди той самий
+`heare-YYYYMMDD-HHMMSS.zip` і звіряють його з архівом у `~/.heare/backups` за
+SHA-256; локальний архів лишається джерелом відновлення, а тека всередині
+`~/.heare` як зовнішня не приймається. `GET /api/backups` показує `external`,
+`POST /api/backups` додає до відповіді `external` або `external_error`.
+
+Якщо теку не можна змонтувати, архів можна штовхнути rsync-ом окремо (це вже
+не heare, а cron):
+
+```bash
+rsync -a ~/.heare/backups/ backup-host:/srv/heare-backups/
+```
+
+Перевірити копію:
+
+```bash
+sha256sum /mnt/backup/heare/heare-*.zip   # збігається з локальним
+unzip -t /mnt/backup/heare/heare-*.zip    # архів цілий
+```
+
+Відновити з неї (мозок на паузі, як і для локальної):
+
+```bash
+heare-brain restore /mnt/backup/heare/heare-20261211-043000.zip
+```
+
 ## 9. Відкат
 
 1. **Деплой:** Coolify UI → попередній деплой → Redeploy, або API

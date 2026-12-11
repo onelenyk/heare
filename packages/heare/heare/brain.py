@@ -612,7 +612,16 @@ def main() -> int:
         return _unpair(args.file, args.pid)
     if args.command == "backup":
         from heare.api.server import running
-        print(backup.make(HOME, sound=not args.no_sound, version=running()["version"]))
+        made = backup.make(HOME, sound=not args.no_sound, version=running()["version"])
+        print(made)
+        outside = str(Settings().backup_external_dir or "")
+        if outside:
+            try:
+                print(backup.send(made, outside, home=HOME)["at"])
+            except backup.BackupError as exc:
+                print(_("the backup is made, but its copy outside did not: {why}").format(
+                    why=exc), file=sys.stderr)
+                return 1
         return 0
     if args.command == "restore":
         if not args.file:

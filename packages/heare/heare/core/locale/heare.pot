@@ -401,6 +401,10 @@ msgstr ""
 msgid "unpair: name the machine, e.g. heare-brain unpair kitchen"
 msgstr ""
 
+#, python-brace-format
+msgid "the backup is made, but its copy outside did not: {why}"
+msgstr ""
+
 msgid "restore: name the backup file"
 msgstr ""
 
@@ -499,6 +503,22 @@ msgid "the provider answered {code}"
 msgstr ""
 
 msgid "alive"
+msgstr ""
+
+#, python-brace-format
+msgid "the backup folder outside is not there: {folder}"
+msgstr ""
+
+#, python-brace-format
+msgid "a copy outside cannot live inside {home}"
+msgstr ""
+
+#, python-brace-format
+msgid "another backup already has that name there: {name}"
+msgstr ""
+
+#, python-brace-format
+msgid "the copy outside does not match the backup: {name}"
 msgstr ""
 
 msgid "this is not a heare backup: no description inside"
@@ -2324,6 +2344,43 @@ msgid "Remembering"
 msgstr ""
 
 msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
+msgstr ""
+
+msgid "debug"
+msgstr ""
+
+msgid "info"
+msgstr ""
+
+msgid "warning"
+msgstr ""
+
+#, python-brace-format
+msgid "events: {n}"
+msgstr ""
+
+msgid "nothing yet"
+msgstr ""
+
+msgid "kind"
+msgstr ""
+
+msgid "part"
+msgstr ""
+
+msgid "level"
+msgstr ""
+
+msgid "when"
+msgstr ""
+
+msgid "Clear"
+msgstr ""
+
+msgid "System logs"
+msgstr ""
+
+msgid "What the parts reported about their own processes."
 msgstr ""
 
 #, python-brace-format

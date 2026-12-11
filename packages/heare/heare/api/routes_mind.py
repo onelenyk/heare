@@ -211,6 +211,7 @@ def register_mind_routes(
                 "backups": listed,
                 "restored": backup.restored(home),
                 "folder": str(home / "backups"),
+                "external": str(settings.backup_external_dir or ""),
             }
         )
 
@@ -223,7 +224,15 @@ def register_mind_routes(
             version=build_info["version"],
         )
         listed = await asyncio.to_thread(backup.listing, home)
-        return web.json_response(next(b for b in listed if b["name"] == made.name))
+        entry = next(b for b in listed if b["name"] == made.name)
+        outside = str(settings.backup_external_dir or "")
+        if outside:
+            try:
+                entry["external"] = await asyncio.to_thread(
+                    backup.send, made, outside, home=home)
+            except backup.BackupError as exc:
+                entry["external_error"] = str(exc)
+        return web.json_response(entry)
 
     async def backups_get(request: web.Request) -> web.StreamResponse:
         path = home / "backups" / request.match_info["name"]
