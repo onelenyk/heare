@@ -2971,6 +2971,25 @@ async def test_a_backup_is_also_kept_outside_when_a_folder_is_named(tmp_path):
     await _close(room, client)
 
 
+async def test_a_failed_outside_copy_is_reported_and_the_local_backup_stays(tmp_path):
+    """An outside copy is best-effort: when the folder is not there the
+    local archive is still made, and the answer says the copy failed."""
+    outside = tmp_path / "not-mounted"
+    room, client, auth, settings = await _open(tmp_path)
+    settings.set("backup_external_dir", str(outside))
+
+    answer = await client.post("/api/backups", headers=auth, json={"sound": False})
+    made = await answer.json()
+
+    assert answer.status == 200
+    assert "external" not in made and str(outside) in made["external_error"]
+    assert (tmp_path / "home" / "backups" / made["name"]).is_file()
+    listed = await (await client.get("/api/backups", headers=auth)).json()
+    assert listed["external"] == str(outside)
+    assert [b["name"] for b in listed["backups"]] == [made["name"]]
+    await _close(room, client)
+
+
 async def test_a_part_log_reaches_the_page_and_not_the_conversation(tmp_path):
     """A part reports a process event over the door; the page reads it from
     the logs feature. It is not a turn and never becomes chat text."""

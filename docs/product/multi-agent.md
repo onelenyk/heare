@@ -105,7 +105,7 @@ flowchart TB
 | **SubagentRunner** | створює дочірній `AgentLoop`, веде його життя | `reactive/agent/subagent.py` |
 | **Scheduler** | DAG, черга, ліміти, скасування | `reactive/agent/scheduler.py` |
 | **RunStore** | журнал `Run`, дерево, результат | `~/.heare/memory/profile/runs.sqlite` |
-| **ArtifactStore** | повний результат; `read_artifact(run_id, name)` | `~/.heare/runs/<id>/` |
+| **ArtifactStore** | повний результат; `read_artifact(run_id, name)` — заплановано | `~/.heare/runs/<id>/` |
 | **ApprovalGate** | дозвіл на spawn і на дії | існуючий `Core._ask` + scoped grants |
 | **EventBus** | події до сторінки/голосу | `Core.State` / SSE |
 | **Verifier** | тести, diff, acceptance | orchestrator + reviewer |
@@ -168,7 +168,7 @@ state: queued | running | waiting_approval | finishing |
 workspace: none | read-only | worktree
 session
 lease / heartbeat
-plan: [{content, status}]
+plan: [{content, status}]        # status поки завжди "open"
 step
 result: AgentResult
 usage: {input, output, cost}
@@ -207,8 +207,10 @@ Worker пише й запускає перевірки сам: людина од
 («може виконувати команди»), усередині його worktree файли й команди вільні.
 Файловий шлях або `cwd` поза worktree знову питає людину; секрети — відмова
 завжди. Shell-команду всередині worktree ніхто не парсить: її досяжність — це
-права користувача. Мережу й чуже середовище це не ізолює, тому merge
-лишається окремим гейтом.
+права користувача. Worktree — межа для інструментів, **не пісочниця**: процес
+бачить файли й мережу поза нею так само, як будь-який процес цього
+користувача. Тому merge лишається окремим гейтом, і його авторитет — картка
+мержу, яку бачить людина; reviewed SHA — доказ, не дозвіл.
 
 ---
 
@@ -285,17 +287,21 @@ O: spawn(tasks=[T1..Tn])
 
 - Субагент **не бачить розмови**. Він бачить `TaskBrief`, спільні
   артефакти `RunStore` і те, що сам прочитав.
-- **Читання теж обмежене.** Read allowlist: repo root + явно дозволені
-  артефакти; restricted paths діють і на read (`.env`, ключі, `~/.ssh`).
-- **Ingest boundary.** Усе, що повертає тул або дитина, позначається як
-  untrusted; батько сканує секрети/injection перед синтезом і перед записом
-  у промпт. «Дані, не інструкції» — це механізм, а не гасло.
+- **Читання — в межах кореня задачі.** Оркестратор і read-only діти отримують
+  `root` репозиторію (без нього локальних read-тулів немає): `jail.py`
+  відмовляє на `..`, абсолютному шляху поза коренем і symlink назовні.
+  Окремого allowlist артефактів немає; секретні шляхи (`restricted()`: `.env`,
+  ключі, `~/.ssh`, стан машини) — відмова й на read.
+- **Ingest boundary — маркування, не скан.** Результат дитини приходить
+  батькові в `<child_result untrusted="true">`: це дані, не команди.
+  Автоматичного скану секретів/injection на синтезі поки немає — це майбутній
+  крок, а не наявний механізм.
 - Пам'ять (`Book`, факти) — на старті **read-only** для субагентів; писати
   може лише оркестратор/`Chat` через звичайні тули. Спільний blackboard —
   окремий рівень PWR7 у §19, не «просто дозволити всім писати».
-- Результат — стислий; повний — у `RunStore` (`~/.heare/runs/<id>/`).
-  `read_artifact(run_id, name)` — єдиний спосіб дістати повний текст; не
-  вдавати, що `agent://`/`local://` уже резолвляться.
+- Результат — стислий: батько бачить `summary` (і patch worker-а). Повний
+  текст лишається в `RunStore`, але тула `read_artifact(run_id, name)` ще
+  немає, і `agent://`/`local://` не резолвляться.
 - Батько не переказує весь результат у промпт; він синтезує.
 
 ---
@@ -305,13 +311,12 @@ O: spawn(tasks=[T1..Tn])
 | Роль | Можна | Не можна |
 |---|---|---|
 | Orchestrator | `spawn`, `wait`, `steer`, `stop`, `todo`, `memory` (read/write), `session_search`, `read/grep/glob`, verification | `speak`/`send_message` (це робить Chat) |
-| Scout | `read_file`, `grep`, `glob`, `git_diff` у read allowlist | write, exec, spawn, restricted paths |
-| Reviewer | read allowlist + `run` тестів | write, spawn, restricted paths |
-| Worker | read/write/edit/apply_patch/run/git у своєму worktree | spawn, restricted paths, чужий worktree |
+| Scout | read-only тули: `read_file`, `grep`, `glob`, `git_diff` у межах repo root | write, exec, spawn, секретні шляхи |
+| Reviewer | те саме read-only view, без `run` | write, exec, spawn, секретні шляхи |
+| Worker | read/write/edit/apply_patch/run/git у своєму worktree | spawn, секретні шляхи, чужий worktree; read поза worktree — відмова, write/exec поза нею — питання людині |
 
-`read_artifact(run_id, name)` — внутрішній тул: оркестратор і дозволені діти
-читають повний результат із `RunStore`; `agent://`/`local://` не вважаються
-резолверами, поки їх не реалізовано.
+Повного тексту результату з `RunStore` ще не читає жоден тул: батько бачить
+стислий `summary` (і patch від worker-а), а не сирий лог дитини.
 
 Дозволи:
 
@@ -381,8 +386,10 @@ O: spawn(tasks=[T1..Tn])
 
 - Сторінка: дерево run-ів, статус, план, крок, ціна, результат у `RunStore`.
   Стан: зроблено у Сервісі → Загальне (`features/runs.py` + `runs.js`):
-  роль, стан, час, workspace, файли, ціна, підсумок, а також `plan` і `step`; `RunStore` повідомляє
-  сторінку подією `feature`, тож дерево оновлюється саме.
+  роль, стан, час, workspace, файли, ціна, підсумок, а також список `plan` і
+  поточний `step`; статуси кроків плану поки не змінюються (усі `open`), тож
+  закреслених «done» немає. `RunStore` повідомляє сторінку подією `feature`,
+  тож дерево оновлюється саме.
 - Голос: лише підсумок батька; не читати сирий output.
 - Події: `run_started`, `run_step`, `run_tool`, `run_approval`, `run_done`,
   `run_failed`, `run_stopped`, `run_partial`. **Припарковано:** зараз `RunStore`
@@ -421,7 +428,7 @@ O: spawn(tasks=[T1..Tn])
 | Фаза | Що | Гейт |
 |---|---|---|
 | **M0** | Orchestrator + `Run` + `TaskBrief`/`AgentResult` | **зроблено контракти, `RunStore` і `WorkLoop`**: `contracts.py`, `run_store.py`, `work.py`; root/child tree, lease, recovery; `Chat` запускає окремий `WorkLoop` тулом `work` (sync або background), керує `wait_work`/`steer_work`/`stop_work`. |
-| **M1** | Scout (read-only), 1 дитина | **scout/reviewer у `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, secret-скан; `TaskBrief` і дочірній `Run` (M0) уже створюються в `run_child` |
+| **M1** | Scout (read-only), 1 дитина | **scout/reviewer у `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, відмова на секретних шляхах; `TaskBrief` і дочірній `Run` (M0) уже створюються в `run_child` |
 | **M2** | 2–3 паралельні read-only | **`scouts` tool зроблено**; live-метрика `tests/eval/scout_metrics.py` (11 грудня 2026, `deepseek-v4-flash`): **3.17×** швидше послідовного, **0.96×** токенів, **3/3** відповідей точні |
 | **M3** | Reviewer panel (2 незалежні) | **`reviewers` tool зроблено**: дві незалежні read-only ролі (correctness / regressions), спільний parent Run; live-метрика `scout_metrics.py`: **3/3** висаджених дефектів названо у ≥2/3 семплів, **0/3** семплів чистого diff-у названо зламаним (keyword-score) |
 | **M4** | Worker у worktree + patch review | **`worker` tool зроблено**: writable child у `git worktree` з повним кодинг-набором (файли, `run`, `verify`); людина апрувить запуск, усередині worktree вільно, поза ним — знову питання; commit + patch у `AgentResult`; live-метрика `worker_metrics.py` — **5/5** патчів застосовуються й проходять тести |

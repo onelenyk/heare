@@ -5,6 +5,7 @@ from __future__ import annotations
 import multiprocessing
 import os
 import time
+from pathlib import Path
 
 from heare import config, layout
 
@@ -96,7 +97,6 @@ def test_a_fresh_home_gets_its_sections(tmp_path):
 
 
 def _settle_in(home: str) -> None:
-    from pathlib import Path
     layout.settle(Path(home))
 
 
@@ -119,10 +119,18 @@ def test_the_defaults_point_into_the_sections():
     assert config.DEFAULTS["events_dir"] == config.MEMORY / "journal"
     assert config.DEFAULTS["api_token_file"] == config.MACHINE / "api_token"
     assert config.DEFAULTS["identity_file"] == config.SETTINGS / "identity.json"
+    # backups/ is its own area of the home, and the outside copy stays empty
+    # until the person names a folder: both are exceptions on purpose.
+    assert config.DEFAULTS["backups_dir"] == config.BACKUPS
+    assert config.DEFAULTS["backup_external_dir"] == ""
     for name, value in config.DEFAULTS.items():
-        if name.endswith(("_file", "_dir", "_path")) and hasattr(value, "parent"):
-            assert value.parent != config.HOME or name in (
-                "backups_dir", "backup_external_dir"), name
+        if not name.endswith(("_file", "_dir", "_path")):
+            continue
+        if name in ("backups_dir", "backup_external_dir"):
+            continue
+        # A string default is still a path: it must point into a section,
+        # never straight into the home.
+        assert Path(str(value)).expanduser().parent != config.HOME, name
 
 
 def test_before_the_first_move_what_lived_there_wins_over_a_newer_stray(tmp_path):

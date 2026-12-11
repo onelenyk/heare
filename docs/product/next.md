@@ -4,7 +4,7 @@
 
 ## Опора зараз
 
-- **Мозок (`heare-brain`):** контейнер у Coolify на сервері та локальний запуск `role=all`; власний `AgentLoop`, єдиний `MergeGate` (з адаптивним cooldown у `gate.py`), `Critic` через `Chat.structured(..., LoopVerdictSchema)`, дедуплікований `Toolbox.verbs()` (`session_search`, `schedule_wakeup`), `reflect_once` у циклі сну (`sleep.py`) та нова `Attention` без скалярної фізики працюють.
+- **Мозок (`heare-brain`):** контейнер у Coolify на сервері та локальний запуск `role=all`; власний `AgentLoop`, єдиний `MergeGate` (з адаптивним cooldown у `gate.py`), `Critic` через `Chat.structured(..., LoopVerdictSchema)`, дедуплікований `Toolbox.verbs()` (`session_search`, `schedule_wakeup`), `reflect_once` у циклі сну (`sleep.py`) та нова `Attention` без скалярної фізики працюють. `merge` і `merge_rollback` ідуть у картку згоди людини (PR1): reviewed SHA — доказ, не дозвіл.
 - **Руки:** `heare-native-hands` дають прямі машинні скіли, `verify`, `review` і картку diff.
 - **Канали:** голос (`heare-voice`), очі (`heare-eyes`), джерела (`heare-sources`), сторінка пульта (`heare-hub`) та Telegram-шлюз (`heare-gateway`).
 
@@ -12,7 +12,7 @@
 
 ### Brain v2 ([brain-v2.md](brain-v2.md) — історичний план)
 
-- **Дочищення `Core` від legacy-контексту (зроблено 11 грудня 2026):** `fit`, `_auto_recall`, `recall_cue` прибрано раніше; тепер і `history`-буфер належить `AgentLoop` (`Chat.history`), а `Core` лише читає й делегує його, з окремим буфером для моделей без історії. `Core` далі — транспорт кімнати.
+- **Дочищення `Core` від legacy-контексту (зроблено 11 грудня 2026):** `fit`, `_auto_recall`, `recall_cue` прибрано раніше; буфер `history` належить `AgentLoop` (`Chat.history`). `Core` додає хід у цей буфер і збирає для моделі `system` + останні 12 записів (`HISTORY_TURNS`); окремий буфер лишається для моделей без історії. `Core` далі — транспорт кімнати.
 - **`research` subagent і typed `Router`:** додати read-only `research` subagent у `heare/reactive/agent/` і перевести результати `Router` (`heare/reactive/tools/route.py`) на типізовані контракти.
 - **Жива eval-верифікація:** прогнати `arena_bench`, `benchmark_50` (`T41–T50`) і `curiosity_suite` (`C01–C05`) у `tests/eval/` проти поточного рушія.
 
@@ -22,7 +22,8 @@
 - **P2 — власний work mode:** той самий агентний `AgentLoop` отримує `toolset="work"` і нативні інструменти (`read/write/edit/apply_patch/glob/grep/run/git/verify/review`).
 - **P3–P4 — дозволи, верифікація, evals:** сесійні гранти й restricted paths, результат із тестами й diff, native review.
 - **P5a — контекст і стійкість:** mid-turn pruning tool-результатів із збереженням шляхів/команд/помилок; paused-run у SQLite, тож дозвіл переживає рестарт мозку.
-- **P5b — зроблено:** retry/backoff для модельного стріму; `RunJournal` у SQLite позначає залишений `running`-хід як `interrupted` і `Chat.recovered_runs` його віддає; після вичерпання retry `Chat` переходить на наступного провайдера з ключем (`provider_chain`) і запам'ятовує робочого.
+- **P5b — зроблено:** retry/backoff для модельного стріму; `RunJournal` у SQLite позначає залишений `running`-хід як `interrupted` і `Chat.recovered_runs` його віддає; після вичерпання retry `Chat` переходить на наступного провайдера з ключем (`provider_chain`) і запамʼятовує робочого.
+- **Два журнали, дві області:** дерево run-ів (`RunStore`: дочірні run-и, lease, план/крок) і `RunJournal` ходу/турна в SQLite — різні журнали; поки немає рішення звести їх в один, кожен лишається правдою для свого рівня.
 - **E4 — зроблено:** `omp`-пакет, тести й документацію видалено/архівовано.
 - **M0–M5 — orchestrator / subagents / swarm:** [multi-agent.md](multi-agent.md); **M0 контракти/RunStore, M1 scout/reviewer, M2 паралельні read-only, M3 reviewer panel, M4 worktree worker і M5 worker fan-out зроблено**. Метрики знято `tests/eval/worker_metrics.py`: M4 — **5/5** патчів застосовуються й проходять тести; M5 — **2.9–3.8×** швидше при **1.0–1.33×** токенів. Worker після одного апруву на запуск пише й запускає перевірки у своєму worktree; файловий шлях або `cwd` поза worktree — знову питання, секрети — завжди відмова; shell-команду всередині ніхто не парсить. Merge-гейт зроблено (`merge`, `merge_rollback`): перевірка на merge commit, compare-and-swap, rollback на запис мержу, secret paths і deploy surface — людині. Автоматична merge-черга припаркована до появи тригера (див. «Потім»): гейта з апрувом достатньо, поки мержів мало й людина поруч.
 

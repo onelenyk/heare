@@ -43,7 +43,7 @@ function row(node, labels) {
     li.append(el("div", "run-plan-head", labels.plan || "plan"));
     const list = el("ol", "run-plan");
     for (const item of plan) {
-      list.append(el("li", "run-plan-" + String(item.status || "open"), item.content));
+      list.append(el("li", "", item.content));
     }
     li.append(list);
   }

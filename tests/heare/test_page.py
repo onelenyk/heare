@@ -148,6 +148,16 @@ def test_the_backups_tab_makes_brings_takes_and_restores_on_a_second_click():
     assert 'if (tab === "backups") backupsLoad();' in SCRIPT
 
 
+def test_a_failed_outside_copy_is_said_not_hidden_behind_a_done():
+    """The local archive is the truth, the copy outside is best-effort: a
+    copy that did not go must be shown, not swallowed by «done»."""
+    tab = SCRIPT.split("/* ── «Копії»")[1].split("function mindSearchSubmit")[0]
+    assert "if (b.external_error)" in tab
+    assert "its copy outside did not: {why}" in tab
+    assert "a copy is also kept at {path}" in tab and "b.external.at" in tab
+    assert 'a copy is also in {folder}", {folder: d.external}' in tab
+
+
 def test_after_a_restore_the_reloaded_page_opens_on_the_backups():
     """The brain restarts on a restore and the page reloads with it; the
     owner should land where they were, seeing what happened."""

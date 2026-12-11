@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 12:31+0200\n"
+"POT-Creation-Date: 2026-12-11 13:13+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -1717,6 +1717,10 @@ msgid "kept in {folder}"
 msgstr "лежать у {folder}"
 
 #, python-brace-format
+msgid "a copy is also in {folder}"
+msgstr "копія також у {folder}"
+
+#, python-brace-format
 msgid "Restored {at} from the backup of {made}. What was there before is in backups/{aside}."
 msgstr "Відновлено {at} з копії від {made}. Що було до того — у backups/{aside}."
 
@@ -1725,6 +1729,14 @@ msgstr "не вдалося прочитати копії."
 
 msgid "making a backup…"
 msgstr "роблю копію…"
+
+#, python-brace-format
+msgid "the backup is made: {mb} MB, but its copy outside did not: {why}"
+msgstr "копію зроблено: {mb} МБ, але копія зовні не лягла: {why}"
+
+#, python-brace-format
+msgid "done: {mb} MB · a copy is also kept at {path}"
+msgstr "готово: {mb} МБ · копія також лежить у {path}"
 
 #, python-brace-format
 msgid "done: {mb} MB"

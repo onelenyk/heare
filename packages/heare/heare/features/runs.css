@@ -95,12 +95,3 @@
 .run-plan li {
   margin: 1px 0;
 }
-
-.run-plan-done {
-  color: var(--meta);
-  text-decoration: line-through;
-}
-
-.run-plan-open {
-  color: var(--ink);
-}

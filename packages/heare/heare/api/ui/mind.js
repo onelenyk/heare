@@ -404,7 +404,10 @@ function backupsLoad() {
     list.replaceChildren(mindSec(tr("Backups"), items.length));
     if (!items.length) list.append(el("p", "mind-empty", tr("no backups yet — make the first with the button above.")));
     for (const b of items) list.append(backupRow(b));
-    $("backup-folder").textContent = d && d.folder ? tr("kept in {folder}", {folder: d.folder}) : "";
+    $("backup-folder").textContent = d && d.folder
+      ? tr("kept in {folder}", {folder: d.folder}) +
+        (d.external ? " · " + tr("a copy is also in {folder}", {folder: d.external}) : "")
+      : "";
     const r = d && d.restored, note = $("backup-restored");
     note.hidden = !r;
     note.textContent = r ? tr("Restored {at} from the backup of {made}. What was there before is in backups/{aside}.", {at: backupWhen(r.at), made: backupWhen(r.made), aside: r.aside}) : "";
@@ -418,7 +421,13 @@ function backupMake() {
   button.disabled = true;
   backupStatus(tr("making a backup…"), true);
   api("backups", {method: "POST", body: {sound: $("backup-sound").checked}})
-    .then(b => { backupStatus(tr("done: {mb} MB", {mb: (b.size / 1048576).toFixed(1)}), true); backupsLoad(); })
+    .then(b => {
+      const mb = (b.size / 1048576).toFixed(1);
+      if (b.external_error) backupStatus(tr("the backup is made: {mb} MB, but its copy outside did not: {why}", {mb, why: b.external_error}));
+      else if (b.external) backupStatus(tr("done: {mb} MB · a copy is also kept at {path}", {mb, path: b.external.at}), true);
+      else backupStatus(tr("done: {mb} MB", {mb}), true);
+      backupsLoad();
+    })
     .catch(() => backupStatus(tr("could not make a backup")))
     .finally(() => { button.disabled = false; });
 }
