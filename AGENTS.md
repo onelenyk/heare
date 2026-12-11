@@ -143,7 +143,7 @@ model — and are excluded by default.
 | What the agent sees and says: loop, prompt, language (reactive loop) | `packages/heare/heare/reactive/agent/`, `packages/heare/heare/reactive/agent/prompt/`; `docs/product/brain-v2.md` |
 |What the model can call: self-describing `ToolSpec` tools (reactive loop)|`packages/heare/heare/reactive/tools/` (`spec.py`, `toolbox.py`)|
 |Merge gate: a reviewed worker SHA into a branch, with a check and rollback|`packages/heare/heare/reactive/agent/merge_queue.py`; tools `merge`, `merge_rollback`|
-|WorkLoop: a separate orchestrator for one task (plan, children, synthesis)|`packages/heare/heare/reactive/agent/work.py`; tools `work`, `wait_work`, `stop_work`|
+|WorkLoop: a separate orchestrator for one task (plan, children, synthesis)|`packages/heare/heare/reactive/agent/work.py`; tools `work`, `wait_work`, `steer_work`, `stop_work`|
 | Profile, journal, recall, memory CLI | `packages/heare/heare/memory/` |
 | Delivering: branches, images, Coolify, rollback | `docs/deploy.md`, `.github/workflows/ci.yml`, `docker/server.Dockerfile`, `docker/entrypoint.sh` |
 | A release on this Mac | `make live` (`scripts/live.py`); client releases `scripts/release.py`, `docs/product/delivery.md` |

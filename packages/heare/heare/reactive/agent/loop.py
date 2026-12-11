@@ -214,6 +214,7 @@ class AgentLoop:
         provider: str | None = None,
         model: str | None = None,
         max_cost: float = 0.0,
+        steer: Callable[[], Awaitable[str | None]] | None = None,
         tools: Tools | None = None,
         checkpoint_db: Any | None = None,
         on_verb: Callable[[str, dict[str, Any], str], None] | None = None,
@@ -234,6 +235,7 @@ class AgentLoop:
         self._provider = provider
         self._model = model
         self._max_cost = max(0.0, float(max_cost or 0.0))
+        self._steer = steer
         self._tools = tools
         self._on_verb = on_verb
         self._on_verb_result = on_verb_result
@@ -405,6 +407,14 @@ class AgentLoop:
                 yield {"type": "delta",
                        "text": "Stopped: the cost cap for this run was reached."}
                 return
+            if self._steer is not None:
+                steered = await self._steer()
+                if steered:
+                    wire_messages.append({
+                        "role": "user",
+                        "content": f"Steering from the person: «{steered}»",
+                    })
+                    yield {"type": "steered", "text": steered}
             if self._context_chars:
                 wire_messages = prune_tool_results(wire_messages, self._context_chars)
             cfg = resolve_llm(self._settings, self._provider, self._model)

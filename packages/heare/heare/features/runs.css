@@ -71,3 +71,36 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+.run-step {
+  color: var(--meta);
+  font-size: 12px;
+  margin-top: 3px;
+}
+
+.run-plan-head {
+  color: var(--meta);
+  font-size: 11px;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+.run-plan {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.run-plan li {
+  margin: 1px 0;
+}
+
+.run-plan-done {
+  color: var(--meta);
+  text-decoration: line-through;
+}
+
+.run-plan-open {
+  color: var(--ink);
+}

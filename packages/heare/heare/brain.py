@@ -132,6 +132,7 @@ class Brain:
         self.features = build_features(self)
         self._runner: Any = None
         self._works: dict[str, asyncio.Task] = {}
+        self._work_loops: dict[str, Any] = {}
 
     async def _stop_runs(self) -> int:
         """«Стоп» reaches the children: cancel every live child run."""
@@ -332,6 +333,7 @@ class Brain:
             work=self._work,
             wait_work=self._wait_work,
             stop_work=self._stop_work,
+            steer_work=self._steer_work,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)
@@ -429,7 +431,13 @@ class Brain:
         )
         task = asyncio.create_task(loop.run(), name=f"work:{loop.run_id}")
         self._works[loop.run_id] = task
-        task.add_done_callback(lambda _done: self._works.pop(loop.run_id, None))
+        self._work_loops[loop.run_id] = loop
+
+        def _finished(_done: asyncio.Task) -> None:
+            self._works.pop(loop.run_id, None)
+            self._work_loops.pop(loop.run_id, None)
+
+        task.add_done_callback(_finished)
         if background:
             return f"Started {loop.run_id}. Use wait_work to collect it."
         result = await task
@@ -447,6 +455,14 @@ class Brain:
         if record is not None and record.result:
             return str(record.result.get("summary") or record.state)
         return f"No work named {run}."
+
+    async def _steer_work(self, run: str, text: str) -> str:
+        task = self._works.get(run)
+        loop = self._work_loops.get(run)
+        if task is None or task.done() or loop is None:
+            return f"{run} is not running."
+        loop.steer(text)
+        return "Steering queued; the orchestrator sees it before its next step."
 
     async def _stop_work(self, run: str) -> str:
         from heare.reactive.agent.run_tree import stop_run

@@ -56,6 +56,12 @@ def _node(run: Run) -> dict[str, object]:
         "files": len(result.get("files") or []),
         "cost": float(usage.get("cost") or 0.0),
         "model": str((run.model_identity or {}).get("model") or ""),
+        "step": str(run.step or ""),
+        "plan": [
+            {"content": str(item.get("content") or ""),
+             "status": str(item.get("status") or "open")}
+            for item in (run.plan or []) if isinstance(item, dict)
+        ],
         "summary": summary[:_SUMMARY_CHARS] + ("…" if len(summary) > _SUMMARY_CHARS else ""),
         "children": [],
     }
@@ -92,6 +98,7 @@ def build(brain: Brain, features: Features) -> Feature:
             "state": "ready",
             "note": _("runs: {n}").format(n=len(runs)) if runs else _("no runs yet"),
             "empty": _("no runs yet"),
+            "labels": {"files": _("files"), "step": _("step"), "plan": _("plan")},
             "runs": _tree(runs),
         }
 

@@ -2348,6 +2348,9 @@ msgstr ""
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr ""
 
+msgid "orchestrator"
+msgstr ""
+
 msgid "scout"
 msgstr ""
 
@@ -2409,9 +2412,6 @@ msgid_plural "{n} files"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "orchestrator"
-msgstr ""
-
 msgid "merge"
 msgstr ""
 
@@ -2435,6 +2435,9 @@ msgid "runs: {n}"
 msgstr ""
 
 msgid "no runs yet"
+msgstr ""
+
+msgid "files"
 msgstr ""
 
 msgid "Runs"

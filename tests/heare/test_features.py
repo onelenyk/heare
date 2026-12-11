@@ -206,6 +206,8 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     store.start(Run(run_id="s1", role="scout", parent_run_id="root",
                     workspace="read-only"), now=22.0)
     store.finish("s1", "failed", {"summary": "no answer"}, now=23.0)
+    store.patch("root", step="looking",
+                plan=[{"content": "find the bug", "status": "open"}])
 
     view = next(item for item in build_features(brain).list()["features"]
                 if item["id"] == "runs")
@@ -216,6 +218,7 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     assert len(view["runs"]) == 1  # the stored root holds the children
     root = view["runs"][0]
     assert root["role_label"] == "оркестратор" and root["state"] == "running"
+    assert root["step"] == "looking" and root["plan"][0]["content"] == "find the bug"
     children = {child["id"]: child for child in root["children"]}
     assert set(children) == {"w1", "s1"}
     assert children["w1"]["workspace"] == "робоче дерево"

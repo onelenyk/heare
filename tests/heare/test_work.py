@@ -125,3 +125,36 @@ async def test_the_work_tool_starts_the_loop_and_hands_back_the_id():
                           "background": True, "steps": 2}, ctx)
     assert answer == "Started work-1."
     assert seen == [("find it", "/repo", True, 4)]
+
+
+@pytest.mark.asyncio
+async def test_steering_reaches_the_orchestrator_before_its_next_step(monkeypatch):
+    from heare.reactive.agent.loop import AgentLoop
+
+    seen: list[list[dict]] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        seen.append([dict(message) for message in messages])
+        if len(seen) == 1:
+            yield {"type": "tool_call", "id": "c1", "name": "read_file",
+                   "arguments": "{}"}
+        else:
+            yield {"type": "delta", "text": "done"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    steers = ["focus on beta.py"]
+
+    async def next_steer():
+        return steers.pop(0) if steers else None
+
+    box = _Box()
+    loop = AgentLoop(_Settings(), tools=box, steer=next_steer)
+    events = [event async for event in loop.run(
+        [{"role": "user", "content": "go"}], [box.verbs()["read_file"][0]],
+        thread_id="t", session_id="s", session_epoch=0,
+        handoff_summary="", pinned_invariants=[],
+    )]
+
+    assert any("focus on beta.py" in str(message.get("content") or "")
+               for message in seen[1])
+    assert any(event.get("type") == "steered" for event in events)

@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-10 23:10+0200\n"
+"POT-Creation-Date: 2026-12-11 10:28+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -2373,6 +2373,9 @@ msgstr "Щоденний огляд"
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr "Раз на добу перечитує вчорашню розмову і запамʼятовує пропущене."
 
+msgid "orchestrator"
+msgstr "оркестратор"
+
 msgid "scout"
 msgstr "розвідник"
 
@@ -2435,9 +2438,6 @@ msgstr[0] "{n} файл"
 msgstr[1] "{n} файли"
 msgstr[2] "{n} файлів"
 
-msgid "orchestrator"
-msgstr "оркестратор"
-
 msgid "merge"
 msgstr "злиття"
 
@@ -2462,6 +2462,9 @@ msgstr "Запусків: {n}"
 
 msgid "no runs yet"
 msgstr "Запусків ще не було"
+
+msgid "files"
+msgstr "файли"
 
 msgid "Runs"
 msgstr "Запуски"

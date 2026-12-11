@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import deque
 from typing import Any, Awaitable, Callable
 
 from heare.core.forms import restricted
@@ -135,6 +136,20 @@ class WorkLoop:
         self._gate = approval_gate
         self._spawn_approval = spawn_approval
         self._commits: list[str] = []
+        self._steers: deque[str] = deque()
+
+    def steer(self, text: str) -> None:
+        """The person changed course; the loop sees it before its next step."""
+        text = str(text or "").strip()
+        if text:
+            self._steers.append(text)
+
+    async def _next_steer(self) -> str | None:
+        if not self._steers:
+            return None
+        said = " ".join(self._steers)
+        self._steers.clear()
+        return said
 
     @property
     def run_id(self) -> str:
@@ -280,6 +295,7 @@ class WorkLoop:
         loop = AgentLoop(
             self._settings, tools=tools, provider=provider, model=model,
             max_cost=float(getattr(self._settings, "orchestrator_cost_cap", 0.0) or 0.0),
+            steer=self._next_steer,
             max_tool_steps=max(4, self._brief.budget.steps),
             max_work_steps=max(4, self._brief.budget.steps),
             approval_gate=self._gate,

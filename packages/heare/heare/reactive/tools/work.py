@@ -34,6 +34,16 @@ async def _wait(arguments: dict, ctx: ToolContext) -> str:
     return await ctx.wait_work(run, timeout)
 
 
+async def _steer(arguments: dict, ctx: ToolContext) -> str:
+    run = str(arguments.get("run") or "").strip()
+    text = str(arguments.get("text") or "").strip()
+    if not run or not text:
+        return "Failed: give the work and what should change."
+    if ctx.steer_work is None:
+        return "Failed: steering work is not available here."
+    return await ctx.steer_work(run, text)
+
+
 async def _stop(arguments: dict, ctx: ToolContext) -> str:
     run = str(arguments.get("run") or "").strip()
     if not run:
@@ -81,6 +91,23 @@ TOOLS = (
         },
         run=_wait,
         read_only=True,
+    ),
+    ToolSpec(
+        name="steer_work",
+        description=(
+            "Change the course of a running WorkLoop: the orchestrator reads the "
+            "words before its next step. It cannot cut a model call in half."
+        ),
+        parameters={
+            "type": "object",
+            "required": ["run", "text"],
+            "properties": {
+                "run": {"type": "string", "description": "The work run id."},
+                "text": {"type": "string", "description": "What should change, in the person's words."},
+            },
+        },
+        run=_steer,
+        read_only=False,
     ),
     ToolSpec(
         name="stop_work",
