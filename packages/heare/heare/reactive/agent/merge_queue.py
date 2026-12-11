@@ -31,11 +31,29 @@ _CHECK_TAIL = 4000
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 _ALWAYS_HUMAN = (
     ".github/",
+    ".gitattributes",
     ".gitmodules",
     "docker/",
     "scripts/live.py",
     "scripts/release.py",
+    "Makefile",
+    "Dockerfile",
+    "pyproject.toml",
+    "package.json",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "uv.lock",
+    "requirements",
+    "compose",
+    "docker-compose",
+    "install.sh",
 )
+# Never let a worker's repository config run code during the gate.
+_SAFE_ENV = {
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_TERMINAL_PROMPT": "0",
+}
 
 
 @dataclass
@@ -83,12 +101,36 @@ class MergeGate:
         self.target = target.strip()
         self.check = check.strip()
         self.timeout = max(1.0, float(timeout))
+        self._safe_config = self._filter_overrides()
+
+    def _filter_overrides(self) -> tuple[str, ...]:
+        """Neutralise every local clean/smudge/process filter.
+
+        A worker can write the shared .git/config. The merge commit must not
+        run that worker's code while checking out files."""
+        found = subprocess.run(
+            ["git", "-C", str(self.repo), "config", "--local", "--get-regexp",
+             r"^filter\..*\.(smudge|clean|process|required)$"],
+            capture_output=True, text=True, timeout=30,
+            env={**os.environ, **_SAFE_ENV},
+        )
+        flags: list[str] = []
+        for line in found.stdout.splitlines():
+            key = line.split(maxsplit=1)[0] if line.strip() else ""
+            if key.endswith(".required"):
+                flags.extend(["-c", f"{key}=false"])
+            elif key.endswith(".process"):
+                flags.extend(["-c", f"{key}="])
+            elif key.endswith((".smudge", ".clean")):
+                flags.extend(["-c", f"{key}=cat"])
+        return tuple(flags)
 
     def _git(self, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["git", "-C", str(cwd), *args],
+            ["git", "-C", str(cwd), "-c", "core.hooksPath=/dev/null",
+             "-c", "core.fsmonitor=false", *self._safe_config, *args],
             capture_output=True, text=True, timeout=30,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            env={**os.environ, **_SAFE_ENV},
         )
 
     def _checked_out(self) -> str:
@@ -193,7 +235,11 @@ class MergeGate:
 
             checked_run = subprocess.run(
                 self.check, shell=True, cwd=tree, capture_output=True, text=True,
-                timeout=self.timeout, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+                timeout=self.timeout,
+                env={**os.environ, **_SAFE_ENV,
+                     "GIT_CONFIG_COUNT": "1",
+                     "GIT_CONFIG_KEY_0": "core.hooksPath",
+                     "GIT_CONFIG_VALUE_0": "/dev/null"},
             )
             tail = (checked_run.stdout + checked_run.stderr)[-_CHECK_TAIL:]
             if checked_run.returncode != 0:
@@ -258,9 +304,27 @@ class MergeGate:
             shutil.rmtree(root, ignore_errors=True)
 
     def rollback(self, merge_sha: str, previous: str) -> MergeResult:
-        """Move the branch back, only if it still points at the merge."""
+        """Move the branch back, only if it still points at that merge and
+        *previous* is the commit that merge actually replaced."""
         merge_sha = merge_sha.strip().lower()
         previous = previous.strip().lower()
+        if not _SHA.fullmatch(merge_sha) or not _SHA.fullmatch(previous):
+            return MergeResult("error", reason="rollback needs two commit ids")
+        parents = self._git(
+            self.repo, "rev-list", "--parents", "-n1", merge_sha)
+        parts = parents.stdout.split()
+        if parents.returncode != 0 or len(parts) < 3:
+            return MergeResult(
+                "error", merge_sha=merge_sha, previous=previous,
+                reason="that is not a merge commit made here",
+            )
+        resolved = self._git(self.repo, "rev-parse", "--verify", f"{previous}^{{commit}}")
+        if resolved.returncode != 0 or resolved.stdout.strip() != parts[1]:
+            return MergeResult(
+                "error", merge_sha=merge_sha, previous=previous,
+                reason="the previous head is not the first parent of that merge",
+            )
+        previous = resolved.stdout.strip()
         target_ref = f"refs/heads/{self.target}"
         checked = self._checked_out()
         if checked:

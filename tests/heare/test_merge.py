@@ -201,6 +201,79 @@ async def test_a_merge_attempt_is_recorded_in_the_run_tree(tmp_path):
     assert seen  # the page was told
 
 
+def test_build_and_agent_configuration_files_wait_for_the_person(tmp_path):
+    repo = _repo(tmp_path)
+    before = _release(repo)
+    for path, content in (
+        (".gitattributes", "*.py filter=worker\n"),
+        ("pyproject.toml", "[project]\nname = 'worker'\n"),
+        ("Makefile", "test:\n\ttrue\n"),
+    ):
+        sha = _feature(tmp_path, repo, path=path, content=content)
+        result = MergeGate(repo, "release", "true").attempt(sha)
+        assert result.status == "human", path
+        assert _release(repo) == before
+
+
+def test_a_worker_hook_does_not_run_during_the_merge(tmp_path):
+    repo = _repo(tmp_path)
+    sha = _feature(tmp_path, repo)
+    marker = tmp_path / "hook-ran"
+    hooks = repo / ".git" / "hooks"
+    for name in ("pre-commit", "pre-merge-commit"):
+        hook = hooks / name
+        hook.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+        hook.chmod(0o755)
+
+    result = MergeGate(repo, "release", "true").attempt(sha)
+
+    assert result.status == "merged"
+    assert not marker.exists()
+
+
+def test_a_worker_filter_does_not_run_during_the_merge(tmp_path):
+    repo = _repo(tmp_path)
+    (repo / ".gitattributes").write_text("*.py filter=worker\n")
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+         "commit", "-q", "-m", "attributes")
+    sha = _feature(tmp_path, repo)
+    marker = tmp_path / "filter-ran"
+    _git(repo, "config", "filter.worker.smudge", f"sh -c 'touch {marker}; cat'")
+    _git(repo, "config", "filter.worker.clean", "cat")
+
+    result = MergeGate(repo, "release", "true").attempt(sha)
+
+    assert result.status == "merged"
+    assert not marker.exists()
+
+
+def test_rollback_refuses_a_previous_that_is_not_the_merge_parent(tmp_path):
+    repo = _repo(tmp_path)
+    sha = _feature(tmp_path, repo)
+    gate = MergeGate(repo, "release", "true")
+    merged = gate.attempt(sha)
+    assert merged.status == "merged"
+
+    back = gate.rollback(merged.merge_sha, merged.sha)
+
+    assert back.status == "error"
+    assert "first parent" in back.reason
+    assert _release(repo) == merged.merge_sha
+
+
+def test_rollback_refuses_an_ordinary_commit(tmp_path):
+    repo = _repo(tmp_path)
+    before = _release(repo)
+    sha = _feature(tmp_path, repo)
+
+    back = MergeGate(repo, "release", "true").rollback(sha, before)
+
+    assert back.status == "error"
+    assert "not a merge commit" in back.reason
+    assert _release(repo) == before
+
+
 def test_the_tool_refuses_a_review_of_another_sha():
     import asyncio
     from types import SimpleNamespace
