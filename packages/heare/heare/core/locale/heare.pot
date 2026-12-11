@@ -2350,6 +2350,9 @@ msgstr ""
 msgid "Still waiting: {who} asks leave. Allow?"
 msgstr ""
 
+msgid "nobody answered in time"
+msgstr ""
+
 msgid "redacted: secret material was not kept"
 msgstr ""
 
