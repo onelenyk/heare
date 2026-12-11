@@ -59,6 +59,7 @@ TOOLS = (
         },
         run=_merge,
         acknowledging=True,
+        consent=True,
     ),
     ToolSpec(
         name="merge_rollback",
@@ -78,5 +79,6 @@ TOOLS = (
         },
         run=_rollback,
         acknowledging=True,
+        consent=True,
     ),
 )

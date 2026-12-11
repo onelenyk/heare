@@ -137,8 +137,33 @@ async def test_the_brain_gate_asks_with_detail_and_remembers_the_scope(tmp_path)
         subject._toolbox.verbs()
         gate = subject._chat._runtime._approval_gate
 
-        # A non-restricted read is free: no card, no wait.
-        assert await gate("mcp__native_hands__read_file", {"path": "~/notes"}) == (True, "")
+        # A non-restricted read is free: the loop never calls the gate.
+        loop = subject._chat._runtime
+        assert loop._needs_approval("mcp__native_hands__read_file") is False
+        assert loop._needs_approval("schedule_wakeup") is False
+        assert loop._needs_approval("merge") is True
+
+        # A merge is consent: the card names the repo, branch, commit and check.
+        merge = asyncio.create_task(gate("merge", {
+            "repo": "/tmp/repo", "sha": "abc1234", "target": "main",
+            "check": "make check", "reviewed": "abc1234"}))
+        ask = await permission()
+        assert ask.tier == "exec"
+        assert "repo=/tmp/repo" in ask.detail
+        assert "target=main" in ask.detail
+        assert "sha=abc1234" in ask.detail
+        assert "check=make check" in ask.detail
+        subject.core.permit(ask.id, False)
+        assert (await merge)[0] is False
+
+        # The whole command reaches the secret test and the grant key, not 120 chars.
+        long_one = "a" * 130 + " --one"
+        long_two = "a" * 130 + " --two"
+        detail_one = brain._gate_detail("mcp__native_hands__run", {"command": long_one})
+        detail_two = brain._gate_detail("mcp__native_hands__run", {"command": long_two})
+        assert detail_one != detail_two
+        assert "id_rsa" in brain._gate_detail(
+            "mcp__native_hands__run", {"command": "a" * 130 + " ~/.ssh/id_rsa"})
 
         run = asyncio.create_task(gate("mcp__native_hands__run", {"command": "echo hi"}))
         ask = await permission()

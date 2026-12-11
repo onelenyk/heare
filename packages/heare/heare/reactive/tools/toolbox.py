@@ -202,7 +202,8 @@ class Toolbox:
         reaches the person. A part may not downgrade a write to a read or
         silence it with ``approval: none``.
         """
-        if name in self.acknowledging():
+        spec = _SPECS.get(name)
+        if spec is not None and spec.consent:
             return True
         effect = self._body_effects.get(name)
         if effect == "exec":

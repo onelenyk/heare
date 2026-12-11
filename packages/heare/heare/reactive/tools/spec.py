@@ -59,6 +59,10 @@ class ToolSpec:
     toolsets: frozenset[str] = field(default_factory=frozenset)
     read_only: bool = False
     acknowledging: bool = False
+    # The person must say yes before this runs. Separate from acknowledging,
+    # which only says the result needs no retelling: a reminder is worth
+    # acknowledging but not worth a permission card.
+    consent: bool = False
     in_lookup: bool = True
     enabled: EnabledCheck | None = None
 

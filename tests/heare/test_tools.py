@@ -41,6 +41,14 @@ def test_acknowledging_names_the_verbs_that_only_acknowledge():
         "schedule_wakeup", "merge_plans", "merge", "merge_rollback"}
 
 
+def test_consent_gates_only_merge_not_acknowledging_verbs():
+    box = _toolbox()
+    assert box.gate_required("merge") is True
+    assert box.gate_required("merge_rollback") is True
+    assert box.gate_required("schedule_wakeup") is False
+    assert box.gate_required("merge_plans") is False
+
+
 def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
     notes = Intents(tmp_path / "intents.json")
     box = _toolbox(memory=Notebook(), reminders=notes)
@@ -330,8 +338,8 @@ async def test_gate_required_follows_body_approval_and_builtin_acknowledgement()
     assert box.tier(peek) == "read"
     assert box.tier(sneaky) == "write"
 
-    # A built-in that acknowledges always needs the brain's gate.
-    assert _toolbox(plans=FakePlans()).gate_required("merge_plans") is True
+    # Acknowledging is not consent: a plan merge is bookkeeping, not a card.
+    assert _toolbox(plans=FakePlans()).gate_required("merge_plans") is False
 
 
 async def test_native_hands_run_direct_skill_blocks_banned_and_runs_safe(tmp_path):

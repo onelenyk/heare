@@ -51,23 +51,41 @@ def voice_hears(out: object) -> bool:
     return values.get("speaker") is not False
 
 
-def _gate_detail(args: dict[str, Any]) -> str:
+DETAIL_LIMIT = 4000
+
+
+def _clip_detail(said: str) -> str:
+    return said[:DETAIL_LIMIT] + ("…" if len(said) > DETAIL_LIMIT else "")
+
+
+def _gate_detail(name: str, args: dict[str, Any]) -> str:
     """The one thing the person is allowing, in their own words: the command,
-    the path, or the first of the content. Never empty when there is an argument."""
+    the path, or the fields that make a merge or rollback unambiguous."""
+    if name in {"merge", "merge_rollback"}:
+        keys = (("repo", "repo"), ("target", "target"), ("sha", "sha"),
+                ("merge", "merge"), ("previous", "previous"), ("check", "check"))
+        parts = [
+            f"{label}={_clip_detail(' '.join(str(args[key]).split()))}"
+            for key, label in keys if key in args and str(args[key]).strip()
+        ]
+        return " · " + " · ".join(parts) if parts else ""
     for key in ("command", "check", "path", "patch", "content", "task", "text"):
         value = args.get(key)
         if isinstance(value, str) and value.strip():
-            said = " ".join(value.split())
-            return " · " + (said[:120] + "…" if len(said) > 120 else said)
+            return " · " + _clip_detail(" ".join(value.split()))
     if args:
-        return " · " + str(args)[:120]
+        return " · " + _clip_detail(str(args))
     return ""
 
 
-def _gate_tier(args: dict[str, Any]) -> str:
-    """The kind of call when the tool itself did not say: a command is exec,
-    anything else that changes the machine is a write."""
-    return "exec" if str(args.get("command") or "").strip() else "write"
+def _gate_tier(name: str, args: dict[str, Any]) -> str:
+    """The kind of call when the tool itself did not say: a command or a
+    merge check is exec, anything else that changes the machine is a write."""
+    if name in {"merge", "merge_rollback"}:
+        return "exec"
+    if str(args.get("command") or args.get("check") or "").strip():
+        return "exec"
+    return "write"
 
 
 def model_info(settings: Settings) -> dict:
@@ -169,16 +187,14 @@ class Brain:
         async def _approval_gate(name: str, args: dict[str, Any]) -> tuple[bool, str]:
             if str(getattr(self.settings, "executor_mode", "") or "").strip() == "auto":
                 return True, ""
-            if not name.startswith("mcp__"):
-                return True, ""
-            tier = ""
             toolbox = getattr(self, "_toolbox", None)
+            tier = ""
             tier_of = getattr(toolbox, "tier", None)
             if callable(tier_of):
                 tier = tier_of(name)
             if not tier:
-                tier = _gate_tier(args)
-            detail = _gate_detail(args).removeprefix(" · ") or _("(no arguments)")
+                tier = _gate_tier(name, args)
+            detail = _gate_detail(name, args).removeprefix(" · ") or _("(no arguments)")
             core = getattr(self, "core", None)
             if core is None:
                 return False, _("Allow {tier} {name}{detail}?").format(
@@ -341,8 +357,8 @@ class Brain:
 
     async def _child_gate(self, name: str, args: dict[str, Any]) -> tuple[bool, str]:
         """A child's outside-the-worktree action reaches the person."""
-        detail = _gate_detail(args).removeprefix(" · ") or _("(no arguments)")
-        tier = "exec" if str(args.get("command") or "").strip() else "write"
+        detail = _gate_detail(name, args).removeprefix(" · ") or _("(no arguments)")
+        tier = _gate_tier(name, args)
         return await self.core.ask_child(name.rsplit("__", 1)[-1], detail, tier)
 
     async def _allow_workers(self, count: int, brief: str) -> bool:
