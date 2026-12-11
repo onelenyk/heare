@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 13:13+0200\n"
+"POT-Creation-Date: 2026-12-11 13:24+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -2374,6 +2374,9 @@ msgstr "{who} просить дозволу на зміни для цієї сп
 #, python-brace-format
 msgid "Still waiting: {who} asks leave. Allow?"
 msgstr "Ще чекаю: {who} просить дозволу. Дозволяєш?"
+
+msgid "nobody answered in time"
+msgstr "ніхто не відповів вчасно"
 
 msgid "redacted: secret material was not kept"
 msgstr "приховано: секретний вміст не збережено"

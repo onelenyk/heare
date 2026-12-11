@@ -149,7 +149,7 @@ class WorkLoop:
         run_id: str | None = None,
         parent_run_id: str = "",
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
-        spawn_approval: Callable[[int, str], Awaitable[bool]] | None = None,
+        spawn_approval: Callable[[int, str, str], Awaitable[bool]] | None = None,
     ) -> None:
         self._settings = settings
         self._box = box
@@ -213,7 +213,7 @@ class WorkLoop:
         return await self._scouts(briefs, "reviewer")
 
     async def _worker(self, brief: str, repo: str) -> str:
-        if self._spawn_approval is not None and not await self._spawn_approval(1, brief):
+        if self._spawn_approval is not None and not await self._spawn_approval(1, brief, repo):
             return "The person did not allow a worker to run commands."
         result = await run_worker(
             self._settings, self._box, self._task_brief("worker", brief, steps=12),
@@ -228,7 +228,7 @@ class WorkLoop:
 
     async def _workers(self, briefs: list[str], repo: str) -> str:
         if self._spawn_approval is not None and not await self._spawn_approval(
-                len(briefs), "; ".join(briefs)):
+                len(briefs), "; ".join(briefs), repo):
             return "The person did not allow workers to run commands."
         results = await run_workers(
             self._settings, self._box, briefs, repo, parent_run_id=self._rid,
@@ -347,6 +347,8 @@ class WorkLoop:
         text: list[str] = []
         usage = {"input": 0, "output": 0, "cost": 0.0}
         status = "done"
+        result = AgentResult(role="orchestrator", status="failed",
+                             summary="Failed: the task did not finish.")
         try:
             async for event in loop.run(
                 messages, verbs,
@@ -365,13 +367,17 @@ class WorkLoop:
                 summary += "\n\nWorker commits: " + ", ".join(self._commits)
             result = AgentResult(role="orchestrator", status=status, summary=summary,
                                  usage=usage)
+        except asyncio.CancelledError:
+            result = AgentResult(role="orchestrator", status="stopped",
+                                 summary="Stopped before the task finished.")
+            raise
         except Exception as exc:  # noqa: BLE001 — a failed task is a result
             result = AgentResult(role="orchestrator", status="failed",
                                  summary=f"Failed: {exc}")
         finally:
             forget(root)
-        if self._store is not None:
-            self._store.finish(root, result.status, result.to_dict())
+            if self._store is not None:
+                self._store.finish(root, result.status, result.to_dict())
         return result
 
 

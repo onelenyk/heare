@@ -186,6 +186,57 @@ async def test_the_orchestrator_plans_delegates_and_returns_one_answer(monkeypat
 
 
 @pytest.mark.asyncio
+async def test_a_cancelled_work_loop_finishes_as_stopped(monkeypatch, tmp_path):
+    import asyncio
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        await asyncio.sleep(30)
+        yield {"type": "delta", "text": "late"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    store = RunStore(tmp_path / "runs.sqlite")
+    loop = WorkLoop(
+        _Settings(), _Box(),
+        TaskBrief(role="orchestrator", goal="wait", budget=Budget(steps=4)),
+        store=store, run_id="work-cancel",
+    )
+    task = asyncio.create_task(loop.run())
+    while store.get("work-cancel") is None:
+        await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert store.get("work-cancel").state == "stopped"
+
+
+@pytest.mark.asyncio
+async def test_stopping_a_child_cancels_only_that_child(monkeypatch, tmp_path):
+    import asyncio
+
+    from heare.reactive.agent.run_tree import stop_run
+    from heare.reactive.agent.subagent import run_child
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        await asyncio.sleep(30)
+        yield {"type": "delta", "text": "late"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    store = RunStore(tmp_path / "runs.sqlite")
+    task = asyncio.create_task(run_child(
+        _Settings(), _Box(), TaskBrief(role="scout", goal="wait"),
+        store=store, run_id="child-cancel",
+    ))
+    while store.get("child-cancel") is None:
+        await asyncio.sleep(0.01)
+    stop_run(store, "child-cancel")
+    result = await task
+
+    assert result.status == "stopped"
+    assert task.cancelled() is False
+    assert store.get("child-cancel").state == "stopped"
+
+
+@pytest.mark.asyncio
 async def test_the_work_tool_starts_the_loop_and_hands_back_the_id():
     from types import SimpleNamespace
 

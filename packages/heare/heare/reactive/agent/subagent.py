@@ -256,10 +256,6 @@ async def run_child(
               model_identity=_identity(settings, provider, model))
     if store is not None:
         store.start(run)
-    task = asyncio.current_task()
-    if task is not None:
-        register(rid, task)
-
     async def spawn(briefs: list[str], role: str) -> str:
         if depth >= 2:
             return "Failed: a nested scout may not spawn another one."
@@ -298,40 +294,56 @@ async def run_child(
         )},
         {"role": "user", "content": brief.prompt()},
     ]
-    text: list[str] = []
-    usage = {"input": 0, "output": 0, "cost": 0.0}
-    lease = _Lease(store, rid)
+
+    async def _run() -> AgentResult:
+        text: list[str] = []
+        usage = {"input": 0, "output": 0, "cost": 0.0}
+        lease = _Lease(store, rid)
+        result = AgentResult(role=brief.role, status="failed",
+                             summary="Failed: the child did not finish.")
+        try:
+            async for event in loop.run(
+                messages,
+                verbs,
+                thread_id=f"subagent:{rid}",
+                session_id=f"subagent:{rid}",
+                session_epoch=0,
+                handoff_summary="",
+                pinned_invariants=[],
+            ):
+                lease.tick()
+                if event.get("type") == "delta":
+                    text.append(str(event.get("text") or ""))
+                elif event.get("type") == "usage":
+                    usage["input"] += int(event.get("input_tokens") or 0)
+                    usage["output"] += int(event.get("output_tokens") or 0)
+                    if event.get("cost_usd") is not None:
+                        usage["cost"] += float(event.get("cost_usd") or 0.0)
+            result = AgentResult(
+                role=brief.role,
+                status="done",
+                summary="".join(text).strip() or "The scout found nothing to report.",
+                usage=usage,
+            )
+        except asyncio.CancelledError:
+            result = AgentResult(role=brief.role, status="stopped",
+                                 summary="Stopped before the child finished.")
+        except Exception as exc:  # noqa: BLE001 — a child failure is a result, not a crash
+            result = AgentResult(role=brief.role, status="failed", summary=f"Failed: {exc}")
+        finally:
+            if store is not None:
+                store.finish(rid, result.status, result.to_dict())
+        return result
+
+    task = asyncio.create_task(_run())
+    register(rid, task)
     try:
-        async for event in loop.run(
-            messages,
-            verbs,
-            thread_id=f"subagent:{rid}",
-            session_id=f"subagent:{rid}",
-            session_epoch=0,
-            handoff_summary="",
-            pinned_invariants=[],
-        ):
-            lease.tick()
-            if event.get("type") == "delta":
-                text.append(str(event.get("text") or ""))
-            elif event.get("type") == "usage":
-                usage["input"] += int(event.get("input_tokens") or 0)
-                usage["output"] += int(event.get("output_tokens") or 0)
-                if event.get("cost_usd") is not None:
-                    usage["cost"] += float(event.get("cost_usd") or 0.0)
-        result = AgentResult(
-            role=brief.role,
-            status="done",
-            summary="".join(text).strip() or "The scout found nothing to report.",
-            usage=usage,
-        )
-    except Exception as exc:  # noqa: BLE001 — a child failure is a result, not a crash
-        result = AgentResult(role=brief.role, status="failed", summary=f"Failed: {exc}")
+        return await task
+    except asyncio.CancelledError:
+        task.cancel()
+        raise
     finally:
         forget(rid)
-    if store is not None:
-        store.finish(rid, result.status, result.to_dict())
-    return result
 
 
 async def run_children(

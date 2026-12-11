@@ -185,6 +185,10 @@ class Core:
         self._tools: Tools | None = None
         self._turn_started: float | None = None
         self._first_word: float | None = None
+        # A task-scoped yes belongs to the turn it was given in, not to the
+        # process: a later talk asks again.
+        self._turn_serial = 0
+        self._gate_serial = -1
 
     # -- attaching parts --------------------------------------------------
 
@@ -514,6 +518,7 @@ class Core:
             self._wake.set()
 
     async def _exchange(self, message: Message, out: Output | None) -> None:
+        self._turn_serial += 1
         # Room talk is answered in one go: the model either replies or
         # says the one word for silence, and that word never reaches an
         # output. (It used to be asked twice — once to decide, once to
@@ -935,10 +940,11 @@ class Core:
     async def ask_action(self, what: str, detail: str, tier: str = "write") -> tuple[bool, str]:
         """Ask the person for a brain-gated tool call, with the same scopes."""
         task = getattr(self, "_gate_task", None)
-        if task is None:
+        if task is None or getattr(self, "_gate_serial", -1) != self._turn_serial:
             executor = "voice" if "voice" in self.outputs else "screen"
             task = Task(0, what, executor, status="running")
             self._gate_task = task
+            self._gate_serial = self._turn_serial
         try:
             allowed, _by, why = await self._ask(task, what, tier, detail)
         finally:
@@ -946,19 +952,23 @@ class Core:
             task.allowed = None
         return allowed, why
 
-    async def ask_child(self, what: str, detail: str, tier: str = "write") -> tuple[bool, str]:
-        """Ask for a child's action on its own task: its no holds no other child."""
+    async def ask_child(self, what: str, detail: str, tier: str = "write",
+                        *, wait_s: float | None = 240.0) -> tuple[bool, str]:
+        """Ask for a child's action on its own task: its no holds no other child.
+        Background work may not hold the single gate open forever, so it
+        stops waiting after *wait_s* and treats silence as no."""
         executor = "voice" if "voice" in self.outputs else "screen"
         task = Task(0, what, executor, status="running")
         try:
-            allowed, _by, why = await self._ask(task, what, "change", detail, tier=tier)
+            allowed, _by, why = await self._ask(
+                task, what, "change", detail, tier=tier, wait_s=wait_s)
         finally:
             task.allowed = None
         return allowed, why
 
     async def _ask(self, task: Task, what: str, kind: str,
                    detail: str = "", *, scope: str = "once",
-                   tier: str = "") -> tuple[bool, str, str]:
+                   tier: str = "", wait_s: float | None = None) -> tuple[bool, str, str]:
         """Reading is free; a change waits for the person's yes, unless the
         gate finds it plainly what they asked for, or a yes already covers
         it for this action or this session. The yes is caught by code from
@@ -1015,7 +1025,15 @@ class Core:
                             who=task.executor),
                         channel=task.executor, person=False, verbatim=True,
                     ))
-                    allowed = await self._answered
+                    if wait_s is None:
+                        allowed = await self._answered
+                    else:
+                        try:
+                            allowed = await asyncio.wait_for(
+                                asyncio.shield(self._answered), wait_s)
+                        except TimeoutError:
+                            allowed = False
+                            why = _("nobody answered in time")
             finally:
                 if kind != "judge":
                     task.allowed = allowed

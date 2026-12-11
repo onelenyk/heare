@@ -763,6 +763,43 @@ async def test_a_child_no_does_not_hold_another_child():
     await room.close()
 
 
+async def test_a_child_question_that_nobody_answers_frees_the_gate():
+    room = await open_room()
+    room.core.permission_reminder = 0.01
+    try:
+        allowed, why = await room.core.ask_child(
+            "write_file", "/tmp/a", wait_s=0.02)
+        assert allowed is False and why
+        assert room.core.state.permission is None
+
+        again = asyncio.create_task(
+            room.core.ask_child("write_file", "/tmp/b", wait_s=1.0))
+        await room.until(lambda: room.core.state.permission is not None)
+        assert room.core.permit(room.core.state.permission.id, True)
+        assert (await again)[0] is True
+    finally:
+        await room.close()
+
+
+async def test_a_task_yes_belongs_to_its_turn_not_the_process():
+    room = await open_room()
+    try:
+        first = asyncio.create_task(
+            room.core.ask_action("run", "echo hi", "exec"))
+        await room.until(lambda: room.core.state.permission is not None)
+        assert room.core.permit(room.core.state.permission.id, True, "task")
+        assert (await first)[0] is True
+
+        room.core._turn_serial += 1
+        second = asyncio.create_task(
+            room.core.ask_action("run", "echo hi", "exec"))
+        await room.until(lambda: room.core.state.permission is not None)
+        assert room.core.permit(room.core.state.permission.id, False)
+        assert (await second)[0] is False
+    finally:
+        await room.close()
+
+
 async def test_the_model_owns_the_history_and_a_bare_core_gets_a_buffer():
     from heare.reactive.agent.chat import Chat
 

@@ -361,10 +361,11 @@ class Brain:
         tier = _gate_tier(name, args)
         return await self.core.ask_child(name.rsplit("__", 1)[-1], detail, tier)
 
-    async def _allow_workers(self, count: int, brief: str) -> bool:
+    async def _allow_workers(self, count: int, brief: str, repo: str = "") -> bool:
         what = (_("run commands as a worker") if count == 1
                 else _("run commands as {n} workers").format(n=count))
-        allowed, _why = await self.core.ask_action(what, brief, "exec")
+        detail = brief if not repo else f"{brief} · repo={repo}"
+        allowed, _why = await self.core.ask_action(what, detail, "exec")
         return allowed
 
     async def _worker(self, brief: str, repo: str) -> str:
@@ -375,7 +376,7 @@ class Brain:
             root = str(repo_path(repo))
         except ValueError as exc:
             return f"Failed: {exc}"
-        if not await self._allow_workers(1, brief):
+        if not await self._allow_workers(1, brief, root):
             return "The person did not allow a worker to run commands."
         store = self._run_store()
         result = await run_worker(
@@ -396,7 +397,7 @@ class Brain:
             root = str(repo_path(repo))
         except ValueError as exc:
             return f"Failed: {exc}"
-        if not await self._allow_workers(len(briefs), "; ".join(briefs)):
+        if not await self._allow_workers(len(briefs), "; ".join(briefs), root):
             return "The person did not allow workers to run commands."
         store = self._run_store()
         results = await run_workers(
