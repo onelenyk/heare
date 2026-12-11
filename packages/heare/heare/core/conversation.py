@@ -151,7 +151,9 @@ class Core:
         self._words = words or NoWords()
         self.state = State()
         self.port = _Port(self)
-        self.history: list[dict] = []
+        # Models that keep no history of their own still get a room buffer;
+        # a real one (``Chat``) owns it and this only delegates.
+        self._history: list[dict] = []
         # What the model was last sent, whole: the page shows this and not
         # `system()`, because memory and the judge change it per turn.
         # Kept in memory only: it holds the person's words.
@@ -267,12 +269,22 @@ class Core:
         (self._person if message.person else self._quiet).put_nowait(message)
         self._wake.set()
 
+    @property
+    def history(self) -> list[dict]:
+        """The conversation the model owns; a model without one gets a buffer."""
+        owned = getattr(self.model, "history", None)
+        return owned if isinstance(owned, list) else self._history
+
     def hydrate(self, messages: list[dict]) -> None:
         """Start the next process with the last turns, not an empty room."""
         kept = [{"role": m["role"], "content": m["content"]} for m in messages
                 if isinstance(m, dict) and m.get("role") in {"user", "assistant"}
                 and isinstance(m.get("content"), str) and m["content"]]
-        self.history[:] = kept[-HISTORY_TURNS:]
+        seed = getattr(self.model, "seed_history", None)
+        if callable(seed):
+            seed(kept[-HISTORY_TURNS:])
+        else:
+            self._history[:] = kept[-HISTORY_TURNS:]
 
     def _started(self, channel: str) -> None:
         self._hearing.add(channel)

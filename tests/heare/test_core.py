@@ -763,6 +763,27 @@ async def test_a_child_no_does_not_hold_another_child():
     await room.close()
 
 
+async def test_the_model_owns_the_history_and_a_bare_core_gets_a_buffer():
+    from heare.reactive.agent.chat import Chat
+
+    class _Settings:
+        context_tokens = 6000
+
+    chat = Chat(_Settings())
+    room = Core(chat, words=uk)
+    chat.seed_history([{"role": "user", "content": "one"}])
+    assert room.history == [{"role": "user", "content": "one"}]
+    room.history.append({"role": "assistant", "content": "two"})
+    assert chat.history[-1]["content"] == "two"
+    room.hydrate([{"role": "user", "content": "three"}])
+    assert chat.history == [{"role": "user", "content": "three"}]
+
+    bare = Core(None, words=uk)
+    bare.history.append({"role": "user", "content": "x"})
+    bare.hydrate([{"role": "assistant", "content": "y"}])
+    assert bare.history == [{"role": "assistant", "content": "y"}]
+
+
 async def test_stop_all_also_calls_child_runs():
     room = await open_room()
     called: list[int] = []

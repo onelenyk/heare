@@ -60,6 +60,20 @@ class Chat:
         )
 
     @property
+    def history(self) -> list[dict[str, str]]:
+        """The conversation the loop owns; Core reads and appends through this."""
+        return self._runtime.history
+
+    def seed_history(self, messages: list[dict]) -> None:
+        kept = [{"role": m["role"], "content": m["content"]} for m in messages
+                if isinstance(m, dict) and m.get("role") in {"user", "assistant"}
+                and isinstance(m.get("content"), str) and m["content"]]
+        self._runtime.history[:] = kept
+
+    def clear_history(self) -> None:
+        self._runtime.history.clear()
+
+    @property
     def current_run_id(self) -> str:
         return f"{self._session_id}:{self._session_epoch}"
 

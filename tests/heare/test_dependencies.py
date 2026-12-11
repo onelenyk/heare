@@ -71,7 +71,9 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # +10 on 10 December 2026: a child's action asks on its own task, so one
 # child's no does not hold another. See Core.ask_child. +8 on 10 December
 # 2026: «стоп» reaches child runs through a hook the assembly installs.
-CORE_LINES = 1592
+# +12 on 11 December 2026: the model owns the conversation buffer; Core only
+# reads it, with a fallback for models that have none.
+CORE_LINES = 1604
 
 
 def _imports(path: Path) -> set[str]:

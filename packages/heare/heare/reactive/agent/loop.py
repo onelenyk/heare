@@ -248,6 +248,8 @@ class AgentLoop:
         self._handoff_chars = handoff_chars
         self._nudges: dict[str, NudgeTracker] = {}
         self._paused: dict[str, _PausedRun] = {}
+        # The conversation the room keeps: the loop owns it, Core only reads it.
+        self.history: list[dict[str, str]] = []
 
     def _nudge_tracker(self, session_id: str) -> NudgeTracker:
         tracker = self._nudges.get(session_id)

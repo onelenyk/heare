@@ -12,7 +12,7 @@
 
 ### Brain v2 ([brain-v2.md](brain-v2.md) — історичний план)
 
-- **Дочищення `Core` від legacy-контексту:** `fit`, `_auto_recall` та `recall_cue` уже прибрано з `Core` (`packages/heare/heare/core/conversation.py`) і `brain.py`; у `Core` лишається модельний `history`-буфер — його перенесення зробить `AgentLoop` єдиним власником контексту, а `Core` — чистим транспортом кімнати й зовнішніх `Executor`-ів.
+- **Дочищення `Core` від legacy-контексту (зроблено 11 грудня 2026):** `fit`, `_auto_recall`, `recall_cue` прибрано раніше; тепер і `history`-буфер належить `AgentLoop` (`Chat.history`), а `Core` лише читає й делегує його, з окремим буфером для моделей без історії. `Core` далі — транспорт кімнати.
 - **`research` subagent і typed `Router`:** додати read-only `research` subagent у `heare/reactive/agent/` і перевести результати `Router` (`heare/reactive/tools/route.py`) на типізовані контракти.
 - **Жива eval-верифікація:** прогнати `arena_bench`, `benchmark_50` (`T41–T50`) і `curiosity_suite` (`C01–C05`) у `tests/eval/` проти поточного рушія.
 
