@@ -385,7 +385,10 @@ O: spawn(tasks=[T1..Tn])
   сторінку подією `feature`, тож дерево оновлюється саме.
 - Голос: лише підсумок батька; не читати сирий output.
 - Події: `run_started`, `run_step`, `run_tool`, `run_approval`, `run_done`,
-  `run_failed`, `run_stopped`, `run_partial`.
+  `run_failed`, `run_stopped`, `run_partial`. **Припарковано:** зараз `RunStore`
+  шле `feature`, і сторінка сама перезапитує дерево; типізовані `run_*`
+  потрібні лише коли зʼявиться споживач — голос про завершення, мобільний/CLI
+  або стрічка кроків.
 - Метрики: час, кроки, токени, ціна, конфлікти, частка `verified`, false
   success.
 
