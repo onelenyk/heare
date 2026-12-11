@@ -518,7 +518,15 @@ msgid "another backup already has that name there: {name}"
 msgstr ""
 
 #, python-brace-format
+msgid "the copy outside could not be read: {why}"
+msgstr ""
+
+#, python-brace-format
 msgid "the copy outside does not match the backup: {name}"
+msgstr ""
+
+#, python-brace-format
+msgid "the copy outside could not be written: {why}"
 msgstr ""
 
 msgid "this is not a heare backup: no description inside"
