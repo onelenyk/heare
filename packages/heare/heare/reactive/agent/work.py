@@ -1,0 +1,334 @@
+"""The WorkLoop: one agent loop whose job is to run a whole task.
+
+It plans, delegates to read-only scouts and reviewers or to writable workers,
+waits for them, and returns one compressed result. It never edits files or
+runs commands itself; the children do the work and the person keeps the
+approvals.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any, Awaitable, Callable
+
+from heare.core.forms import restricted
+from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
+from heare.reactive.agent.llm import role_llm, resolve_llm
+from heare.reactive.agent.loop import AgentLoop
+from heare.reactive.agent.run_store import Run, RunStore
+from heare.reactive.agent.run_tree import forget, register
+from heare.reactive.agent.subagent import run_child, run_children, run_worker, run_workers
+
+_READ = frozenset({
+    "read_file", "list_dir", "grep", "glob", "git_diff",
+    "web_search", "web_fetch", "session_search", "plans",
+})
+_ORCH = frozenset({"subagent", "scouts", "reviewers", "worker", "workers"})
+_PLAN_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "plan",
+        "description": "Record the steps of this task before starting; replace the plan when it changes.",
+        "parameters": {
+            "type": "object",
+            "required": ["steps"],
+            "properties": {
+                "steps": {"type": "array", "items": {"type": "string"},
+                          "description": "Short steps, in order."},
+            },
+        },
+    },
+}
+_STEP_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "step",
+        "description": "Say which step is running now, so the page shows where the work is.",
+        "parameters": {
+            "type": "object",
+            "required": ["text"],
+            "properties": {"text": {"type": "string"}},
+        },
+    },
+}
+
+
+def _skill(name: str) -> str:
+    return name.rsplit("__", 1)[-1] if name.startswith("mcp__") else name
+
+
+class WorkTools:
+    """The orchestrator's view: research, plan, and spawning, nothing else."""
+
+    def __init__(self, box: Any, *,
+                 spawn: dict[str, Callable[[dict], Awaitable[str]]]) -> None:
+        self._box = box
+        self._spawn = spawn
+
+    def _names(self) -> set[str]:
+        names = set()
+        for name in self._box.verbs():
+            skill = _skill(name)
+            if name in _ORCH or skill in _READ or name in _READ:
+                names.add(name)
+        return names | {"plan", "step"}
+
+    def verbs(self) -> dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]]:
+        names = self._names()
+        out: dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]] = {}
+        for name, (schema, run) in self._box.verbs().items():
+            if name not in names:
+                continue
+            skill = _skill(name)
+            if skill in _ORCH:
+                out[name] = (schema, self._spawn[skill])
+                continue
+
+            async def guarded(args: dict, _run=run) -> str:
+                args = dict(args)
+                said = " ".join(str(args.get(key) or "") for key in
+                                ("path", "cwd", "file", "target", "command"))
+                if restricted(said):
+                    return "Failed: the orchestrator may not read secrets."
+                return await _run(args)
+
+            out[name] = (schema, guarded)
+        out["plan"] = (_PLAN_TOOL, self._spawn["plan"])
+        out["step"] = (_STEP_TOOL, self._spawn["step"])
+        return out
+
+    def acknowledging(self) -> set[str]:
+        return self._box.acknowledging() & self._names()
+
+    def gate_required(self, name: str) -> bool:
+        return False
+
+    def read_only(self, name: str) -> bool:
+        return _skill(name) in _READ or name in _READ
+
+    def lookup(self, name: str) -> bool:
+        return name in self._names()
+
+
+class WorkLoop:
+    """One task, one orchestrator: plan, children, synthesis, result."""
+
+    def __init__(
+        self,
+        settings: Any,
+        box: Any,
+        brief: TaskBrief,
+        *,
+        store: RunStore | None = None,
+        run_id: str | None = None,
+        parent_run_id: str = "",
+        approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
+        spawn_approval: Callable[[int, str], Awaitable[bool]] | None = None,
+    ) -> None:
+        self._settings = settings
+        self._box = box
+        self._brief = brief
+        self._store = store
+        self._rid = run_id or f"work-{time.time_ns()}"
+        self._parent = parent_run_id or brief.parent_run_id
+        self._gate = approval_gate
+        self._spawn_approval = spawn_approval
+        self._commits: list[str] = []
+
+    @property
+    def run_id(self) -> str:
+        return self._rid
+
+    def _task_brief(self, role: str, goal: str, *, steps: int) -> TaskBrief:
+        return TaskBrief(role=role, goal=goal, parent_run_id=self._rid,
+                         root_run_id=self._rid, depth=1,
+                         workspace="worktree" if role == "worker" else "read-only",
+                         budget=Budget(steps=steps))
+
+    async def _scout(self, brief: str, role: str) -> str:
+        result = await run_child(
+            self._settings, self._box, self._task_brief(role, brief, steps=6),
+            store=self._store, approval_gate=self._gate, depth=1,
+            root_run_id=self._rid,
+        )
+        return result.summary
+
+    async def _scouts(self, briefs: list[str], role: str) -> str:
+        results = await run_children(
+            self._settings, self._box, briefs, role=role, parent_run_id=self._rid,
+            store=self._store, max_steps=6, approval_gate=self._gate,
+            depth=1, root_run_id=self._rid,
+        )
+        return "\n\n".join(result.summary for result in results)
+
+    async def _panel(self, change: str) -> str:
+        briefs = [
+            "Review this change for correctness and likely bugs; cite evidence.\n\n" + change,
+            "Review this change for regressions, missing tests, and edge cases; cite evidence.\n\n" + change,
+        ]
+        return await self._scouts(briefs, "reviewer")
+
+    async def _worker(self, brief: str, repo: str) -> str:
+        if self._spawn_approval is not None and not await self._spawn_approval(1, brief):
+            return "The person did not allow a worker to run commands."
+        result = await run_worker(
+            self._settings, self._box, self._task_brief("worker", brief, steps=12),
+            repo, store=self._store, approval_gate=self._gate, depth=1,
+            root_run_id=self._rid,
+        )
+        if result.commit:
+            self._commits.append(result.commit)
+        patch = result.artifacts[0] if result.artifacts else ""
+        said = result.summary + (f"\nCommit: {result.commit}" if result.commit else "")
+        return said + (f"\n\nPatch:\n{patch}" if patch else "")
+
+    async def _workers(self, briefs: list[str], repo: str) -> str:
+        if self._spawn_approval is not None and not await self._spawn_approval(
+                len(briefs), "; ".join(briefs)):
+            return "The person did not allow workers to run commands."
+        results = await run_workers(
+            self._settings, self._box, briefs, repo, parent_run_id=self._rid,
+            store=self._store, max_steps=12, approval_gate=self._gate,
+            depth=1, root_run_id=self._rid,
+        )
+        parts = []
+        for index, result in enumerate(results, 1):
+            if result.commit:
+                self._commits.append(result.commit)
+            parts.append(f"[worker {index}] {result.summary}" +
+                         (f"\nCommit: {result.commit}" if result.commit else ""))
+        return "\n\n".join(parts)
+
+    def _plan(self, steps: list[str]) -> str:
+        if self._store is not None:
+            self._store.patch(self._rid, plan=[
+                {"content": step, "status": "open"} for step in steps if step
+            ])
+        return f"Plan: {len(steps)} steps."
+
+    def _step(self, text: str) -> str:
+        if self._store is not None:
+            self._store.patch(self._rid, step=text)
+        return f"Step: {text}"
+
+    async def run(self) -> AgentResult:
+        provider, model = role_llm(self._settings, "orchestrator")
+        root = self._rid
+        if self._store is not None:
+            self._store.ensure_root(root, steps=max(1, self._brief.budget.steps), runs=8)
+            self._store.start(Run(
+                run_id=root, role="orchestrator", parent_run_id=self._parent,
+                root_run_id=root, depth=0, workspace="read-only",
+                model_identity=_identity(self._settings, provider, model),
+            ))
+        task = asyncio.current_task()
+        if task is not None:
+            register(root, task)
+        async def subagent(args: dict) -> str:
+            brief = str(args.get("brief") or args.get("task") or "").strip()
+            role = str(args.get("role") or "scout").strip().lower()
+            if not brief or role not in ("scout", "reviewer"):
+                return "Failed: give a brief and a scout or reviewer role."
+            return await self._scout(brief, role)
+
+        async def scouts(args: dict) -> str:
+            raw = args.get("briefs")
+            briefs = [str(item).strip() for item in raw] if isinstance(raw, list) else []
+            role = str(args.get("role") or "scout").strip().lower()
+            if not 2 <= len(briefs) <= 3 or role not in ("scout", "reviewer"):
+                return "Failed: give two or three briefs and a read-only role."
+            return await self._scouts(briefs, role)
+
+        async def reviewers(args: dict) -> str:
+            change = str(args.get("diff") or args.get("task") or "").strip()
+            if not change:
+                return "Failed: give a diff or a task to review."
+            return await self._panel(change)
+
+        async def worker(args: dict) -> str:
+            brief = str(args.get("brief") or args.get("task") or "").strip()
+            repo = str(args.get("repo") or "").strip()
+            if not brief or not repo:
+                return "Failed: worker needs a brief and a repo."
+            return await self._worker(brief, repo)
+
+        async def workers(args: dict) -> str:
+            raw = args.get("briefs")
+            briefs = [str(item).strip() for item in raw] if isinstance(raw, list) else []
+            repo = str(args.get("repo") or "").strip()
+            if not 2 <= len(briefs) <= 3 or not repo:
+                return "Failed: give two or three briefs and a repo."
+            return await self._workers(briefs, repo)
+
+        async def plan(args: dict) -> str:
+            steps = args.get("steps")
+            if not isinstance(steps, list) or not steps:
+                return "Failed: give the plan as a list of steps."
+            return self._plan([str(step).strip() for step in steps if str(step).strip()])
+
+        async def step(args: dict) -> str:
+            text = str(args.get("text") or "").strip()
+            if not text:
+                return "Failed: say which step is running."
+            return self._step(text)
+
+        spawn = {"subagent": subagent, "scouts": scouts, "reviewers": reviewers,
+                 "worker": worker, "workers": workers, "plan": plan, "step": step}
+        tools = WorkTools(self._box, spawn=spawn)
+        verbs = [schema for schema, _run in tools.verbs().values()]
+        loop = AgentLoop(
+            self._settings, tools=tools, provider=provider, model=model,
+            max_cost=float(getattr(self._settings, "orchestrator_cost_cap", 0.0) or 0.0),
+            max_tool_steps=max(4, self._brief.budget.steps),
+            max_work_steps=max(4, self._brief.budget.steps),
+            approval_gate=self._gate,
+        )
+        messages = [
+            {"role": "system", "content": (
+                "You are the orchestrator of one task. Use plan to record the "
+                "steps and step to say where you are. Delegate research to "
+                "subagent/scouts, review to reviewers, and code changes to "
+                "worker/workers. You never edit files or run commands yourself. "
+                "Finish with a short synthesis: what was found, what was changed, "
+                "and what is still open."
+            )},
+            {"role": "user", "content": self._brief.prompt()},
+        ]
+        text: list[str] = []
+        usage = {"input": 0, "output": 0, "cost": 0.0}
+        status = "done"
+        try:
+            async for event in loop.run(
+                messages, verbs,
+                thread_id=f"work:{root}", session_id=f"work:{root}",
+                session_epoch=0, handoff_summary="", pinned_invariants=[],
+            ):
+                if event.get("type") == "delta":
+                    text.append(str(event.get("text") or ""))
+                elif event.get("type") == "usage":
+                    usage["input"] += int(event.get("input_tokens") or 0)
+                    usage["output"] += int(event.get("output_tokens") or 0)
+                    if event.get("cost_usd") is not None:
+                        usage["cost"] += float(event.get("cost_usd") or 0.0)
+            summary = "".join(text).strip() or "The orchestrator ended without an answer."
+            if self._commits and not any(commit in summary for commit in self._commits):
+                summary += "\n\nWorker commits: " + ", ".join(self._commits)
+            result = AgentResult(role="orchestrator", status=status, summary=summary,
+                                 usage=usage)
+        except Exception as exc:  # noqa: BLE001 — a failed task is a result
+            result = AgentResult(role="orchestrator", status="failed",
+                                 summary=f"Failed: {exc}")
+        finally:
+            forget(root)
+        if self._store is not None:
+            self._store.finish(root, result.status, result.to_dict())
+        return result
+
+
+def _identity(settings: Any, provider: str | None, model: str | None) -> dict[str, str]:
+    try:
+        cfg = resolve_llm(settings, provider, model)
+        return {"provider": cfg.provider, "model": cfg.model}
+    except Exception:  # noqa: BLE001 — evidence, not a gate
+        return {}

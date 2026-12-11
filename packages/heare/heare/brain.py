@@ -131,6 +131,7 @@ class Brain:
 
         self.features = build_features(self)
         self._runner: Any = None
+        self._works: dict[str, asyncio.Task] = {}
 
     async def _stop_runs(self) -> int:
         """«Стоп» reaches the children: cancel every live child run."""
@@ -328,6 +329,9 @@ class Brain:
             workers=self._workers,
             merge=self._merge,
             merge_rollback=self._merge_rollback,
+            work=self._work,
+            wait_work=self._wait_work,
+            stop_work=self._stop_work,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)
@@ -410,6 +414,45 @@ class Brain:
             depth=1, root_run_id=self._chat.current_run_id,
         )
         return result.summary
+
+    async def _work(self, brief: str, repo: str, background: bool, steps: int) -> str:
+        from heare.reactive.agent.contracts import Budget, TaskBrief
+        from heare.reactive.agent.work import WorkLoop
+
+        context = f"Repository: {repo}" if repo else ""
+        loop = WorkLoop(
+            self.settings, self._toolbox,
+            TaskBrief(role="orchestrator", goal=brief, context=context,
+                      budget=Budget(steps=max(4, int(steps)))),
+            store=self._run_store(), parent_run_id=self._chat.current_run_id,
+            approval_gate=self._child_gate, spawn_approval=self._allow_workers,
+        )
+        task = asyncio.create_task(loop.run(), name=f"work:{loop.run_id}")
+        self._works[loop.run_id] = task
+        task.add_done_callback(lambda _done: self._works.pop(loop.run_id, None))
+        if background:
+            return f"Started {loop.run_id}. Use wait_work to collect it."
+        result = await task
+        return result.summary
+
+    async def _wait_work(self, run: str, timeout: float) -> str:
+        task = self._works.get(run)
+        if task is not None:
+            try:
+                result = await asyncio.wait_for(asyncio.shield(task), timeout)
+            except TimeoutError:
+                return f"{run} is still running."
+            return result.summary
+        record = self._run_store().get(run)
+        if record is not None and record.result:
+            return str(record.result.get("summary") or record.state)
+        return f"No work named {run}."
+
+    async def _stop_work(self, run: str) -> str:
+        from heare.reactive.agent.run_tree import stop_run
+
+        stopped = stop_run(self._run_store(), run)
+        return f"Stopped {stopped} run(s)." if stopped else "Nothing was running."
 
     async def _merge(self, repo: str, sha: str, target: str, check: str,
                      reviewed: str) -> str:

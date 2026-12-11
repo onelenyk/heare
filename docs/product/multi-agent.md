@@ -101,7 +101,7 @@ flowchart TB
 
 | Компонент | Роль | Де |
 |---|---|---|
-| **Orchestrator** | планує, спавнить, синтезує, верифікує | `reactive/agent/work.py` (WorkLoop) |
+| **Orchestrator** | планує, спавнить, синтезує, верифікує | `reactive/agent/work.py` (`WorkLoop`) |
 | **SubagentRunner** | створює дочірній `AgentLoop`, веде його життя | `reactive/agent/subagent.py` |
 | **Scheduler** | DAG, черга, ліміти, скасування | `reactive/agent/scheduler.py` |
 | **RunStore** | журнал `Run`, дерево, результат | `~/.heare/memory/profile/runs.sqlite` |
@@ -417,7 +417,7 @@ O: spawn(tasks=[T1..Tn])
 
 | Фаза | Що | Гейт |
 |---|---|---|
-| **M0** | Orchestrator + `Run` + `TaskBrief`/`AgentResult` | **зроблено контракти й `RunStore`**: `contracts.py`, `run_store.py`; root/child tree, lease, recovery; один run без дітей. Оркестратор поки `Chat`/`AgentLoop`, не окремий `WorkLoop`. |
+| **M0** | Orchestrator + `Run` + `TaskBrief`/`AgentResult` | **зроблено контракти, `RunStore` і `WorkLoop`**: `contracts.py`, `run_store.py`, `work.py`; root/child tree, lease, recovery; `Chat` запускає окремий `WorkLoop` тулом `work` (sync або background), `wait_work`/`stop_work`. |
 | **M1** | Scout (read-only), 1 дитина | **scout/reviewer у `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, secret-скан; `TaskBrief` і дочірній `Run` (M0) уже створюються в `run_child` |
 | **M2** | 2–3 паралельні read-only | **`scouts` tool зроблено**; live-метрика `tests/eval/scout_metrics.py` (11 грудня 2026, `deepseek-v4-flash`): **3.17×** швидше послідовного, **0.96×** токенів, **3/3** відповідей точні |
 | **M3** | Reviewer panel (2 незалежні) | **`reviewers` tool зроблено**: дві незалежні read-only ролі (correctness / regressions), спільний parent Run; live-метрика `scout_metrics.py`: **3/3** висаджених дефектів названо у ≥2/3 семплів, **0/3** семплів чистого diff-у названо зламаним (keyword-score) |

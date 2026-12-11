@@ -11,7 +11,8 @@ from heare.providers import PROVIDERS
 if TYPE_CHECKING:
     from heare.brain import Brain
 
-_ROLES = {"scout": N_("scout"), "reviewer": N_("reviewer"), "worker": N_("worker")}
+_ROLES = {"orchestrator": N_("orchestrator"), "scout": N_("scout"),
+          "reviewer": N_("reviewer"), "worker": N_("worker")}
 
 
 def _main(brain: Brain) -> str:

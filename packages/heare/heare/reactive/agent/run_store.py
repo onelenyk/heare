@@ -116,6 +116,19 @@ class RunStore:
                        (json.dumps(data, ensure_ascii=False), data["lease"], run_id))
         self._changed()
 
+    def patch(self, run_id: str, **fields: Any) -> None:
+        """Change a live run's plan, step or usage without ending it."""
+        with self._connect() as db:
+            row = db.execute("SELECT payload FROM runs WHERE run_id=?", (run_id,)).fetchone()
+            if row is None:
+                return
+            data = json.loads(row[0])
+            data.update(fields)
+            data["lease"] = time.time()
+            db.execute("UPDATE runs SET payload=?, lease=? WHERE run_id=?",
+                       (json.dumps(data, ensure_ascii=False), data["lease"], run_id))
+        self._changed()
+
     def get(self, run_id: str) -> Run | None:
         with self._connect() as db:
             row = db.execute("SELECT payload FROM runs WHERE run_id=?", (run_id,)).fetchone()

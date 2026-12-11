@@ -37,6 +37,9 @@ class ToolContext:
     workers: Callable[[list[str], str], Awaitable[str]] | None = None
     merge: Callable[[str, str, str, str, str], Awaitable[str]] | None = None
     merge_rollback: Callable[[str, str, str, str], Awaitable[str]] | None = None
+    work: Callable[[str, str, bool, int], Awaitable[str]] | None = None
+    wait_work: Callable[[str, float], Awaitable[str]] | None = None
+    stop_work: Callable[[str], Awaitable[str]] | None = None
     sent_in_turn: int = 0
 
 

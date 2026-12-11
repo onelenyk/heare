@@ -364,4 +364,6 @@ async def test_role_models_read_and_write_the_settings(tmp_path):
     reset = await features.act("role_models", "reset_scout", True)
     assert brain.settings.scout_provider == ""
     assert brain.settings.scout_model == ""
+    names = [control["name"] for control in reset["feature"]["controls"]]
+    assert "orchestrator_provider" in names and "worker_cost_cap" in names
     assert "Кожна роль" in reset["feature"]["note"]
