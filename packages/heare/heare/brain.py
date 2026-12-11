@@ -458,7 +458,7 @@ class Brain:
         loop = WorkLoop(
             self.settings, self._toolbox,
             TaskBrief(role="orchestrator", goal=brief, context=context, root=root,
-                      budget=Budget(steps=max(4, int(steps)))),
+                      budget=Budget(steps=min(60, max(4, int(steps))))),
             store=self._run_store(), parent_run_id=self._chat.current_run_id,
             approval_gate=self._child_gate, spawn_approval=self._allow_workers,
         )
@@ -513,7 +513,9 @@ class Brain:
         ledger = record.root_run_id or run
         left = store.remaining(ledger).get("steps")
         if left:
-            brief.budget.steps = max(1, min(brief.budget.steps, left))
+            brief.budget.steps = max(1, min(brief.budget.steps, left, 60))
+        else:
+            brief.budget.steps = min(brief.budget.steps, 60)
         brief.root_run_id = ledger
         brief.parent_run_id = record.parent_run_id or self._chat.current_run_id
         loop = WorkLoop(

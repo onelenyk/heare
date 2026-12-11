@@ -15,7 +15,7 @@ async def _work(arguments: dict, ctx: ToolContext) -> str:
     if ctx.work is None:
         return "Failed: a WorkLoop is not available here."
     try:
-        count = max(4, int(steps))
+        count = min(60, max(4, int(steps)))
     except (TypeError, ValueError):
         count = 24
     return await ctx.work(brief, repo, background, count)
@@ -79,8 +79,8 @@ TOOLS = (
                 "repo": {"type": "string", "description": "Repository path, when the task changes code."},
                 "background": {"type": "boolean",
                                "description": "Return a run id now instead of waiting."},
-                "steps": {"type": "integer",
-                          "description": "Step budget for the orchestrator (default 24)."},
+                "steps": {"type": "integer", "minimum": 4, "maximum": 60,
+                          "description": "Step budget for the orchestrator (default 24, at most 60)."},
             },
         },
         run=_work,

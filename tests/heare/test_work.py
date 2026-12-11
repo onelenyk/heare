@@ -321,6 +321,23 @@ async def test_the_work_tool_starts_the_loop_and_hands_back_the_id():
 
 
 @pytest.mark.asyncio
+async def test_the_work_tool_caps_the_step_budget():
+    from types import SimpleNamespace
+
+    from heare.reactive.tools.work import _work
+
+    seen: list[int] = []
+
+    async def start(brief: str, repo: str, background: bool, steps: int) -> str:
+        seen.append(steps)
+        return "Started."
+
+    ctx = SimpleNamespace(work=start, wait_work=None, stop_work=None)
+    await _work({"brief": "find it", "repo": "/repo", "steps": 10**9}, ctx)
+    assert seen == [60]
+
+
+@pytest.mark.asyncio
 async def test_steering_reaches_the_orchestrator_before_its_next_step(monkeypatch):
     from heare.reactive.agent.loop import AgentLoop
 
