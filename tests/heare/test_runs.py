@@ -27,7 +27,7 @@ def test_a_root_run_has_no_children_and_a_child_names_its_parent(tmp_path):
     assert store.get("scout-1").state == "done"
 
 
-def test_recovery_fails_a_run_whose_lease_is_stale(tmp_path):
+def test_recovery_interrupts_a_run_whose_lease_is_stale(tmp_path):
     store = RunStore(tmp_path / "runs.sqlite")
     store.start(Run(run_id="root", role="orchestrator", state="running"), now=100.0)
     store.start(Run(run_id="live", role="scout", state="running"), now=100.0)
@@ -35,7 +35,7 @@ def test_recovery_fails_a_run_whose_lease_is_stale(tmp_path):
 
     failed = store.recover(stale_after=50.0, now=220.0)
     assert failed == ["root"]
-    assert store.get("root").state == "failed"
+    assert store.get("root").state == "interrupted"
     assert store.get("live").state == "running"
 
 
@@ -60,7 +60,7 @@ def test_git_changes_ignore_caches_and_bytecode(tmp_path):
     assert [item["file"] for item in git_changes(repo)] == ["calc.py"]
 
 
-def test_a_dead_brain_run_is_failed_when_the_store_is_first_used(tmp_path):
+def test_a_dead_brain_run_is_interrupted_when_the_store_is_first_used(tmp_path):
     from types import SimpleNamespace
 
     from heare.brain import Brain
@@ -72,7 +72,7 @@ def test_a_dead_brain_run_is_failed_when_the_store_is_first_used(tmp_path):
     brain.settings = SimpleNamespace(memory_dir=str(tmp_path))
     recovered = brain._run_store()
 
-    assert recovered.get("orphan").state == "failed"
+    assert recovered.get("orphan").state == "interrupted"
     assert brain._run_store() is recovered
 
 

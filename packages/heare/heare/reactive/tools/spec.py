@@ -41,6 +41,7 @@ class ToolContext:
     wait_work: Callable[[str, float], Awaitable[str]] | None = None
     stop_work: Callable[[str], Awaitable[str]] | None = None
     steer_work: Callable[[str, str], Awaitable[str]] | None = None
+    resume_work: Callable[[str], Awaitable[str]] | None = None
     sent_in_turn: int = 0
 
 

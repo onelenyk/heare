@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from heare.reactive.agent.contracts import Budget, TaskBrief
-from heare.reactive.agent.run_store import RunStore
+from heare.reactive.agent.run_store import Run, RunStore
 from heare.reactive.agent.work import WorkLoop, WorkTools
 
 
@@ -234,6 +234,71 @@ async def test_stopping_a_child_cancels_only_that_child(monkeypatch, tmp_path):
     assert result.status == "stopped"
     assert task.cancelled() is False
     assert store.get("child-cancel").state == "stopped"
+
+
+@pytest.mark.asyncio
+async def test_a_resumed_loop_keeps_the_old_ledger_and_names_its_source(monkeypatch, tmp_path):
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        yield {"type": "delta", "text": "continued"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    store = RunStore(tmp_path / "runs.sqlite")
+    store.ensure_root("old", steps=9)
+    loop = WorkLoop(
+        _Settings(), _Box(),
+        TaskBrief(role="orchestrator", goal="finish it", root=str(tmp_path),
+                  budget=Budget(steps=4)),
+        store=store, run_id="new", resumed_from="old", ledger_root="old",
+    )
+
+    result = await loop.run()
+
+    assert result.summary == "continued"
+    row = store.get("new")
+    assert row is not None
+    assert row.root_run_id == "old" and row.resumed_from == "old"
+    assert row.brief["goal"] == "finish it"
+    assert store.remaining("old")["steps"] == 9
+
+
+@pytest.mark.asyncio
+async def test_the_brain_resumes_an_interrupted_orchestrator(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from heare.brain import Brain
+    from heare.reactive.agent.contracts import AgentResult
+
+    store = RunStore(tmp_path / "runs.sqlite")
+    brief = TaskBrief(role="orchestrator", goal="finish it", root=str(tmp_path),
+                      budget=Budget(steps=4))
+    store.start(Run(run_id="old", role="orchestrator", root_run_id="old",
+                    brief=brief.to_dict()), now=0.0)
+    store.finish("old", "interrupted", now=1.0)
+    store.ensure_root("old", steps=7)
+    started: list[tuple[TaskBrief, dict]] = []
+
+    class _Loop:
+        def __init__(self, settings, box, task_brief, **kwargs):
+            self.run_id = "new"
+            started.append((task_brief, kwargs))
+
+        async def run(self):
+            return AgentResult(role="orchestrator", summary="resumed ok")
+
+    monkeypatch.setattr("heare.reactive.agent.work.WorkLoop", _Loop)
+    brain = SimpleNamespace(
+        settings=object(), _toolbox=None, _run_store=lambda: store,
+        _chat=SimpleNamespace(current_run_id="chat"),
+        _allow_workers=None, _child_gate=None, _works={}, _work_loops={},
+    )
+
+    assert await Brain._resume_work(brain, "old") == "resumed ok"
+
+    task_brief, kwargs = started[0]
+    assert task_brief.root_run_id == "old" and task_brief.goal == "finish it"
+    assert task_brief.budget.steps == 4
+    assert kwargs["resumed_from"] == "old" and kwargs["ledger_root"] == "old"
+    assert store.get("old").state == "interrupted"
 
 
 @pytest.mark.asyncio

@@ -148,6 +148,8 @@ class WorkLoop:
         store: RunStore | None = None,
         run_id: str | None = None,
         parent_run_id: str = "",
+        resumed_from: str = "",
+        ledger_root: str = "",
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
         spawn_approval: Callable[[int, str, str], Awaitable[bool]] | None = None,
     ) -> None:
@@ -157,6 +159,8 @@ class WorkLoop:
         self._store = store
         self._rid = run_id or f"work-{time.time_ns()}"
         self._parent = parent_run_id or brief.parent_run_id
+        self._resumed_from = resumed_from
+        self._ledger = ledger_root or self._rid
         self._gate = approval_gate
         self._spawn_approval = spawn_approval
         self._commits: list[str] = []
@@ -185,7 +189,7 @@ class WorkLoop:
 
     def _task_brief(self, role: str, goal: str, *, steps: int) -> TaskBrief:
         return TaskBrief(role=role, goal=goal, parent_run_id=self._rid,
-                         root_run_id=self._rid, depth=1, root=self._root(),
+                         root_run_id=self._ledger, depth=1, root=self._root(),
                          workspace="worktree" if role == "worker" else "read-only",
                          budget=Budget(steps=steps))
 
@@ -193,7 +197,7 @@ class WorkLoop:
         result = await run_child(
             self._settings, self._box, self._task_brief(role, brief, steps=6),
             store=self._store, approval_gate=self._gate, depth=1,
-            root_run_id=self._rid,
+            root_run_id=self._ledger,
         )
         return _untrusted(role, result.summary)
 
@@ -201,7 +205,7 @@ class WorkLoop:
         results = await run_children(
             self._settings, self._box, briefs, role=role, parent_run_id=self._rid,
             store=self._store, max_steps=6, approval_gate=self._gate,
-            depth=1, root_run_id=self._rid, root=self._root(),
+            depth=1, root_run_id=self._ledger, root=self._root(),
         )
         return "\n\n".join(_untrusted(role, result.summary) for result in results)
 
@@ -218,7 +222,7 @@ class WorkLoop:
         result = await run_worker(
             self._settings, self._box, self._task_brief("worker", brief, steps=12),
             repo, store=self._store, approval_gate=self._gate, depth=1,
-            root_run_id=self._rid,
+            root_run_id=self._ledger,
         )
         if result.commit:
             self._commits.append(result.commit)
@@ -233,7 +237,7 @@ class WorkLoop:
         results = await run_workers(
             self._settings, self._box, briefs, repo, parent_run_id=self._rid,
             store=self._store, max_steps=12, approval_gate=self._gate,
-            depth=1, root_run_id=self._rid,
+            depth=1, root_run_id=self._ledger,
         )
         parts = []
         for index, result in enumerate(results, 1):
@@ -262,10 +266,12 @@ class WorkLoop:
         provider, model = role_llm(self._settings, "orchestrator")
         root = self._rid
         if self._store is not None:
-            self._store.ensure_root(root, steps=max(1, self._brief.budget.steps), runs=8)
+            self._store.ensure_root(
+                self._ledger, steps=max(1, self._brief.budget.steps), runs=8)
             self._store.start(Run(
                 run_id=root, role="orchestrator", parent_run_id=self._parent,
-                root_run_id=root, depth=0, workspace="read-only",
+                root_run_id=self._ledger, depth=0, workspace="read-only",
+                brief=self._brief.to_dict(), resumed_from=self._resumed_from,
                 model_identity=_identity(self._settings, provider, model),
             ))
         task = asyncio.current_task()

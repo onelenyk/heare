@@ -49,7 +49,8 @@
 }
 
 .run-partial,
-.run-stopped {
+.run-stopped,
+.run-interrupted {
   color: var(--warn);
   border-color: var(--warn);
 }

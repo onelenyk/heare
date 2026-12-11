@@ -19,7 +19,7 @@ from typing import Any
 
 logger = logging.getLogger("heare.runs")
 
-TERMINAL = frozenset({"done", "failed", "stopped", "partial"})
+TERMINAL = frozenset({"done", "failed", "stopped", "partial", "interrupted"})
 
 
 @dataclass
@@ -30,6 +30,8 @@ class Run:
     root_run_id: str = ""
     depth: int = 0
     fingerprint: str = ""
+    brief: dict[str, Any] = field(default_factory=dict)
+    resumed_from: str = ""
     executor: str = "native"
     task_id: str = ""
     state: str = "running"
@@ -52,6 +54,8 @@ def _run(payload: str) -> Run:
     data.setdefault("root_run_id", data.get("parent_run_id") or data["run_id"])
     data.setdefault("depth", 0)
     data.setdefault("fingerprint", "")
+    data.setdefault("brief", {})
+    data.setdefault("resumed_from", "")
     return Run(**data)
 
 
@@ -160,6 +164,16 @@ class RunStore:
                 return run
         return None
 
+    def remaining(self, root: str) -> dict[str, int]:
+        """What a root's budget has left, for a resumed run."""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT steps_left, runs_left FROM ledger WHERE root_run_id=?", (root,)
+            ).fetchone()
+        if row is None:
+            return {}
+        return {"steps": int(row[0]), "runs": int(row[1])}
+
     def ensure_root(self, root: str, *, steps: int = 60, runs: int = 8) -> None:
         """Give a root run its one budget the first time a child asks."""
         with self._connect() as db:
@@ -180,7 +194,10 @@ class RunStore:
 
     def recover(self, *, stale_after: float = 120.0,
                 now: float | None = None) -> list[str]:
-        """Fail runs whose lease is older than ``stale_after``; return their ids."""
+        """Mark runs whose lease is stale as interrupted; return their ids.
+
+        Their brief is kept, so a WorkLoop can be started again from it.
+        """
         at = float(now if now is not None else time.time())
         cutoff = at - max(0.0, stale_after)
         failed: list[str] = []
@@ -192,7 +209,11 @@ class RunStore:
                 data = json.loads(payload)
                 if data.get("state") in TERMINAL:
                     continue
-                data["state"] = "failed"
+                data["state"] = "interrupted"
+                data["result"] = {
+                    "status": "interrupted",
+                    "summary": "The process stopped before this run finished.",
+                }
                 db.execute("UPDATE runs SET payload=? WHERE run_id=?",
                            (json.dumps(data, ensure_ascii=False), run_id))
                 failed.append(str(run_id))

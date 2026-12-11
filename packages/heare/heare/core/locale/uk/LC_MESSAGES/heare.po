@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 13:24+0200\n"
+"POT-Creation-Date: 2026-12-11 13:27+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -2526,6 +2526,9 @@ msgstr "у черзі"
 
 msgid "running"
 msgstr "виконується"
+
+msgid "interrupted"
+msgstr "перервано"
 
 msgid "partial"
 msgstr "частково"

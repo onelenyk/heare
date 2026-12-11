@@ -24,6 +24,7 @@ _STATES = {
     "done": N_("done"),
     "failed": N_("failed"),
     "stopped": N_("stopped"),
+    "interrupted": N_("interrupted"),
     "partial": N_("partial"),
 }
 _DEPTH = 3

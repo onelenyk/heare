@@ -350,6 +350,7 @@ class Brain:
             wait_work=self._wait_work,
             stop_work=self._stop_work,
             steer_work=self._steer_work,
+            resume_work=self._resume_work,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)
@@ -495,6 +496,43 @@ class Brain:
             return f"{run} is not running."
         loop.steer(text)
         return "Steering queued; the orchestrator sees it before its next step."
+
+    async def _resume_work(self, run: str) -> str:
+        from heare.reactive.agent.contracts import TaskBrief
+        from heare.reactive.agent.work import WorkLoop
+
+        store = self._run_store()
+        record = store.get(run)
+        if record is None:
+            return f"No work named {run}."
+        if record.state == "running":
+            return f"{run} is still running."
+        if record.role != "orchestrator" or record.state != "interrupted" or not record.brief:
+            return f"{run} is not an interrupted orchestrator with a brief."
+        brief = TaskBrief.from_dict(record.brief)
+        ledger = record.root_run_id or run
+        left = store.remaining(ledger).get("steps")
+        if left:
+            brief.budget.steps = max(1, min(brief.budget.steps, left))
+        brief.root_run_id = ledger
+        brief.parent_run_id = record.parent_run_id or self._chat.current_run_id
+        loop = WorkLoop(
+            self.settings, self._toolbox, brief,
+            store=store, parent_run_id=brief.parent_run_id,
+            resumed_from=run, ledger_root=ledger,
+            approval_gate=self._child_gate, spawn_approval=self._allow_workers,
+        )
+        task = asyncio.create_task(loop.run(), name=f"work:{loop.run_id}")
+        self._works[loop.run_id] = task
+        self._work_loops[loop.run_id] = loop
+
+        def _finished(_done: asyncio.Task) -> None:
+            self._works.pop(loop.run_id, None)
+            self._work_loops.pop(loop.run_id, None)
+
+        task.add_done_callback(_finished)
+        result = await task
+        return result.summary
 
     async def _stop_work(self, run: str) -> str:
         from heare.reactive.agent.run_tree import stop_run

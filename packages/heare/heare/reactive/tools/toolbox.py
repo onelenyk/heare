@@ -74,6 +74,7 @@ class Toolbox:
         wait_work: Callable[[str, float], Awaitable[str]] | None = None,
         stop_work: Callable[[str], Awaitable[str]] | None = None,
         steer_work: Callable[[str, str], Awaitable[str]] | None = None,
+        resume_work: Callable[[str], Awaitable[str]] | None = None,
     ) -> None:
         self._bodies = bodies
         self._memory_tool = (
@@ -102,6 +103,7 @@ class Toolbox:
             wait_work=wait_work,
             stop_work=stop_work,
             steer_work=steer_work,
+            resume_work=resume_work,
         )
         self._body_effects: dict[str, str] = {}
         self._body_tiers: dict[str, str] = {}

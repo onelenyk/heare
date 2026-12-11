@@ -44,6 +44,15 @@ async def _steer(arguments: dict, ctx: ToolContext) -> str:
     return await ctx.steer_work(run, text)
 
 
+async def _resume(arguments: dict, ctx: ToolContext) -> str:
+    run = str(arguments.get("run") or "").strip()
+    if not run:
+        return "Failed: name the interrupted work."
+    if ctx.resume_work is None:
+        return "Failed: resuming work is not available here."
+    return await ctx.resume_work(run)
+
+
 async def _stop(arguments: dict, ctx: ToolContext) -> str:
     run = str(arguments.get("run") or "").strip()
     if not run:
@@ -107,6 +116,21 @@ TOOLS = (
             },
         },
         run=_steer,
+        read_only=False,
+    ),
+    ToolSpec(
+        name="resume_work",
+        description=(
+            "Start a WorkLoop again from the brief an interrupted run kept. "
+            "The old run stays as history; the new one names it in resumed_from."
+        ),
+        parameters={
+            "type": "object",
+            "required": ["run"],
+            "properties": {"run": {"type": "string",
+                                   "description": "The interrupted run id."}},
+        },
+        run=_resume,
         read_only=False,
     ),
     ToolSpec(
