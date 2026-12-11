@@ -165,17 +165,24 @@ def send(path: Path, destination: str | Path, *, home: Path | None = None) -> di
     digest = _sha(path)
     size = path.stat().st_size
     target = folder / path.name
-    if target.exists():
-        if (target.is_file() and target.stat().st_size == size
-                and _sha(target) == digest):
-            return {"name": target.name, "at": str(target), "size": size,
-                    "sha256": digest}
-        raise BackupError(
-            _("another backup already has that name there: {name}").format(name=path.name))
-    handle, name = tempfile.mkstemp(dir=folder, prefix=f".{path.name}.", suffix=".part")
-    os.close(handle)
-    partial = Path(name)
     try:
+        if target.exists():
+            if (target.is_file() and target.stat().st_size == size
+                    and _sha(target) == digest):
+                return {"name": target.name, "at": str(target), "size": size,
+                        "sha256": digest}
+            raise BackupError(
+                _("another backup already has that name there: {name}").format(name=path.name))
+    except BackupError:
+        raise
+    except OSError as exc:
+        raise BackupError(
+            _("the copy outside could not be read: {why}").format(why=exc)) from exc
+    partial: Path | None = None
+    try:
+        handle, name = tempfile.mkstemp(dir=folder, prefix=f".{path.name}.", suffix=".part")
+        os.close(handle)
+        partial = Path(name)
         shutil.copyfile(path, partial)
         try:
             partial.chmod(0o600)
@@ -185,8 +192,17 @@ def send(path: Path, destination: str | Path, *, home: Path | None = None) -> di
             raise BackupError(
                 _("the copy outside does not match the backup: {name}").format(name=path.name))
         os.replace(partial, target)
+    except BackupError:
+        raise
+    except OSError as exc:
+        raise BackupError(
+            _("the copy outside could not be written: {why}").format(why=exc)) from exc
     finally:
-        partial.unlink(missing_ok=True)
+        if partial is not None:
+            try:
+                partial.unlink(missing_ok=True)
+            except OSError:
+                pass
     return {"name": target.name, "at": str(target), "size": size, "sha256": digest}
 
 

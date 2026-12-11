@@ -6,7 +6,7 @@ import json
 import sys
 
 from heare import brain
-from heare.api import auth, notify
+from heare.api import auth, backup, notify
 from heare.config import Settings
 
 
@@ -27,6 +27,33 @@ def _run(monkeypatch, tmp_path, tokens, *args: str) -> int:
 
 def _stored(path) -> dict[str, str]:
     return json.loads(path.read_text())
+
+
+def test_backup_keeps_the_local_archive_when_the_outside_copy_fails(
+        tmp_path, monkeypatch, capsys):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    settings = Settings(path=tmp_path / "config.toml",
+                        backup_external_dir=str(outside))
+    made = tmp_path / "heare-20261211-120000.zip"
+    made.write_bytes(b"zip")
+    monkeypatch.setattr(brain, "Settings", lambda: settings)
+    monkeypatch.setattr(brain.layout, "settle", lambda *a, **k: None)
+    monkeypatch.setattr(brain.logs, "setup", lambda *a, **k: None)
+    monkeypatch.setattr(brain.backup, "make", lambda *a, **k: made)
+
+    def broken(*_args, **_kwargs):
+        raise backup.BackupError("the share went away")
+
+    monkeypatch.setattr(brain.backup, "send", broken)
+    monkeypatch.setattr(sys, "argv", ["heare-brain", "backup"])
+
+    assert brain.main() == 1
+
+    out, err = capsys.readouterr()
+    assert str(made) in out
+    assert "the share went away" in err
+    assert made.read_bytes() == b"zip"
 
 
 def test_unpair_revokes_only_the_named_machine(tmp_path, monkeypatch, capsys):

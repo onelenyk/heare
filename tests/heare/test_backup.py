@@ -213,6 +213,24 @@ def test_a_different_backup_with_the_same_name_is_not_overwritten(tmp_path):
     assert (outside / path.name).read_bytes() == b"older"
 
 
+def test_a_copy_that_fails_is_a_backup_error_and_leaves_no_partial(tmp_path, monkeypatch):
+    home = _home(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    path = backup.make(home)
+
+    def broken(*_args, **_kwargs):
+        raise OSError("the share went away")
+
+    monkeypatch.setattr(backup.shutil, "copyfile", broken)
+
+    with pytest.raises(backup.BackupError, match="не вдалося записати"):
+        backup.send(path, outside, home=home)
+
+    assert list(outside.iterdir()) == []
+    assert backup.check(path)["counts"]["facts"] == 2
+
+
 def test_a_restore_brings_back_what_was_and_keeps_what_it_replaced(tmp_path):
     home = _home(tmp_path)
     path = backup.make(home)

@@ -57,6 +57,7 @@ def test_the_sum_is_read_for_its_file_only():
 class _Settings:
     def __init__(self, feed):
         self.update_feed = feed
+        self.backup_external_dir = ""
 
 
 async def _feed(release_for, dmg=DMG, sums=None):
@@ -110,6 +111,32 @@ async def test_an_update_is_found_fetched_checked_backed_up_and_handed_over(tmp_
     # The new version, started by the app, says what brought it.
     after = Updates(_Settings(""), "0.2.0", home, arch="arm64")
     assert after.state["state"] == "updated" and after.state["previous"] == "0.1.0"
+
+
+async def test_a_failed_external_copy_does_not_cancel_the_update(tmp_path, monkeypatch):
+    monkeypatch.setenv("HEARE_PARENT_PID", "1")
+    server = await _feed(lambda base: _release(base=base))
+    home = _home(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    settings = _Settings(f"{server.make_url('/latest')}")
+    settings.backup_external_dir = str(outside)
+
+    def broken(*_args, **_kwargs):
+        raise OSError("the share went away")
+
+    monkeypatch.setattr("heare.api.backup.shutil.copyfile", broken)
+    try:
+        updates = Updates(settings, "0.1.0", home, arch="arm64")
+        await updates.check()
+        done = await updates.install()
+    finally:
+        await server.close()
+
+    assert done["state"] == "installing" and done["version"] == "0.2.0"
+    assert list((home / "backups").glob("heare-*.zip")), "the local archive is still made"
+    assert (home / "cache" / "update" / "installing.json").is_file()
+    assert list(outside.iterdir()) == []
 
 
 async def test_a_dmg_that_does_not_match_its_sum_is_not_installed(tmp_path, monkeypatch):
