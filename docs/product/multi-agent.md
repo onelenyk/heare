@@ -419,8 +419,8 @@ O: spawn(tasks=[T1..Tn])
 |---|---|---|
 | **M0** | Orchestrator + `Run` + `TaskBrief`/`AgentResult` | **зроблено контракти й `RunStore`**: `contracts.py`, `run_store.py`; root/child tree, lease, recovery; один run без дітей. Оркестратор поки `Chat`/`AgentLoop`, не окремий `WorkLoop`. |
 | **M1** | Scout (read-only), 1 дитина | **scout/reviewer у `reactive/agent/subagent.py`**: дочірній `AgentLoop` з read-only view, secret-скан; `TaskBrief` і дочірній `Run` (M0) уже створюються в `run_child` |
-| **M2** | 2–3 паралельні read-only | **`scouts` tool зроблено**: `run_children` через `asyncio.gather`, 2–3 brief, спільний parent Run; speedup-метрика ще не знята |
-| **M3** | Reviewer panel (2 незалежні) | **`reviewers` tool зроблено**: дві незалежні read-only ролі (correctness / regressions), спільний parent Run; метрики findings/false-positive ще не зняті |
+| **M2** | 2–3 паралельні read-only | **`scouts` tool зроблено**; live-метрика `tests/eval/scout_metrics.py` (11 грудня 2026, `deepseek-v4-flash`): **3.17×** швидше послідовного, **0.96×** токенів, **3/3** відповідей точні |
+| **M3** | Reviewer panel (2 незалежні) | **`reviewers` tool зроблено**: дві незалежні read-only ролі (correctness / regressions), спільний parent Run; live-метрика `scout_metrics.py`: **3/3** висаджених дефектів названо у ≥2/3 семплів, **0/3** семплів чистого diff-у названо зламаним (keyword-score) |
 | **M4** | Worker у worktree + patch review | **`worker` tool зроблено**: writable child у `git worktree` з повним кодинг-набором (файли, `run`, `verify`); людина апрувить запуск, усередині worktree вільно, поза ним — знову питання; commit + patch у `AgentResult`; live-метрика `worker_metrics.py` — **5/5** патчів застосовуються й проходять тести |
 | **M5** | Обмежений swarm (map-reduce) | **`workers` tool зроблено**: 2–3 writable workers у різних worktree через `asyncio.gather`, один апрув на запуск; live-метрика — **2.9–3.8×** швидше при **1.0–1.33×** токенів; 3/3 патчі |
 

@@ -1,4 +1,4 @@
-.PHONY: help brain chat voice keeper test bench eval-route panel-preview panel-test panel-smoke panel-deploy coverage voice-coverage typecheck lint format check quality eval-review eval-judge eval-voice latency fact-e2e clean app live rollback releases release soak e2e-dist prompt i18n i18n-check
+.PHONY: help brain chat voice keeper test bench eval-route eval-scouts panel-preview panel-test panel-smoke panel-deploy coverage voice-coverage typecheck lint format check quality eval-review eval-judge eval-voice latency fact-e2e clean app live rollback releases release soak e2e-dist prompt i18n i18n-check
 
 help:
 	@echo "heare — the app (heare/), the tests (tests/heare/)"
@@ -20,6 +20,7 @@ help:
 	@echo "  make eval-review - live quality eval for the daily review (manual, paid)"
 	@echo "  make eval-judge - live quality eval for the judge of actions (manual, paid)"
 	@echo "  make eval-voice - live quality eval for the voice (manual, paid)"
+	@echo "  make eval-scouts - live metrics for the scout fan-out and reviewer panel (manual, paid)"
 	@echo "  make latency    - how long a voice turn takes, from the journal"
 	@echo "  make fact-e2e  - live fact loop end to end (manual, paid)"
 	@echo "  make clean     - caches and bytecode"
@@ -95,6 +96,9 @@ quality: check coverage typecheck voice-coverage
 
 # Not part of check: a real model, real keys, real cost. The quality gate
 # for the daily review prompt.
+eval-scouts:
+	uv run python tests/eval/scout_metrics.py
+
 eval-review:
 	uv run python scripts/review_eval.py
 
