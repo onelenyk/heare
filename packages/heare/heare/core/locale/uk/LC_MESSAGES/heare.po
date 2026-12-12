@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 13:27+0200\n"
+"POT-Creation-Date: 2026-12-12 21:11+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -409,6 +409,9 @@ msgstr "виконувати команди як виконавець"
 #, python-brace-format
 msgid "run commands as {n} workers"
 msgstr "виконувати команди ({n} виконавці)"
+
+msgid "Your input is needed."
+msgstr "Потрібна твоя відповідь."
 
 #, python-brace-format
 msgid "the brain is at {url}"
@@ -2394,6 +2397,27 @@ msgstr "Запамʼятовування"
 msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
 msgstr "Кожні 5 хвилин читає нове сказане і запамʼятовує факти про тебе."
 
+msgid "native runs here; omp runs in its own process."
+msgstr "native працює тут; omp — у власному процесі."
+
+msgid "coding executor"
+msgstr "кодинговий виконавець"
+
+msgid "native"
+msgstr "native"
+
+msgid "omp"
+msgstr "omp"
+
+msgid "the executor is «native» or «omp»"
+msgstr "виконавець — «native» або «omp»"
+
+msgid "Coding executor"
+msgstr "Кодинговий виконавець"
+
+msgid "Which engine runs the coding worker: this process or its own."
+msgstr "Який рушій ганяє кодингового робітника: цей процес чи власний."
+
 msgid "debug"
 msgstr "налагодження"
 
@@ -2616,9 +2640,6 @@ msgstr "Виконую: {verb}…"
 #, python-brace-format
 msgid "Permission required: {what}"
 msgstr "Потрібен дозвіл: {what}"
-
-msgid "Your input is needed."
-msgstr "Потрібна твоя відповідь."
 
 #, python-brace-format
 msgid "Access denied. Your Telegram ID: {id}"
