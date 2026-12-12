@@ -389,6 +389,9 @@ async def run_workers(
     store: RunStore | None = None,
     max_steps: int = 12,
     approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
+    ask: Callable[[str], Awaitable[dict | None]] | None = None,
+    steer: asyncio.Queue[str] | None = None,
+    follow_up: asyncio.Queue[str] | None = None,
     depth: int = 1,
     root_run_id: str = "",
     root: str = "",
@@ -404,6 +407,7 @@ async def run_workers(
                       root_run_id=root_run_id, depth=depth, root=root or repo,
                       workspace="worktree", budget=Budget(steps=max_steps)),
             repo, store=store, approval_gate=approval_gate,
+            ask=ask, steer=steer, follow_up=follow_up,
             depth=depth, root_run_id=root_run_id,
         )
         for goal in goals
@@ -591,6 +595,25 @@ async def _lease_pump(lease: "_Lease") -> None:
         lease.tick()
 
 
+async def _pump_control(worker: OmpWorker, steer: asyncio.Queue[str] | None,
+                        follow_up: asyncio.Queue[str] | None) -> None:
+    """Forward steer and follow-up to the live omp worker while it runs."""
+    while True:
+        if steer is not None:
+            try:
+                while True:
+                    worker.steer(steer.get_nowait())
+            except asyncio.QueueEmpty:
+                pass
+        if follow_up is not None:
+            try:
+                while True:
+                    worker.follow_up(follow_up.get_nowait())
+            except asyncio.QueueEmpty:
+                pass
+        await asyncio.sleep(0.05)
+
+
 async def run_worker(
     settings: Any,
     box: Any,
@@ -601,6 +624,8 @@ async def run_worker(
     run_id: str | None = None,
     approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
     ask: Callable[[str], Awaitable[dict | None]] | None = None,
+    steer: asyncio.Queue[str] | None = None,
+    follow_up: asyncio.Queue[str] | None = None,
     depth: int = 1,
     root_run_id: str = "",
 ) -> AgentResult:
@@ -644,6 +669,7 @@ async def run_worker(
             )
             await worker.start()
             pump = asyncio.create_task(_lease_pump(lease))
+            control = asyncio.create_task(_pump_control(worker, steer, follow_up))
             status: str | None = None
             try:
                 async for event in worker.events():
@@ -660,7 +686,8 @@ async def run_worker(
                         break
             finally:
                 pump.cancel()
-                await asyncio.gather(pump, return_exceptions=True)
+                control.cancel()
+                await asyncio.gather(pump, control, return_exceptions=True)
             if status != "completed":
                 raise ValueError(f"omp worker ended: {status}")
             text = ["The omp worker finished the task."]

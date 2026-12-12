@@ -117,6 +117,14 @@ class OmpWorker:
                     return
             if delta:
                 yield {"type": "delta", "text": "".join(delta)}
+        except asyncio.CancelledError:
+            proc = self._proc
+            if proc is not None and proc.stdin is not None and not proc.stdin.is_closing():
+                try:
+                    self._send({"type": "abort"})
+                except RuntimeError:
+                    pass
+            raise
         finally:
             await self._shutdown()
 

@@ -821,6 +821,38 @@ def test_worker_executor_defaults_to_native():
 
 
 @pytest.mark.asyncio
+async def test_steer_reaches_the_running_omp_worker():
+    import asyncio
+
+    from heare.reactive.agent.subagent import _pump_control
+
+    class _FakeOmp:
+        def __init__(self):
+            self.steered: list[str] = []
+            self.followed: list[str] = []
+
+        def steer(self, text):
+            self.steered.append(text)
+
+        def follow_up(self, text):
+            self.followed.append(text)
+
+    worker = _FakeOmp()
+    steer_q: asyncio.Queue[str] = asyncio.Queue()
+    follow_q: asyncio.Queue[str] = asyncio.Queue()
+    steer_q.put_nowait("focus beta.py")
+    follow_q.put_nowait("check the tests too")
+
+    task = asyncio.create_task(_pump_control(worker, steer_q, follow_q))
+    await asyncio.sleep(0.1)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    assert worker.steered == ["focus beta.py"]
+    assert worker.followed == ["check the tests too"]
+
+
+@pytest.mark.asyncio
 async def test_a_worker_can_hand_the_coding_to_omp(monkeypatch, tmp_path):
     import subprocess
     from types import SimpleNamespace

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -443,6 +444,17 @@ class Brain:
         )
         return result.summary
 
+    async def _ask_form(self, html: str) -> dict | None:
+        """Render an omp worker's form as a free-text question; return the answer.
+
+        The person answers by voice or text; the whole answer is handed back
+        under one key. A silent answer cancels the form (omp then decides).
+        """
+        text = re.sub(r"<[^>]+>", " ", html or "")
+        question = " ".join(text.split()) or _("Your input is needed.")
+        answer = str(await self.core.ask_skill_question("omp", 0, question) or "").strip()
+        return {"answer": answer} if answer else None
+
     async def _work(self, brief: str, repo: str, background: bool, steps: int) -> str:
         from heare.reactive.agent.contracts import Budget, MAX_ROOT_STEPS, TaskBrief
         from heare.reactive.agent.subagent import repo_path
@@ -461,6 +473,7 @@ class Brain:
                       budget=Budget(steps=min(MAX_ROOT_STEPS, max(4, int(steps))))),
             store=self._run_store(), parent_run_id=self._chat.current_run_id,
             approval_gate=self._child_gate, spawn_approval=self._allow_workers,
+            ask=getattr(self, "_ask_form", None),
         )
         task = asyncio.create_task(loop.run(), name=f"work:{loop.run_id}")
         self._works[loop.run_id] = task
@@ -528,6 +541,7 @@ class Brain:
             store=store, parent_run_id=brief.parent_run_id,
             resumed_from=run, ledger_root=ledger,
             approval_gate=self._child_gate, spawn_approval=self._allow_workers,
+            ask=getattr(self, "_ask_form", None),
         )
         task = asyncio.create_task(loop.run(), name=f"work:{loop.run_id}")
         self._works[loop.run_id] = task

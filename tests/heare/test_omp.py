@@ -6,6 +6,7 @@ omp binary, no network, no key leaves this process.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from contextlib import aclosing
@@ -20,11 +21,17 @@ import json, os, sys
 
 marker = os.environ.get("FAKE_MARKER")
 records = os.environ.get("FAKE_RECORDS")
+abort_marker = os.environ.get("FAKE_ABORT")
 no_form = os.environ.get("FAKE_NO_FORM") == "1"
 
 def emit(obj):
     sys.stdout.write(json.dumps(obj) + "\\n")
     sys.stdout.flush()
+
+def record_abort():
+    if abort_marker:
+        with open(abort_marker, "w") as f:
+            f.write("abort")
 
 emit({"type": "ready"})
 
@@ -32,8 +39,13 @@ if no_form:
     emit({"type": "prompt_result", "id": "p1", "agentInvoked": True,
           "status": "completed", "sessionSettled": True})
     emit({"type": "session_settled"})
-    for _ in sys.stdin:
-        pass
+    for line in sys.stdin:
+        try:
+            frame = json.loads(line)
+        except Exception:
+            continue
+        if frame.get("type") == "abort":
+            record_abort()
     sys.exit(0)
 
 emit({"type": "extension_ui_request", "id": "ui_1", "method": "form",
@@ -51,6 +63,8 @@ for line in sys.stdin:
     t = frame.get("type")
     if t in ("steer", "follow_up", "abort"):
         seen.append(t)
+        if t == "abort":
+            record_abort()
         continue
     if t == "extension_ui_response":
         kind = "cancelled" if frame.get("cancelled") else "data"
@@ -140,6 +154,26 @@ async def test_run_returns_completed(fake_omp: Path, tmp_path: Path,
     monkeypatch.setenv("FAKE_NO_FORM", "1")
     worker = _worker(fake_omp, tmp_path)
     assert await worker.run() == "completed"
+
+
+async def test_cancel_sends_abort(fake_omp: Path, tmp_path: Path,
+                                  monkeypatch) -> None:
+    monkeypatch.setenv("FAKE_NO_FORM", "1")
+    abort_marker = tmp_path / "abort.txt"
+    monkeypatch.setenv("FAKE_ABORT", str(abort_marker))
+    worker = _worker(fake_omp, tmp_path)
+    await worker.start()
+
+    async def drain() -> None:
+        async for _ in worker.events():
+            pass
+
+    task = asyncio.create_task(drain())
+    await asyncio.sleep(0.1)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert abort_marker.read_text() == "abort"
 
 
 async def test_send_before_start_raises(tmp_path: Path) -> None:

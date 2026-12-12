@@ -173,6 +173,7 @@ class WorkLoop:
         ledger_root: str = "",
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
         spawn_approval: Callable[[int, str, str], Awaitable[bool]] | None = None,
+        ask: Callable[[str], Awaitable[dict | None]] | None = None,
     ) -> None:
         self._settings = settings
         self._box = box
@@ -188,15 +189,25 @@ class WorkLoop:
         self._ledger = ledger_root or self._rid
         self._gate = approval_gate
         self._spawn_approval = spawn_approval
+        self._ask = ask
         self._commits: list[str] = []
         self._worker_tasks: dict[str, asyncio.Task[Any]] = {}
         self._steers: deque[str] = deque()
+        self._steer_q: asyncio.Queue[str] = asyncio.Queue()
+        self._follow_up_q: asyncio.Queue[str] = asyncio.Queue()
 
     def steer(self, text: str) -> None:
-        """The person changed course; the loop sees it before its next step."""
+        """The person changed course; the loop and the running worker see it."""
         text = str(text or "").strip()
         if text:
             self._steers.append(text)
+            self._steer_q.put_nowait(text)
+
+    def follow_up(self, text: str) -> None:
+        """A follow-up for the running worker, without ending the turn."""
+        text = str(text or "").strip()
+        if text:
+            self._follow_up_q.put_nowait(text)
 
     async def _next_steer(self) -> str | None:
         if not self._steers:
@@ -249,7 +260,8 @@ class WorkLoop:
         self._worker_tasks[rid] = asyncio.create_task(run_worker(
             self._settings, self._box, self._task_brief("worker", brief, steps=12),
             repo, store=self._store, approval_gate=self._gate, depth=1,
-            root_run_id=self._ledger, run_id=rid,
+            root_run_id=self._ledger, run_id=rid, ask=self._ask,
+            steer=self._steer_q, follow_up=self._follow_up_q,
         ))
         return f"Started {rid}. Use wait to collect its result."
 
@@ -261,7 +273,8 @@ class WorkLoop:
         self._worker_tasks[rid] = asyncio.create_task(run_workers(
             self._settings, self._box, briefs, repo, parent_run_id=self._rid,
             store=self._store, max_steps=12, approval_gate=self._gate,
-            depth=1, root_run_id=self._ledger,
+            depth=1, root_run_id=self._ledger, ask=self._ask,
+            steer=self._steer_q, follow_up=self._follow_up_q,
         ))
         return f"Started {len(briefs)} workers as {rid}. Use wait to collect their results."
 

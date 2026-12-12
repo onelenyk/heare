@@ -172,6 +172,17 @@ async def test_a_worker_runs_in_the_background_and_wait_collects_it(monkeypatch,
     assert loop._commits == ["abc123"]
 
 
+def test_steer_and_follow_up_reach_the_worker_queue():
+    loop = WorkLoop(_Settings(), _Box(),
+                    TaskBrief(role="orchestrator", goal="build"))
+    loop.steer("focus beta.py")
+    loop.follow_up("check the tests too")
+
+    assert loop._steer_q.get_nowait() == "focus beta.py"
+    assert loop._follow_up_q.get_nowait() == "check the tests too"
+    assert list(loop._steers) == ["focus beta.py"]
+
+
 @pytest.mark.asyncio
 async def test_the_orchestrator_plans_delegates_and_returns_one_answer(monkeypatch, tmp_path):
     calls = 0
