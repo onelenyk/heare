@@ -3,7 +3,7 @@
 The store is a control plane: it records each run's state, lease, usage and
 the child's compact ``AgentResult`` (summary, files, patch), never the model
 transcript or raw tool output. A run left ``running`` without a fresh lease
-is marked ``failed`` by recovery instead of being silently forgotten.
+is marked ``interrupted`` by recovery instead of being silently forgotten.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+from heare.reactive.agent.contracts import MAX_ROOT_RUNS, MAX_ROOT_STEPS
 
 logger = logging.getLogger("heare.runs")
 
@@ -174,12 +176,22 @@ class RunStore:
             return {}
         return {"steps": int(row[0]), "runs": int(row[1])}
 
-    def ensure_root(self, root: str, *, steps: int = 60, runs: int = 8) -> None:
-        """Give a root run its one budget the first time a child asks."""
+    def ensure_root(self, root: str, *, steps: int = MAX_ROOT_STEPS,
+                    runs: int = MAX_ROOT_RUNS) -> None:
+        """Give a root run its one budget the first time a child asks.
+
+        A root seeded before the ceiling existed may hold more; the second
+        write pulls it back to the ceiling without ever raising a healthy root.
+        """
         with self._connect() as db:
             db.execute(
                 "INSERT OR IGNORE INTO ledger(root_run_id, steps_left, runs_left) "
                 "VALUES (?,?,?)", (root, max(1, int(steps)), max(1, int(runs))),
+            )
+            db.execute(
+                "UPDATE ledger SET steps_left=MIN(steps_left, ?), "
+                "runs_left=MIN(runs_left, ?) WHERE root_run_id=?",
+                (MAX_ROOT_STEPS, MAX_ROOT_RUNS, root),
             )
 
     def reserve(self, root: str, steps: int) -> bool:

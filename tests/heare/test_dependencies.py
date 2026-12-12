@@ -76,7 +76,11 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # 2026: a child question times out instead of holding the one gate, and a
 # task-scoped yes ends with the turn that gave it. See Core.ask_child,
 # Core.ask_action and _turn_serial.
-CORE_LINES = 1622
+# +6 on 11 December 2026: more secret shapes — restricted paths gain
+# .npmrc/.pypirc/.git-credentials/id_ecdsa/id_dsa/.kube/kubeconfig, and
+# _SECRET_TEXT gains gsk_ keys and Telegram tokens, so a result that prints a
+# credential is redacted. See forms._RESTRICTED and forms._SECRET_TEXT.
+CORE_LINES = 1628
 
 
 def _imports(path: Path) -> set[str]:

@@ -721,6 +721,20 @@ def test_ordinary_paths_are_not_restricted(detail):
     assert restricted(detail) is False
 
 
+def test_new_secret_paths_and_shapes_are_caught():
+    from heare.core.forms import _SECRET_TEXT
+
+    for detail in ("cat ~/.npmrc", "cat ~/.pypirc", "cat ~/.git-credentials",
+                   "cat ~/.ssh/id_ecdsa", "cat ~/.ssh/id_dsa",
+                   "cat ~/.kube/config", "cat kubeconfig"):
+        assert restricted(detail), detail
+
+    assert _SECRET_TEXT.search("GROQ_API_KEY=gsk_abcdefghijklmnopqrstuvwxyz0123456789")
+    assert _SECRET_TEXT.search("token gsk_abcdefghijklmnopqrstuvwxyz0123456789")
+    assert _SECRET_TEXT.search("TELEGRAM_BOT_TOKEN=123456789:AAbCdEfGhIjKlMnOpQrStUvWxYz")
+    assert not _SECRET_TEXT.search("ordinary text here")
+
+
 async def test_a_restricted_path_is_asked_even_with_a_grant_and_never_kept():
     room = await open_room()
     task = Task(id=1, request="read the key", executor="omp")

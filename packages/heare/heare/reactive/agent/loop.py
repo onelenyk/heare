@@ -60,16 +60,16 @@ def is_coding_tool(name: str) -> bool:
 
 def _is_approved(decision: Any) -> bool:
     """Interpret a human-in-the-loop resume decision across voice/text channels."""
+    if isinstance(decision, dict):
+        decision = decision.get("approved", decision.get("allow"))
     if isinstance(decision, bool):
         return decision
-    if isinstance(decision, dict):
-        if "approved" in decision:
-            return bool(decision["approved"])
-        if "allow" in decision:
-            return bool(decision["allow"])
     text = str(decision or "").strip()
-    if text.lower() in {"yes", "y", "ok", "true", "allow", "approve"}:
+    low = text.lower()
+    if low in {"yes", "y", "ok", "true", "allow", "approve"}:
         return True
+    if low in {"no", "n", "false", "deny", "reject"}:
+        return False
     from heare.reactive.agent.language import en, uk
 
     return bool(uk.consent(text) or en.consent(text))

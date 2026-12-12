@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from heare.reactive.tools.spec import ToolContext, ToolSpec
 
+# The tools part may not import the agent part where the budget contract lives
+# (heare.reactive.agent.contracts.MAX_ROOT_STEPS); mirror that ceiling here.
+_MAX_ROOT_STEPS = 60
+
 
 async def _work(arguments: dict, ctx: ToolContext) -> str:
     brief = str(arguments.get("brief") or arguments.get("task") or "").strip()
@@ -15,7 +19,7 @@ async def _work(arguments: dict, ctx: ToolContext) -> str:
     if ctx.work is None:
         return "Failed: a WorkLoop is not available here."
     try:
-        count = min(60, max(4, int(steps)))
+        count = min(_MAX_ROOT_STEPS, max(4, int(steps)))
     except (TypeError, ValueError):
         count = 24
     return await ctx.work(brief, repo, background, count)
@@ -79,7 +83,7 @@ TOOLS = (
                 "repo": {"type": "string", "description": "Repository path, when the task changes code."},
                 "background": {"type": "boolean",
                                "description": "Return a run id now instead of waiting."},
-                "steps": {"type": "integer", "minimum": 4, "maximum": 60,
+                "steps": {"type": "integer", "minimum": 4, "maximum": _MAX_ROOT_STEPS,
                           "description": "Step budget for the orchestrator (default 24, at most 60)."},
             },
         },

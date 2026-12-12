@@ -9,6 +9,12 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+# The one budget a root run may hold: a WorkLoop's tree ceiling. The work tool
+# and resume clamp to it, and the ledger never seeds more, so a run cannot
+# outspend it however it is constructed.
+MAX_ROOT_STEPS = 60
+MAX_ROOT_RUNS = 8
+
 
 @dataclass
 class Budget:

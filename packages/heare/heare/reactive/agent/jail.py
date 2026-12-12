@@ -61,12 +61,10 @@ def root_args(root: Path, args: dict[str, Any], skill: str) -> dict[str, Any]:
     place gets the root instead of the home folder.
     """
     out = dict(args)
-    seen = False
     for key in PATH_KEYS:
         if out.get(key):
             out[key] = str(check(root, out[key]))
-            seen = True
     key = default_key(skill)
-    if not seen and key:
+    if key and not out.get(key):
         out[key] = str(root)
     return out

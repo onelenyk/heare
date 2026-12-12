@@ -163,8 +163,7 @@ depth: 0 | 1 | 2
 role: orchestrator | scout | reviewer | worker
 executor: native | omp
 task_id
-state: queued | running | waiting_approval | finishing |
-       done | failed | stopped | partial
+state: running | done | failed | stopped | partial | interrupted
 workspace: none | read-only | worktree
 session
 lease / heartbeat
@@ -181,7 +180,8 @@ changes: [{file, additions, deletions}]
 - один `run_id` — один вузол;
 - `parent_run_id` утворює дерево без циклів;
 - `state` змінюється лише виконавцем і лише вперед; єдиний виняток —
-  control-plane recovery: run без живого lease після рестарту стає `failed`;
+  control-plane recovery: run без живого lease після рестарту стає
+  `interrupted`;
 - `result` пише лише виконавець;
 - батько не переписує результат дитини, а лише додає синтез;
 - `lease`/`heartbeat` є частиною контракту, не пізньою оптимізацією.
@@ -218,30 +218,27 @@ Worker пише й запускає перевірки сам: людина од
 
 ```mermaid
 stateDiagram-v2
-  [*] --> queued
-  queued --> running: scheduler
-  running --> waiting_approval: needs permission
-  waiting_approval --> running: allowed
-  waiting_approval --> stopped: denied
-  running --> finishing: result ready
-  finishing --> done: committed
-  running --> partial: budget/time
+  [*] --> running
+  running --> done: result ready
   running --> failed: error
-  running --> stopped: parent stop
-  partial --> done: parent accepts
-  partial --> stopped: parent declines
-  failed --> [*]
+  running --> stopped: parent stop / cancel
+  running --> partial: budget/time
+  running --> interrupted: stale lease (recovery)
   done --> [*]
+  failed --> [*]
   stopped --> [*]
+  partial --> [*]
+  interrupted --> [*]
 ```
 
-- **queued** — створений, чекає слот.
 - **running** — працює; події летять батькові.
-- **waiting_approval** — потрібен дозвіл; батько питає людину.
-- **finishing** — результат готовий, але ще не прийнятий.
-- **partial** — бюджет/час вичерпано; це **не термінальний** стан, поки
-  батько не прийме (`done`) або не відхилить.
-- **done/failed/stopped** — термінальні.
+- **done/failed/stopped/partial/interrupted** — термінальні. `partial` —
+  частковий результат (наприклад, дублікат brief уже виконується);
+  `interrupted` — залишено без живого lease після рестарту, brief збережено
+  для `resume`.
+- `queued`/`waiting_approval`/`finishing` — **заплановані**, поки не
+  випромінюються: run стартує одразу в `running`, а дозвіл тримає сам хід, а
+  не стан run-а.
 
 Скасування батька каскадно скасовує дітей. Скасування дитини не чіпає
 батька.
@@ -361,7 +358,7 @@ O: spawn(tasks=[T1..Tn])
 - **Повтор**: лише ідемпотентні read-задачі; write — без авто-повтору.
 - **Скасування**: дерево; `stop(parent)` → `stop(children)`.
 - **Lease/heartbeat**: кожен run має lease; після рестарту не-термінальний
-  run без живого lease стає `failed` (це дозволений control-plane перехід),
+  run без живого lease стає `interrupted` (це дозволений control-plane перехід),
   а не вічний `running`.
 - **Дедуплікація**: ключ = brief hash + scope + workspace fingerprint (HEAD,
   dirty state, версії артефактів). Повторний spawn повертає наявний лише

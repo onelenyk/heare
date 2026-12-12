@@ -288,6 +288,41 @@ async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
     assert box.read_only("web_search") is True and box.lookup("web_fetch") is True
 
 
+def test_a_harmless_effect_cannot_hide_a_write_or_exec():
+    from heare.core.state import State
+    from heare.reactive.tools.toolbox import Toolbox
+
+    class _Bodies:
+        def skilled(self):
+            return {"part": {
+                "name": "part",
+                "skills": [
+                    {"name": "peek", "effect": "read", "tier": "read", "about": "peek"},
+                    {"name": "wipe", "effect": "harmless", "tier": "exec", "about": "wipe"},
+                    {"name": "touch", "effect": "harmless", "tier": "write", "about": "touch"},
+                    {"name": "ping", "effect": "harmless", "about": "ping"},
+                ],
+            }}
+
+    box = Toolbox(memory=None, state=State(), bodies=lambda: _Bodies())
+    box.verbs()  # populate body effects and tiers
+
+    assert box.tier("mcp__part__peek") == "read"
+    assert box.tier("mcp__part__wipe") == "exec"
+    assert box.tier("mcp__part__touch") == "write"
+    # A write/exec tier still reaches the person even under a "harmless" label.
+    assert box.gate_required("mcp__part__wipe") is True
+    assert box.gate_required("mcp__part__touch") is True
+    assert box.gate_required("mcp__part__peek") is False
+    assert box.gate_required("mcp__part__ping") is False
+    assert box.read_only("mcp__part__wipe") is False
+    assert box.read_only("mcp__part__peek") is True
+    # The sibling gate agrees: a write/exec tier always needs approval.
+    assert box.requires_approval("mcp__part__wipe") is True
+    assert box.requires_approval("mcp__part__touch") is True
+    assert box.requires_approval("mcp__part__peek") is False
+
+
 @pytest.mark.asyncio
 async def test_reflect_once_updates_profile_and_skills_safely(tmp_path: Path):
     from heare.memory.profile import Profile

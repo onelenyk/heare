@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
+from heare.reactive.agent.contracts import (
+    AgentResult,
+    Budget,
+    MAX_ROOT_RUNS,
+    MAX_ROOT_STEPS,
+    TaskBrief,
+)
 from heare.reactive.agent.run_store import Run, RunStore
 
 
@@ -37,6 +43,13 @@ def test_recovery_interrupts_a_run_whose_lease_is_stale(tmp_path):
     assert failed == ["root"]
     assert store.get("root").state == "interrupted"
     assert store.get("live").state == "running"
+
+
+def test_a_root_never_seeds_more_than_the_ceiling(tmp_path):
+    store = RunStore(tmp_path / "runs.sqlite")
+    store.ensure_root("huge", steps=10**6, runs=10**6)
+
+    assert store.remaining("huge") == {"steps": MAX_ROOT_STEPS, "runs": MAX_ROOT_RUNS}
 
 
 def test_git_changes_ignore_caches_and_bytecode(tmp_path):

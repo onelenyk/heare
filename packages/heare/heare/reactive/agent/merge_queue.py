@@ -32,12 +32,14 @@ _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 _ALWAYS_HUMAN = (
     ".github/",
     ".gitattributes",
+    ".gitlab-ci.yml",
     ".gitmodules",
     "docker/",
     "scripts/live.py",
     "scripts/release.py",
     "Makefile",
     "Dockerfile",
+    "Jenkinsfile",
     "pyproject.toml",
     "package.json",
     "package-lock.json",
@@ -54,6 +56,19 @@ _SAFE_ENV = {
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_TERMINAL_PROMPT": "0",
 }
+# What a git call or the merge check may carry: a terminal's world, never the
+# service's own keys. The check runs the worker's committed code, so every
+# credential in the process env would be a channel out.
+_RUN_ENV = ("HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "TERM",
+            "PATH", "SHELL", "SSH_AUTH_SOCK")
+
+
+def _safe_env() -> dict[str, str]:
+    env = {name: os.environ[name] for name in _RUN_ENV if name in os.environ}
+    env.setdefault("HOME", str(Path.home()))
+    env.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+    env.update(_SAFE_ENV)
+    return env
 
 
 @dataclass
@@ -104,22 +119,24 @@ class MergeGate:
         self._safe_config = self._filter_overrides()
 
     def _filter_overrides(self) -> tuple[str, ...]:
-        """Neutralise every local clean/smudge/process filter.
+        """Neutralise every local clean/smudge/process filter and every merge
+        driver or textconv.
 
         A worker can write the shared .git/config. The merge commit must not
-        run that worker's code while checking out files."""
+        run that worker's code while checking out files or merging them."""
         found = subprocess.run(
             ["git", "-C", str(self.repo), "config", "--local", "--get-regexp",
-             r"^filter\..*\.(smudge|clean|process|required)$"],
+             r"^(filter\..*\.(smudge|clean|process|required)"
+             r"|merge\..*\.driver|diff\..*\.textconv)$"],
             capture_output=True, text=True, timeout=30,
-            env={**os.environ, **_SAFE_ENV},
+            env=_safe_env(),
         )
         flags: list[str] = []
         for line in found.stdout.splitlines():
             key = line.split(maxsplit=1)[0] if line.strip() else ""
             if key.endswith(".required"):
                 flags.extend(["-c", f"{key}=false"])
-            elif key.endswith(".process"):
+            elif key.endswith((".process", ".driver", ".textconv")):
                 flags.extend(["-c", f"{key}="])
             elif key.endswith((".smudge", ".clean")):
                 flags.extend(["-c", f"{key}=cat"])
@@ -130,7 +147,7 @@ class MergeGate:
             ["git", "-C", str(cwd), "-c", "core.hooksPath=/dev/null",
              "-c", "core.fsmonitor=false", *self._safe_config, *args],
             capture_output=True, text=True, timeout=30,
-            env={**os.environ, **_SAFE_ENV},
+            env=_safe_env(),
         )
 
     def _checked_out(self) -> str:
@@ -236,7 +253,7 @@ class MergeGate:
             checked_run = subprocess.run(
                 self.check, shell=True, cwd=tree, capture_output=True, text=True,
                 timeout=self.timeout,
-                env={**os.environ, **_SAFE_ENV,
+                env={**_safe_env(),
                      "GIT_CONFIG_COUNT": "1",
                      "GIT_CONFIG_KEY_0": "core.hooksPath",
                      "GIT_CONFIG_VALUE_0": "/dev/null"},

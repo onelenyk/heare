@@ -321,6 +321,15 @@ def test_coding_tool_detector_accepts_namespaced_and_plain_names():
         assert not is_coding_tool(name), name
 
 
+def test_approval_decision_strings_are_not_truthy():
+    from heare.reactive.agent.loop import _is_approved
+
+    assert _is_approved({"approved": "false"}) is False
+    assert _is_approved({"allow": "no"}) is False
+    assert _is_approved({"approved": True}) is True
+    assert _is_approved({"approved": "yes"}) is True
+
+
 class _WorkTools:
     def __init__(self, names: set[str]) -> None:
         self._names = names

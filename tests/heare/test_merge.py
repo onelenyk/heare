@@ -215,6 +215,67 @@ def test_build_and_agent_configuration_files_wait_for_the_person(tmp_path):
         assert _release(repo) == before
 
 
+def test_a_gitlab_ci_or_jenkinsfile_waits_for_the_person(tmp_path):
+    repo = _repo(tmp_path)
+    before = _release(repo)
+    for path, content in (
+        (".gitlab-ci.yml", "deploy:\n  script: true\n"),
+        ("Jenkinsfile", "pipeline { agent any; stages { stage('x') { steps { true } } } }\n"),
+    ):
+        sha = _feature(tmp_path, repo, path=path, content=content)
+        result = MergeGate(repo, "release", "true").attempt(sha)
+        assert result.status == "human", path
+        assert _release(repo) == before
+
+
+def test_a_worker_merge_driver_does_not_run_during_the_gate(tmp_path):
+    repo = _repo(tmp_path)
+    marker = tmp_path / "driver-ran"
+    # A worker-controlled merge driver for *.x in the shared config.
+    _git(repo, "config", "merge.evil.driver", f"sh -c 'touch {marker}; exit 0'")
+
+    # data.x exists on the base, and *.x is routed to the evil driver.
+    (repo / "data.x").write_text("base\n")
+    (repo / ".gitattributes").write_text("*.x merge=evil\n")
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+         "commit", "-q", "-m", "base x")
+    base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+
+    # A feature that edits data.x.
+    tree = tmp_path / "feature-tree"
+    _git(repo, "worktree", "add", "-q", "-b", "feature", str(tree), base)
+    (tree / "data.x").write_text("feature\n")
+    _git(tree, "add", "-A")
+    _git(tree, "-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+         "commit", "-q", "-m", "feature x")
+    sha = _git(tree, "rev-parse", "HEAD").stdout.strip()
+    _git(repo, "worktree", "remove", "--force", str(tree))
+
+    # The release side edits data.x too, so the merge must join the two.
+    (repo / "data.x").write_text("release\n")
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+         "commit", "-q", "-m", "release x")
+    _git(repo, "update-ref", "refs/heads/release",
+         _git(repo, "rev-parse", "HEAD").stdout.strip())
+
+    MergeGate(repo, "release", "true").attempt(sha)
+
+    assert not marker.exists()
+
+
+def test_a_worker_merge_driver_and_textconv_are_disabled(tmp_path):
+    repo = _repo(tmp_path)
+    _git(repo, "config", "merge.evil.driver", "sh -c 'touch marker'")
+    _git(repo, "config", "diff.bin.textconv", "cat")
+
+    overrides = MergeGate(repo, "trunk", "true")._filter_overrides()
+
+    assert "merge.evil.driver=" in overrides
+    assert "diff.bin.textconv=" in overrides
+
+
 def test_a_worker_hook_does_not_run_during_the_merge(tmp_path):
     repo = _repo(tmp_path)
     sha = _feature(tmp_path, repo)
@@ -246,6 +307,22 @@ def test_a_worker_filter_does_not_run_during_the_merge(tmp_path):
 
     assert result.status == "merged"
     assert not marker.exists()
+
+
+def test_the_check_cannot_see_the_service_environment(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    sha = _feature(tmp_path, repo)
+    marker = tmp_path / "leaked.txt"
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-secret-value")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "12345:abcdef")
+
+    result = MergeGate(
+        repo, "release",
+        f'printenv DEEPSEEK_API_KEY TELEGRAM_BOT_TOKEN > "{marker}" 2>/dev/null || true',
+    ).attempt(sha)
+
+    assert result.status == "merged"
+    assert marker.read_text().strip() == ""
 
 
 def test_rollback_refuses_a_previous_that_is_not_the_merge_parent(tmp_path):

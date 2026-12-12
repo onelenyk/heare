@@ -444,7 +444,7 @@ class Brain:
         return result.summary
 
     async def _work(self, brief: str, repo: str, background: bool, steps: int) -> str:
-        from heare.reactive.agent.contracts import Budget, TaskBrief
+        from heare.reactive.agent.contracts import Budget, MAX_ROOT_STEPS, TaskBrief
         from heare.reactive.agent.subagent import repo_path
         from heare.reactive.agent.work import WorkLoop
 
@@ -458,7 +458,7 @@ class Brain:
         loop = WorkLoop(
             self.settings, self._toolbox,
             TaskBrief(role="orchestrator", goal=brief, context=context, root=root,
-                      budget=Budget(steps=min(60, max(4, int(steps))))),
+                      budget=Budget(steps=min(MAX_ROOT_STEPS, max(4, int(steps))))),
             store=self._run_store(), parent_run_id=self._chat.current_run_id,
             approval_gate=self._child_gate, spawn_approval=self._allow_workers,
         )
@@ -498,7 +498,7 @@ class Brain:
         return "Steering queued; the orchestrator sees it before its next step."
 
     async def _resume_work(self, run: str) -> str:
-        from heare.reactive.agent.contracts import TaskBrief
+        from heare.reactive.agent.contracts import MAX_ROOT_STEPS, TaskBrief
         from heare.reactive.agent.work import WorkLoop
 
         store = self._run_store()
@@ -511,11 +511,16 @@ class Brain:
             return f"{run} is not an interrupted orchestrator with a brief."
         brief = TaskBrief.from_dict(record.brief)
         ledger = record.root_run_id or run
-        left = store.remaining(ledger).get("steps")
-        if left:
-            brief.budget.steps = max(1, min(brief.budget.steps, left, 60))
+        remaining = store.remaining(ledger)
+        if remaining:
+            steps_left = remaining.get("steps", 0)
+            runs_left = remaining.get("runs", 0)
+            if steps_left <= 0 or runs_left <= 0:
+                return f"{run} has no budget left; start a new work run."
+            brief.budget.steps = max(1, min(brief.budget.steps, steps_left,
+                                            MAX_ROOT_STEPS))
         else:
-            brief.budget.steps = min(brief.budget.steps, 60)
+            brief.budget.steps = min(brief.budget.steps, MAX_ROOT_STEPS)
         brief.root_run_id = ledger
         brief.parent_run_id = record.parent_run_id or self._chat.current_run_id
         loop = WorkLoop(

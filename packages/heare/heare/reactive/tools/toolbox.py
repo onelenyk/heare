@@ -194,43 +194,39 @@ class Toolbox:
         return verbs
 
     def requires_approval(self, name: str) -> bool:
-        """Whether a tool needs approval_gate before running (acknowledging or change body skill)."""
-        return name in self.acknowledging() or self._body_effects.get(name) == "change"
+        """Whether a tool needs approval before running (acknowledging or a write/exec body skill)."""
+        return name in self.acknowledging() or self.tier(name) in ("write", "exec")
 
     def gate_required(self, name: str) -> bool:
         """Whether the brain's approval_gate asks before this tool runs.
 
-        The effect decides, not the part's label: a change or exec always
-        reaches the person. A part may not downgrade a write to a read or
-        silence it with ``approval: none``.
+        The tier decides, not the part's self-declared effect: a write or exec
+        always reaches the person. A part may not downgrade a write to a read
+        by labelling itself ``harmless`` — its own tier still names the action.
         """
         spec = _SPECS.get(name)
         if spec is not None and spec.consent:
             return True
-        effect = self._body_effects.get(name)
-        if effect == "exec":
-            return True
-        if effect == "change":
-            return True
-        if effect in {"read", "harmless"}:
-            return False
-        approval = self._body_approvals.get(name)
-        if approval in {"part", "none"}:
-            return False
-        if approval == "brain":
-            return True
-        return False
+        return self.tier(name) in ("write", "exec")
 
     def tier(self, name: str) -> str:
-        """What kind of action a body tool takes: ``read``, ``write``, or ``exec``."""
+        """What kind of action a body tool takes: ``read``, ``write``, or ``exec``.
+
+        The declared ``tier`` is the more specific admission; when it names a
+        write or exec, it overrides a ``read``/``harmless`` effect so a part
+        cannot downgrade its own action.
+        """
+        declared = self._body_tiers.get(name, "")
+        if declared in ("write", "exec"):
+            return declared
         effect = self._body_effects.get(name)
         if effect == "exec":
             return "exec"
         if effect == "change":
-            return "exec" if self._body_tiers.get(name) == "exec" else "write"
+            return "write"
         if effect == "read":
             return "read"
-        return self._body_tiers.get(name, "")
+        return ""
 
     async def cancel(self, task: Any) -> bool:
         """Ask the part that owns a task to stop it.
@@ -280,14 +276,12 @@ class Toolbox:
 
     def read_only(self, name: str) -> bool:
         spec = _SPECS.get(name)
-        return (
-            (spec is not None and spec.read_only)
-            or self._body_effects.get(name) in {"read", "harmless"}
-        )
+        if spec is not None and spec.read_only:
+            return True
+        return self.tier(name) == "read"
 
     def lookup(self, name: str) -> bool:
         spec = _SPECS.get(name)
-        return (
-            (spec is not None and spec.in_lookup)
-            or self._body_effects.get(name) in {"read", "harmless"}
-        )
+        if spec is not None and spec.in_lookup:
+            return True
+        return self.tier(name) == "read"

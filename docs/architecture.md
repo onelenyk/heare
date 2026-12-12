@@ -65,7 +65,7 @@
   - Не містить бізнес-логіки розмови чи промптів.
 
 - **Когнітивні контури (`brain.py`, `providers.py`, `mind.py`, `features/`, `sleep.py`):**
-  - **`reactive/`:** тонкий LangGraph-агент (`agent/` із 4 вузлами: `prepare -> model -> (tools -> model | finalize) -> END`, чекпоінтер `AsyncSqliteSaver`, стрімінг токенів із першого речення, `ttsr.py`, `judge.py`), каталог самоописних інструментів `Toolbox` (`tools/*.py` із `ToolSpec`: `memory`, `session_search`, `skills`, `schedule_wakeup`, `web`, `pin`, `plans`, `send_message`) та системний контекст (`prompt/`: `persona.py`, `body.py`). Модуль `heare.reactive.agent` ізольований від `proactive`, `tools`, `memory`, `prompt` і `api` — залежності передаються ззовні.
+  - **`reactive/`:** власний чистий Python-цикл `AgentLoop` (`agent/loop.py`: один хід `model -> tools -> model | finalize`, стрімінг токенів, `ttsr.py`), каталог самоописних інструментів `Toolbox` (`tools/*.py` із `ToolSpec`: `memory`, `session_search`, `skills`, `schedule_wakeup`, `web`, `pin`, `plans`, `send_message`), окремий оркестратор `WorkLoop` із субагентами (`agent/work.py`, `agent/subagent.py`, `agent/run_store.py`), та системний контекст (`prompt/`: `persona.py`, `body.py`). Модуль `heare.reactive.agent` ізольований від `proactive`, `tools`, `memory`, `prompt` і `api` — залежності передаються ззовні.
   - **`proactive/`:** робоча памʼять потягів і відкритих тем `Attention` (`attention.py`), двофазний пульс `Engine` (`engine.py`), детермінований шлюз `MergeGate` із першим полем вердикту `SILENT`/`SIGNAL` та захистом `epoch`/`cause_event_id` (`gate.py`), ризик-суддя `Critic` (`critic.py`), наміри й нагадування (`intent.py`, `store.py`).
   - **`sleep.py`:** фонова консолідація діалогів, щоденний огляд памʼяті та рефлексія.
 
