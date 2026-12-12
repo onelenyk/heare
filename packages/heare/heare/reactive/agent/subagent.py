@@ -1,17 +1,17 @@
 """Bounded children of the same AgentLoop: read-only scouts and workers.
 
 A scout or reviewer gets the read-only verbs of the same toolbox and never
-writes. A worker gets the file verbs only, jailed to a disposable git
-worktree, and never runs a command: without a person at the approval gate an
-exec tool would run unapproved, so verification stays with the parent. The
-parent sees one compressed answer (and, from a worker, its patch), not the
-child's log.
+writes. A worker gets the file and coding verbs, in a disposable git worktree,
+and may run commands only after the person approved the worker launch; a write
+or command outside the worktree asks again. The parent sees one compressed
+answer (and, from a worker, its patch), not the child's log.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -32,6 +32,7 @@ from heare.reactive.agent.jail import (
 )
 from heare.reactive.agent.llm import role_llm, resolve_llm
 from heare.reactive.agent.loop import AgentLoop
+from heare.reactive.agent.omp import OmpWorker
 from heare.reactive.agent.run_store import TERMINAL, Run, RunStore
 from heare.reactive.agent.run_tree import forget, register
 
@@ -501,9 +502,26 @@ class WorkspaceTools:
         return name in self._names()
 
 
+# A git call a worker makes: a terminal's world, never the service's own keys,
+# and no hooks — a worker can write the shared .git, and its commit must not
+# run that code.
+_GIT_ENV = ("HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "TERM",
+            "PATH", "SHELL", "SSH_AUTH_SOCK")
+
+
+def _git_env() -> dict[str, str]:
+    env = {name: os.environ[name] for name in _GIT_ENV if name in os.environ}
+    env.setdefault("HOME", str(Path.home()))
+    env.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+    env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"})
+    return env
+
+
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["git", "-C", str(cwd), *args], capture_output=True, text=True, timeout=30)
+        ["git", "-C", str(cwd), "-c", "core.hooksPath=/dev/null",
+         "-c", "core.fsmonitor=false", *args],
+        capture_output=True, text=True, timeout=30, env=_git_env())
 
 
 def repo_path(repo: str) -> Path:
@@ -561,6 +579,18 @@ def _diff_files(root: Path) -> list[dict[str, Any]]:
     return list(files.values())
 
 
+def _worker_executor(settings: Any) -> str:
+    """Which executor writes the worker's code: native (AgentLoop) or omp."""
+    return str(getattr(settings, "worker_executor", "") or "native").strip().lower()
+
+
+async def _lease_pump(lease: "_Lease") -> None:
+    """Keep a live drive's lease fresh while it waits on omp."""
+    while True:
+        await asyncio.sleep(1.0)
+        lease.tick()
+
+
 async def run_worker(
     settings: Any,
     box: Any,
@@ -570,6 +600,7 @@ async def run_worker(
     store: RunStore | None = None,
     run_id: str | None = None,
     approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
+    ask: Callable[[str], Awaitable[dict | None]] | None = None,
     depth: int = 1,
     root_run_id: str = "",
 ) -> AgentResult:
@@ -599,38 +630,70 @@ async def run_worker(
         if added.returncode != 0:
             raise ValueError((added.stderr or added.stdout).strip() or "git worktree add failed")
         created = True
-        tools = WorkspaceTools(box, worktree, approve=approval_gate)
-        verbs = [schema for schema, _run in tools.verbs().values()]
-        loop = AgentLoop(settings, tools=tools, provider=provider, model=model,
-                         max_cost=float(getattr(settings, "worker_cost_cap", 0.0) or 0.0),
-                         max_tool_steps=max(1, brief.budget.steps),
-                         max_work_steps=max(1, brief.budget.steps),
-                         approval_gate=approval_gate)
-        messages = [
-            {"role": "system", "content": (
-                "You are a worker in an isolated git worktree at "
-                f"{worktree}. Write, edit and run the project's checks there. "
-                "A write or command outside this worktree asks the person first. "
-                "Commit only your change and answer briefly."
-            )},
-            {"role": "user", "content": brief.prompt()},
-        ]
         text: list[str] = []
         usage = {"input": 0, "output": 0, "cost": 0.0}
         lease = _Lease(store, rid)
-        async for event in loop.run(
-            messages, verbs,
-            thread_id=f"worker:{rid}", session_id=f"worker:{rid}", session_epoch=0,
-            handoff_summary="", pinned_invariants=[],
-        ):
-            lease.tick()
-            if event.get("type") == "delta":
-                text.append(str(event.get("text") or ""))
-            elif event.get("type") == "usage":
-                usage["input"] += int(event.get("input_tokens") or 0)
-                usage["output"] += int(event.get("output_tokens") or 0)
-                if event.get("cost_usd") is not None:
-                    usage["cost"] += float(event.get("cost_usd") or 0.0)
+        if _worker_executor(settings) == "omp":
+            cfg = resolve_llm(settings, provider, model)
+            worker = OmpWorker(
+                brief.prompt(), worktree,
+                model=f"{cfg.provider}/{cfg.model}",
+                key_name=f"{cfg.provider.upper()}_API_KEY",
+                key=cfg.api_key,
+                ui=True,
+            )
+            await worker.start()
+            pump = asyncio.create_task(_lease_pump(lease))
+            status: str | None = None
+            try:
+                async for event in worker.events():
+                    kind = event.get("type")
+                    if kind == "form":
+                        data = await ask(event["html"]) if ask else None
+                        if data is not None:
+                            worker.answer_form(event["id"], data)
+                        else:
+                            worker.cancel_form(event["id"])
+                    elif kind == "result":
+                        status = str(event.get("status"))
+                    elif kind == "settled":
+                        break
+            finally:
+                pump.cancel()
+                await asyncio.gather(pump, return_exceptions=True)
+            if status != "completed":
+                raise ValueError(f"omp worker ended: {status}")
+            text = ["The omp worker finished the task."]
+        else:
+            tools = WorkspaceTools(box, worktree, approve=approval_gate)
+            verbs = [schema for schema, _run in tools.verbs().values()]
+            loop = AgentLoop(settings, tools=tools, provider=provider, model=model,
+                             max_cost=float(getattr(settings, "worker_cost_cap", 0.0) or 0.0),
+                             max_tool_steps=max(1, brief.budget.steps),
+                             max_work_steps=max(1, brief.budget.steps),
+                             approval_gate=approval_gate)
+            messages = [
+                {"role": "system", "content": (
+                    "You are a worker in an isolated git worktree at "
+                    f"{worktree}. Write, edit and run the project's checks there. "
+                    "A write or command outside this worktree asks the person first. "
+                    "Commit only your change and answer briefly."
+                )},
+                {"role": "user", "content": brief.prompt()},
+            ]
+            async for event in loop.run(
+                messages, verbs,
+                thread_id=f"worker:{rid}", session_id=f"worker:{rid}", session_epoch=0,
+                handoff_summary="", pinned_invariants=[],
+            ):
+                lease.tick()
+                if event.get("type") == "delta":
+                    text.append(str(event.get("text") or ""))
+                elif event.get("type") == "usage":
+                    usage["input"] += int(event.get("input_tokens") or 0)
+                    usage["output"] += int(event.get("output_tokens") or 0)
+                    if event.get("cost_usd") is not None:
+                        usage["cost"] += float(event.get("cost_usd") or 0.0)
         files = await asyncio.to_thread(_diff_files, worktree)
         patch = "".join(str(found.get("patch") or "") for found in files)
         commit = ""
@@ -657,6 +720,10 @@ async def run_worker(
             artifacts=[patch] if patch else [],
             usage=usage,
         )
+    except asyncio.CancelledError:
+        result = AgentResult(role=brief.role, status="stopped",
+                             summary="Stopped before the worker finished.")
+        raise
     except Exception as exc:  # noqa: BLE001 — a worker failure is a result
         result = AgentResult(role=brief.role, status="failed", summary=f"Failed: {exc}")
     finally:
@@ -664,6 +731,6 @@ async def run_worker(
             _git(source, "worktree", "remove", "--force", str(worktree))
         shutil.rmtree(root, ignore_errors=True)
         forget(rid)
-    if store is not None:
-        store.finish(rid, result.status, result.to_dict())
+        if store is not None:
+            store.finish(rid, result.status, result.to_dict())
     return result

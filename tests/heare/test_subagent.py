@@ -207,6 +207,57 @@ async def test_a_worker_writes_only_in_a_worktree_and_returns_a_patch(monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_a_cancelled_worker_records_stopped(monkeypatch, tmp_path):
+    import subprocess
+
+    from heare.reactive.agent.contracts import Budget, TaskBrief
+    from heare.reactive.agent.subagent import run_worker
+
+    class _Settings:
+        deepseek_api_key = "test"
+        llm_provider = "deepseek"
+
+    class _Box:
+        def verbs(self):
+            async def run(args: dict) -> str:
+                Path(str(args["path"])).write_text(str(args["content"]))
+                return "written"
+            return {"write_file": ({"type": "function", "function": {"name": "write_file"}}, run)}
+
+        def read_only(self, name: str) -> bool:
+            return False
+
+        def acknowledging(self) -> set[str]:
+            return set()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                  "commit", "-q", "-m", "seed"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        await asyncio.sleep(30)
+        yield {"type": "delta", "text": "late"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    store = RunStore(tmp_path / "runs.sqlite")
+    task = asyncio.create_task(run_worker(
+        _Settings(), _Box(),
+        TaskBrief(role="worker", goal="wait", budget=Budget(steps=4)),
+        str(repo), store=store, run_id="worker-cancel",
+    ))
+    while store.get("worker-cancel") is None:
+        await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert store.get("worker-cancel").state == "stopped"
+
+
+@pytest.mark.asyncio
 async def test_worker_fan_out_uses_one_worktree_per_child(monkeypatch, tmp_path):
     import subprocess
 
@@ -739,3 +790,180 @@ async def test_a_read_without_a_path_stays_in_the_root(tmp_path):
     assert await tools.verbs()["grep"][1]({}) == "ok"
     # The hand's own default is the home folder; here it is the root.
     assert seen[0]["path"] == str(tmp_path.resolve())
+
+
+def test_root_args_sets_the_skill_default_when_the_model_names_a_wrong_key(tmp_path):
+    from heare.reactive.agent.jail import root_args
+
+    # list_dir defaults to `path`, but the model named `cwd`: the re-rooted
+    # cwd must not stop `path` from being pinned to the root, or list_dir
+    # would fall back to the home folder.
+    got = root_args(tmp_path, {"cwd": "."}, "list_dir")
+    assert got["path"] == str(tmp_path.resolve())
+    assert got["cwd"] == str(tmp_path.resolve())
+
+
+def test_root_args_keeps_the_skill_key_when_the_model_supplied_it(tmp_path):
+    from heare.reactive.agent.jail import root_args
+
+    got = root_args(tmp_path, {"cwd": "sub"}, "run")
+    assert got["cwd"] == str((tmp_path / "sub").resolve())
+    assert "path" not in got
+
+
+def test_worker_executor_defaults_to_native():
+    from types import SimpleNamespace
+
+    from heare.reactive.agent.subagent import _worker_executor
+
+    assert _worker_executor(SimpleNamespace()) == "native"
+    assert _worker_executor(SimpleNamespace(worker_executor="omp")) == "omp"
+
+
+@pytest.mark.asyncio
+async def test_a_worker_can_hand_the_coding_to_omp(monkeypatch, tmp_path):
+    import subprocess
+    from types import SimpleNamespace
+
+    from heare.reactive.agent.contracts import TaskBrief
+    from heare.reactive.agent.subagent import run_worker
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "trunk"], cwd=repo, check=True)
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=E", "-c", "user.email=e@e",
+                    "commit", "-q", "-m", "seed"], cwd=repo, check=True)
+
+    class _FakeOmp:
+        def __init__(self, task, worktree, **kwargs):
+            self.worktree = worktree
+
+        async def start(self):
+            (self.worktree / "calc.py").write_text(
+                "def add(a, b):\n    return a + b\n")
+
+        async def events(self):
+            yield {"type": "result", "status": "completed"}
+            yield {"type": "settled"}
+
+    monkeypatch.setattr("heare.reactive.agent.subagent.OmpWorker", _FakeOmp)
+    settings = SimpleNamespace(worker_executor="omp", deepseek_api_key="test")
+
+    result = await run_worker(
+        settings, None,
+        TaskBrief(role="worker", goal="make add return the sum"),
+        str(repo),
+    )
+
+    assert result.status == "done"
+    assert result.commit
+    assert any(f["file"] == "calc.py" for f in result.files)
+
+
+@pytest.mark.asyncio
+async def test_a_worker_answers_an_omp_form(monkeypatch, tmp_path):
+    import subprocess
+    from types import SimpleNamespace
+
+    from heare.reactive.agent.contracts import TaskBrief
+    from heare.reactive.agent.subagent import run_worker
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "trunk"], cwd=repo, check=True)
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=E", "-c", "user.email=e@e",
+                    "commit", "-q", "-m", "seed"], cwd=repo, check=True)
+
+    calls = {"answers": [], "cancels": []}
+
+    class _FakeOmp:
+        def __init__(self, task, worktree, **kwargs):
+            pass
+
+        async def start(self):
+            pass
+
+        async def events(self):
+            yield {"type": "form", "id": "f1",
+                   "html": "<form><input name=choice></form>"}
+            yield {"type": "result", "status": "completed"}
+            yield {"type": "settled"}
+
+        def answer_form(self, form_id, data):
+            calls["answers"].append((form_id, data))
+
+        def cancel_form(self, form_id):
+            calls["cancels"].append(form_id)
+
+    monkeypatch.setattr("heare.reactive.agent.subagent.OmpWorker", _FakeOmp)
+    settings = SimpleNamespace(worker_executor="omp", deepseek_api_key="test")
+
+    async def ask(html):
+        assert html == "<form><input name=choice></form>"
+        return {"choice": "x"}
+
+    result = await run_worker(
+        settings, None,
+        TaskBrief(role="worker", goal="make add return the sum"),
+        str(repo),
+        ask=ask,
+    )
+
+    assert result.status == "done"
+    assert calls["answers"] == [("f1", {"choice": "x"})]
+    assert calls["cancels"] == []
+
+
+@pytest.mark.asyncio
+async def test_a_worker_cancels_an_omp_form_when_ask_is_absent(monkeypatch, tmp_path):
+    import subprocess
+    from types import SimpleNamespace
+
+    from heare.reactive.agent.contracts import TaskBrief
+    from heare.reactive.agent.subagent import run_worker
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "trunk"], cwd=repo, check=True)
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=E", "-c", "user.email=e@e",
+                    "commit", "-q", "-m", "seed"], cwd=repo, check=True)
+
+    calls = {"answers": [], "cancels": []}
+
+    class _FakeOmp:
+        def __init__(self, task, worktree, **kwargs):
+            pass
+
+        async def start(self):
+            pass
+
+        async def events(self):
+            yield {"type": "form", "id": "f1",
+                   "html": "<form><input name=choice></form>"}
+            yield {"type": "result", "status": "completed"}
+            yield {"type": "settled"}
+
+        def answer_form(self, form_id, data):
+            calls["answers"].append((form_id, data))
+
+        def cancel_form(self, form_id):
+            calls["cancels"].append(form_id)
+
+    monkeypatch.setattr("heare.reactive.agent.subagent.OmpWorker", _FakeOmp)
+    settings = SimpleNamespace(worker_executor="omp", deepseek_api_key="test")
+
+    result = await run_worker(
+        settings, None,
+        TaskBrief(role="worker", goal="make add return the sum"),
+        str(repo),
+    )
+
+    assert result.status == "done"
+    assert calls["answers"] == []
+    assert calls["cancels"] == ["f1"]

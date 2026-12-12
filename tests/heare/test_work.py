@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from heare.reactive.agent.contracts import Budget, TaskBrief
+from heare.reactive.agent.contracts import MAX_ROOT_STEPS, Budget, TaskBrief
 from heare.reactive.agent.run_store import Run, RunStore
 from heare.reactive.agent.work import WorkLoop, WorkTools
 
@@ -52,7 +52,7 @@ class _Settings:
 def _spawn():
     return {name: (lambda args, _name=name: _name)
             for name in ("subagent", "scouts", "reviewers", "worker", "workers",
-                         "plan", "step")}
+                         "wait", "plan", "step")}
 
 
 def test_work_tools_offer_plan_spawning_and_research(tmp_path):
@@ -139,6 +139,37 @@ def test_a_task_brief_carries_its_root():
     brief = TaskBrief(role="scout", goal="look", root="/repo")
     assert TaskBrief.from_dict(brief.to_dict()).root == "/repo"
     assert TaskBrief(role="scout", goal="look").root == ""
+
+
+def test_a_work_loop_caps_a_huge_budget_on_construction():
+    loop = WorkLoop(
+        _Settings(), _Box(),
+        TaskBrief(role="orchestrator", goal="big", budget=Budget(steps=10**9)),
+    )
+
+    assert loop._brief.budget.steps == MAX_ROOT_STEPS
+
+
+@pytest.mark.asyncio
+async def test_a_worker_runs_in_the_background_and_wait_collects_it(monkeypatch, tmp_path):
+    from heare.reactive.agent.contracts import AgentResult
+
+    async def fake_worker(settings, box, brief, repo, **kwargs):
+        return AgentResult(role="worker", summary="did it", commit="abc123",
+                           artifacts=["patch"])
+
+    monkeypatch.setattr("heare.reactive.agent.work.run_worker", fake_worker)
+    loop = WorkLoop(_Settings(), _Box(),
+                    TaskBrief(role="orchestrator", goal="build", root=str(tmp_path)),
+                    run_id="work-bg")
+
+    said = await loop._worker("make it", str(tmp_path))
+    assert said.startswith("Started worker-")
+    rid = said.split()[1].rstrip(".")
+
+    collected = await loop._wait(rid)
+    assert "did it" in collected and "abc123" in collected
+    assert loop._commits == ["abc123"]
 
 
 @pytest.mark.asyncio
@@ -299,6 +330,43 @@ async def test_the_brain_resumes_an_interrupted_orchestrator(monkeypatch, tmp_pa
     assert task_brief.budget.steps == 4
     assert kwargs["resumed_from"] == "old" and kwargs["ledger_root"] == "old"
     assert store.get("old").state == "interrupted"
+
+
+@pytest.mark.asyncio
+async def test_the_brain_refuses_a_resume_when_the_budget_is_spent(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from heare.brain import Brain
+
+    store = RunStore(tmp_path / "runs.sqlite")
+    brief = TaskBrief(role="orchestrator", goal="finish it", root=str(tmp_path),
+                      budget=Budget(steps=4))
+    store.start(Run(run_id="old", role="orchestrator", root_run_id="old",
+                    brief=brief.to_dict()), now=0.0)
+    store.finish("old", "interrupted", now=1.0)
+    store.ensure_root("old", steps=1)
+    assert store.reserve("old", 1) is True  # the root is now spent
+
+    started: list[int] = []
+
+    class _Loop:
+        def __init__(self, settings, box, task_brief, **kwargs):
+            started.append(1)
+
+        async def run(self):
+            raise AssertionError("a spent tree must not run")
+
+    monkeypatch.setattr("heare.reactive.agent.work.WorkLoop", _Loop)
+    brain = SimpleNamespace(
+        settings=object(), _toolbox=None, _run_store=lambda: store,
+        _chat=SimpleNamespace(current_run_id="chat"),
+        _allow_workers=None, _child_gate=None, _works={}, _work_loops={},
+    )
+
+    answer = await Brain._resume_work(brain, "old")
+
+    assert answer == "old has no budget left; start a new work run."
+    assert started == []
 
 
 @pytest.mark.asyncio
