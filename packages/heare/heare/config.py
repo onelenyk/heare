@@ -65,6 +65,9 @@ DEFAULTS = {
     "setup_port": 9791,
     # How much the agent does without asking: careful · normal · auto.
     "executor_mode": "normal",
+    # What runs the coding executor: «native» (the agent loop here) or
+    # «omp» (OmpWorker, a separate process). Read by _worker_executor.
+    "worker_executor": "native",
     # Who weighs an action in «normal»; blank: the one that writes tasks.
     "judge_provider": "",
     "context_tokens": 6000,

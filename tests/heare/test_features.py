@@ -170,7 +170,7 @@ def test_the_first_slice_has_two_memory_features_and_the_run_tree(tmp_path):
     listed = features.list()
 
     assert [item["id"] for item in listed["features"]] == [
-        "review", "consolidation", "runs", "role_models", "logs"]
+        "review", "consolidation", "runs", "role_models", "executor", "logs"]
     assert listed["groups"] == [
         {"id": "memory", "title": "Memory", "order": 10},
         {"id": "work", "title": "Work", "order": 20},
@@ -369,6 +369,27 @@ def test_build_features_discovers_modules_from_a_package(tmp_path, monkeypatch):
     brain = _Brain(tmp_path)
     features = build_features(brain, package="custom_feats")
     assert features.has("alpha")
+
+
+async def test_executor_reads_default_and_writes_the_choice(tmp_path):
+    brain = _Brain(tmp_path)
+    features = build_features(brain)
+
+    view = next(item for item in features.list()["features"]
+                if item["id"] == "executor")
+    assert view["group"] == "work" and view["order"] == 30
+    assert brain.settings.worker_executor == "native"
+    control = view["controls"][0]
+    assert control["kind"] == "choice" and control["value"] == "native"
+    assert [option["value"] for option in control["options"]] == [
+        "native", "omp"]
+
+    changed = await features.act("executor", "worker_executor", "omp")
+    assert brain.settings.worker_executor == "omp"
+    assert changed["feature"]["controls"][0]["value"] == "omp"
+
+    with pytest.raises(ValueError):
+        await features.act("executor", "worker_executor", "other")
 
 
 async def test_role_models_read_and_write_the_settings(tmp_path):

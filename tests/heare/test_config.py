@@ -24,6 +24,13 @@ def test_no_default_is_named_like_a_key():
     assert all("key" not in name for name in DEFAULTS)
 
 
+def test_the_coding_executor_defaults_to_native_and_reads_omp(tmp_path):
+    assert Settings(tmp_path / "none.toml").worker_executor == "native"
+    path = tmp_path / "config.toml"
+    path.write_text('worker_executor = "omp"\n', encoding="utf-8")
+    assert Settings(path).worker_executor == "omp"
+
+
 def test_the_outside_backup_folder_is_empty_until_named(tmp_path):
     assert Settings(tmp_path / "none.toml").backup_external_dir == ""
 
