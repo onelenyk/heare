@@ -7,48 +7,26 @@
 <link rel="stylesheet" href="/page.css">
 
 <div id="app">
-  <!-- Mobile-only compact header (hidden on desktop) -->
+  <!-- Unified responsive header (desktop + mobile) -->
   <header id="top">
     <button type="button" id="idbtn" data-t-title title="System" data-t-aria aria-label="System">
-      <svg class="face" id="mob-face" viewBox="0 0 120 120" aria-hidden="true"><rect class="head" x="12" y="16" width="96" height="88" rx="30"/><rect class="eye" x="37" y="42" width="13" height="22" rx="6.5"/><rect class="eye" x="70" y="42" width="13" height="22" rx="6.5"/><g><rect class="bar" x="42" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="50" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="58" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="66" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="74" y="76" width="5" height="14" rx="2.5"/></g></svg>
-      <b id="mob-name">heare</b>
+      <svg class="face" id="face" viewBox="0 0 120 120" aria-hidden="true"><rect class="head" x="12" y="16" width="96" height="88" rx="30"/><rect class="eye" x="37" y="42" width="13" height="22" rx="6.5"/><rect class="eye" x="70" y="42" width="13" height="22" rx="6.5"/><g><rect class="bar" x="42" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="50" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="58" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="66" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="74" y="76" width="5" height="14" rx="2.5"/></g></svg>
+      <b id="name">heare</b>
+      <span id="phase" hidden><i class="livedot" id="dot"></i><span id="nowtext">…</span></span>
+      <span id="mneed" class="mneed" hidden></span>
     </button>
+
     <button type="button" class="chatbtn" id="chatbtn" data-t-aria aria-label="Chats" data-t-title title="Chats">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       <span class="ct" id="chattitle">…</span>
       <i class="chev" aria-hidden="true">▾</i>
     </button>
-    <button type="button" class="mob-add" id="mob-new" data-t-title title="New session" data-t-aria aria-label="New session">+</button>
-    <div class="topright">
-      <button type="button" class="iconbtn" id="opensettings" data-t-aria aria-label="Settings" data-t-title title="Settings">
-        <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-      </button>
-    </div>
-  </header>
+    <button type="button" class="hdr-add" id="hdr-new" data-t-title title="New session" data-t-aria aria-label="New session">+</button>
 
-  <div id="main">
-    <!-- Permanent left sidebar on desktop (hidden on mobile — zero side drawers) -->
-    <aside id="sidebar" aria-label="Workspace">
-      <div class="brand">
-        <svg class="face" id="face" viewBox="0 0 120 120" aria-hidden="true"><rect class="head" x="12" y="16" width="96" height="88" rx="30"/><rect class="eye" x="37" y="42" width="13" height="22" rx="6.5"/><rect class="eye" x="70" y="42" width="13" height="22" rx="6.5"/><g><rect class="bar" x="42" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="50" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="58" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="66" y="76" width="5" height="14" rx="2.5"/><rect class="bar" x="74" y="76" width="5" height="14" rx="2.5"/></g></svg>
-        <b id="name">heare</b>
-        <span id="phase" hidden><i class="livedot" id="dot"></i><span id="nowtext">…</span></span>
-        <span id="mneed" class="mneed" hidden></span>
-      </div>
-
-      <!-- Stage Manager 66x66 rail: pinned [+] + fade-masked vertical stack -->
-      <div class="chat-rail">
-        <button type="button" class="conv-add" id="conv-add" data-t-title title="New session" data-t-aria aria-label="New session">+</button>
-        <div class="conv-list" id="sessionrows"></div>
-        <button type="button" class="arch-pill" id="arch-toggle" hidden data-t-title title="Archive"></button>
-      </div>
-    </aside>
-
-    <!-- Top-Right Floating Dock Capsule -->
     <div class="dock-cap">
       <button type="button" class="dock-sys" id="dock-sys" data-t-title title="System">
         <i class="dot-ok" id="sys-dot"></i>
-        <span data-t>System</span>
+        <span class="sys-lbl" data-t>System</span>
         <small id="machinecount"></small>
       </button>
       <button type="button" class="modelchip" id="modelchip" data-t-title title="Model"></button>
@@ -71,6 +49,18 @@
         </button>
       </div>
     </div>
+  </header>
+
+  <div id="main">
+    <!-- Permanent left session rail on desktop (hidden < 768px) -->
+    <aside id="sidebar" aria-label="Workspace">
+      <!-- Stage Manager 66x66 rail: pinned [+] + fade-masked vertical stack -->
+      <div class="chat-rail">
+        <button type="button" class="conv-add" id="conv-add" data-t-title title="New session" data-t-aria aria-label="New session">+</button>
+        <div class="conv-list" id="sessionrows"></div>
+        <button type="button" class="arch-pill" id="arch-toggle" hidden data-t-title title="Archive"></button>
+      </div>
+    </aside>
 
     <!-- Main Chat Area -->
     <section id="chat">
@@ -134,7 +124,7 @@
     <button type="button" class="dtab" role="tab" data-dtab="model" data-t>Model</button>
     <button type="button" class="dtab" role="tab" data-dtab="keys" data-t>Keys</button>
     <button type="button" class="dtab" role="tab" data-dtab="connect" data-t>Connections</button>
-    <button type="button" class="dtab mob-only-tab" role="tab" data-dtab="sessions" data-t>Chats</button>
+    <button type="button" class="dtab chats-tab" role="tab" data-dtab="sessions" data-t>Chats</button>
   </div>
   <div id="sheetbody">
     <!-- Tab: System (Machines + Body/Parts) -->
@@ -307,7 +297,7 @@
         <button type="button" id="sessiondrop" class="mini" data-t>Delete</button>
       </div>
       <div id="sessions-dialog-rows"></div>
-      <button type="button" class="newbtn" id="mob-newsession" data-t>＋ New conversation</button>
+      <button type="button" class="newbtn" id="sessions-new" data-t>＋ New conversation</button>
     </div>
   </div>
 </aside>

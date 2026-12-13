@@ -465,7 +465,6 @@ export function initSettings() {
 
   $("idbtn").onclick = () => openDialog("sys");
   $("dock-sys").onclick = () => openDialog("sys");
-  $("opensettings").onclick = () => openDialog("sys");
   $("detbtn").onclick = () => deps.openDetails();
   $("setbtn").onclick = () => openSettings("general");
   if ($("modelchip")) $("modelchip").onclick = () => openSettings("model");

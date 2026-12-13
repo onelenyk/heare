@@ -406,8 +406,8 @@ export function initSessions() {
       drawSessionRows();
     };
   }
-  if ($("mob-newsession")) $("mob-newsession").onclick = newSession;
-  if ($("mob-new")) $("mob-new").onclick = newSession;
+  if ($("sessions-new")) $("sessions-new").onclick = newSession;
+  if ($("hdr-new")) $("hdr-new").onclick = newSession;
 
   if ($("conv-act-pin")) {
     $("conv-act-pin").onclick = async () => {

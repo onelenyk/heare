@@ -237,7 +237,6 @@ if (!DEMO) {
   stream.onerror = () => {
     const lost = tr("no connection to heare");
     $("face").setAttribute("class", "face off");
-    if ($("mob-face")) $("mob-face").setAttribute("class", "face off");
     for (const f of document.querySelectorAll(".feed-empty .emptyface .face"))
       f.setAttribute("class", "face off");
     $("nowtext").textContent = lost;

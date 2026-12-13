@@ -79,12 +79,11 @@ export function show() {
   const off = voice && !voice.mic && !voice.speaker;
   const mood = off ? "off" : phase;
   deps.setVoicePhase(off ? "idle" : phase);
-  if ($("mob-face")) $("mob-face").setAttribute("class", "face " + mood);
   const said = off ? tr("quiet")
     : phase === "thinking" ? tr("thinking")
     : phase === "speaking" ? tr("speaking")
     : voice && voice.mic ? tr("listening") : tr("quiet");
-  for (const id of ["face"]) $(id).setAttribute("class", "face " + mood);
+  $("face").setAttribute("class", "face " + mood);
   // The big face of the empty room is the same face: it hears, thinks and
   // speaks with the top one instead of breathing alone.
   for (const f of document.querySelectorAll(".feed-empty .emptyface .face"))
@@ -98,7 +97,7 @@ export function show() {
 
 export function vitals(s) {
   const m = s.model || {};
-  if (m.name) { $("name").textContent = m.name; if ($("mob-name")) $("mob-name").textContent = m.name; document.title = m.name + " · heare"; }
+  if (m.name) { $("name").textContent = m.name; document.title = m.name + " · heare"; }
   const box = $("model"); box.replaceChildren();
   if (m.error) box.append(el("b", "bad", tr("no key for any model")));
   else {

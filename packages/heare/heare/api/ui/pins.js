@@ -148,11 +148,10 @@ async function togglePin(mid) {
   await loadPins();
 }
 function passedDock(mid) {
-  const feed = $("feed"), dock = $("pin-dock");
+  const feed = $("feed");
   const node = mid ? $("flow").querySelector(`[data-mid="${mid}"]`) : null;
-  if (!node || !feed || !dock) return false;
-  const dockH = dock.offsetHeight || 0;
-  return node.getBoundingClientRect().bottom <= feed.getBoundingClientRect().top + dockH + 8;
+  if (!node || !feed) return false;
+  return node.getBoundingClientRect().bottom <= feed.getBoundingClientRect().top + 8;
 }
 function arrangePins() {
   if (DEMO) return;
@@ -226,7 +225,7 @@ export function dockRender() {
   if (!dock) return;
   applyPins();
   const pins = [...pinState.trail, ...pinState.shelf];
-  dock.replaceChildren(...(pins.length ? pins.map(pinChip) : [el("div", "dock-empty", tr("Pin a message — it appears here when you scroll past it."))]));
+  dock.replaceChildren(...pins.map(pinChip));
   dockMeasure();
 }
 let dockFrame = 0;
