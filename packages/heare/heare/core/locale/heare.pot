@@ -2372,27 +2372,6 @@ msgstr ""
 msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
 msgstr ""
 
-msgid "native runs here; omp runs in its own process."
-msgstr ""
-
-msgid "coding executor"
-msgstr ""
-
-msgid "native"
-msgstr ""
-
-msgid "omp"
-msgstr ""
-
-msgid "the executor is «native» or «omp»"
-msgstr ""
-
-msgid "Coding executor"
-msgstr ""
-
-msgid "Which engine runs the coding worker: this process or its own."
-msgstr ""
-
 msgid "debug"
 msgstr ""
 

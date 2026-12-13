@@ -24,10 +24,6 @@ from heare.core.forms import restricted
 from heare.reactive.agent.contracts import AgentResult, Budget, TaskBrief
 from heare.reactive.agent.jail import (
     OutsideJail,
-    PATH_KEYS,
-    default_key,
-    inside,
-    resolve,
     root_args,
 )
 from heare.reactive.agent.llm import role_llm, resolve_llm
@@ -37,16 +33,6 @@ from heare.reactive.agent.run_store import TERMINAL, Run, RunStore
 from heare.reactive.agent.run_tree import forget, register
 
 _READ_ONLY_NAMES = frozenset({"subagent", "scouts", "reviewers", "worker", "workers"})
-# What a worker may call: the coding skills of the machine, plus read-only
-# research. Body skills arrive as mcp__<part>__<skill>, so the skill name is
-# what the lists below match.
-_CODING_SKILLS = frozenset({
-    "read_file", "list_dir", "grep", "glob",
-    "write_file", "edit_file", "apply_patch", "git_diff", "run", "verify",
-})
-_BUILTIN_OK = frozenset({"plans", "session_search", "web_fetch", "web_search"})
-_WRITE_SKILLS = frozenset({"write_file", "edit_file", "apply_patch"})
-_EXEC_SKILLS = frozenset({"run", "verify"})
 _BEAT_S = 30.0
 _NOISE = re.compile(
     r"(^|/)(__pycache__|node_modules|\.venv|venv|\.git|\.mypy_cache|"
@@ -432,80 +418,6 @@ async def run_read_only(
     return result.summary
 
 
-class WorkspaceTools:
-    """The worker's coding tools: free inside its worktree, asked outside."""
-
-    def __init__(self, box: Any, root: Any, *,
-                 approve: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]]
-                 | None = None) -> None:
-        self._box = box
-        self._root = Path(root).resolve()
-        self._approve = approve
-
-    def _names(self) -> set[str]:
-        """Coding skills, plus the read-only research tools."""
-        names = set()
-        for name in self._box.verbs():
-            skill = _skill(name)
-            if skill in _CODING_SKILLS or name in _BUILTIN_OK:
-                names.add(name)
-        return names
-
-    def verbs(self):
-        names = self._names()
-        out = {}
-        for name, (schema, run) in self._box.verbs().items():
-            if name not in names:
-                continue
-            skill = _skill(name)
-
-            async def guarded(args: dict, _run=run, _name=name, _skill=skill) -> str:
-                args = dict(args)
-                where = default_key(_skill)
-                if where and not any(args.get(arg) for arg in PATH_KEYS):
-                    args[where] = str(self._root)
-                for key in PATH_KEYS:
-                    if key in args and args[key]:
-                        if restricted(str(args[key])):
-                            return "Failed: the worker may not touch secrets or the machine store."
-                        args[key] = str(resolve(self._root, args[key]))
-                outside = [
-                    key for key in PATH_KEYS
-                    if key in args and args[key] and not inside(self._root, Path(str(args[key])))
-                ]
-                if outside:
-                    if _skill in _WRITE_SKILLS or _skill in _EXEC_SKILLS:
-                        if self._approve is None:
-                            return ("Failed: this action is outside the worktree "
-                                    "and no one can allow it.")
-                        allowed, _why = await self._approve(_name, args)
-                        if not allowed:
-                            return "Failed: the person did not allow this action."
-                    else:
-                        return "Failed: reading outside the worktree is refused."
-                try:
-                    return await _run(args)
-                except Exception as exc:  # noqa: BLE001 — a worker's tool failure is a result
-                    return f"Failed: {exc}"
-
-            out[name] = (schema, guarded)
-        return out
-
-    def acknowledging(self) -> set[str]:
-        return self._box.acknowledging() & self._names()
-
-    def gate_required(self, name: str) -> bool:
-        # The spawn is approved once; paths outside the worktree ask in the
-        # handler, where the arguments are known.
-        return False
-
-    def read_only(self, name: str) -> bool:
-        return False
-
-    def lookup(self, name: str) -> bool:
-        return name in self._names()
-
-
 # A git call a worker makes: a terminal's world, never the service's own keys,
 # and no hooks — a worker can write the shared .git, and its commit must not
 # run that code.
@@ -583,11 +495,6 @@ def _diff_files(root: Path) -> list[dict[str, Any]]:
     return list(files.values())
 
 
-def _worker_executor(settings: Any) -> str:
-    """Which executor writes the worker's code: native (AgentLoop) or omp."""
-    return str(getattr(settings, "worker_executor", "") or "native").strip().lower()
-
-
 async def _lease_pump(lease: "_Lease") -> None:
     """Keep a live drive's lease fresh while it waits on omp."""
     while True:
@@ -642,6 +549,7 @@ async def run_worker(
     provider, model = role_llm(settings, "worker")
     run = Run(run_id=rid, role=brief.role, parent_run_id=brief.parent_run_id,
               root_run_id=tree_root, depth=depth, workspace=f"worktree:{worktree}",
+              executor="omp",
               model_identity=_identity(settings, provider, model))
     if store is not None:
         store.start(run)
@@ -658,69 +566,38 @@ async def run_worker(
         text: list[str] = []
         usage = {"input": 0, "output": 0, "cost": 0.0}
         lease = _Lease(store, rid)
-        if _worker_executor(settings) == "omp":
-            cfg = resolve_llm(settings, provider, model)
-            worker = OmpWorker(
-                brief.prompt(), worktree,
-                model=f"{cfg.provider}/{cfg.model}",
-                key_name=f"{cfg.provider.upper()}_API_KEY",
-                key=cfg.api_key,
-                ui=True,
-            )
-            await worker.start()
-            pump = asyncio.create_task(_lease_pump(lease))
-            control = asyncio.create_task(_pump_control(worker, steer, follow_up))
-            status: str | None = None
-            try:
-                async for event in worker.events():
-                    kind = event.get("type")
-                    if kind == "form":
-                        data = await ask(event["html"]) if ask else None
-                        if data is not None:
-                            worker.answer_form(event["id"], data)
-                        else:
-                            worker.cancel_form(event["id"])
-                    elif kind == "result":
-                        status = str(event.get("status"))
-                    elif kind == "settled":
-                        break
-            finally:
-                pump.cancel()
-                control.cancel()
-                await asyncio.gather(pump, control, return_exceptions=True)
-            if status != "completed":
-                raise ValueError(f"omp worker ended: {status}")
-            text = ["The omp worker finished the task."]
-        else:
-            tools = WorkspaceTools(box, worktree, approve=approval_gate)
-            verbs = [schema for schema, _run in tools.verbs().values()]
-            loop = AgentLoop(settings, tools=tools, provider=provider, model=model,
-                             max_cost=float(getattr(settings, "worker_cost_cap", 0.0) or 0.0),
-                             max_tool_steps=max(1, brief.budget.steps),
-                             max_work_steps=max(1, brief.budget.steps),
-                             approval_gate=approval_gate)
-            messages = [
-                {"role": "system", "content": (
-                    "You are a worker in an isolated git worktree at "
-                    f"{worktree}. Write, edit and run the project's checks there. "
-                    "A write or command outside this worktree asks the person first. "
-                    "Commit only your change and answer briefly."
-                )},
-                {"role": "user", "content": brief.prompt()},
-            ]
-            async for event in loop.run(
-                messages, verbs,
-                thread_id=f"worker:{rid}", session_id=f"worker:{rid}", session_epoch=0,
-                handoff_summary="", pinned_invariants=[],
-            ):
-                lease.tick()
-                if event.get("type") == "delta":
-                    text.append(str(event.get("text") or ""))
-                elif event.get("type") == "usage":
-                    usage["input"] += int(event.get("input_tokens") or 0)
-                    usage["output"] += int(event.get("output_tokens") or 0)
-                    if event.get("cost_usd") is not None:
-                        usage["cost"] += float(event.get("cost_usd") or 0.0)
+        cfg = resolve_llm(settings, provider, model)
+        worker = OmpWorker(
+            brief.prompt(), worktree,
+            model=f"{cfg.provider}/{cfg.model}",
+            key_name=f"{cfg.provider.upper()}_API_KEY",
+            key=cfg.api_key,
+            ui=True,
+        )
+        await worker.start()
+        pump = asyncio.create_task(_lease_pump(lease))
+        control = asyncio.create_task(_pump_control(worker, steer, follow_up))
+        status: str | None = None
+        try:
+            async for event in worker.events():
+                kind = event.get("type")
+                if kind == "form":
+                    data = await ask(event["html"]) if ask else None
+                    if data is not None:
+                        worker.answer_form(event["id"], data)
+                    else:
+                        worker.cancel_form(event["id"])
+                elif kind == "result":
+                    status = str(event.get("status"))
+                elif kind == "settled":
+                    break
+        finally:
+            pump.cancel()
+            control.cancel()
+            await asyncio.gather(pump, control, return_exceptions=True)
+        if status != "completed":
+            raise ValueError(f"omp worker ended: {status}")
+        text = ["The omp worker finished the task."]
         files = await asyncio.to_thread(_diff_files, worktree)
         patch = "".join(str(found.get("patch") or "") for found in files)
         commit = ""

@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-12 21:11+0200\n"
+"POT-Creation-Date: 2026-12-13 12:42+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -2388,27 +2388,6 @@ msgstr ""
 msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
 msgstr ""
 
-msgid "native runs here; omp runs in its own process."
-msgstr ""
-
-msgid "coding executor"
-msgstr ""
-
-msgid "native"
-msgstr ""
-
-msgid "omp"
-msgstr ""
-
-msgid "the executor is «native» or «omp»"
-msgstr ""
-
-msgid "Coding executor"
-msgstr ""
-
-msgid "Which engine runs the coding worker: this process or its own."
-msgstr ""
-
 msgid "debug"
 msgstr ""
 
@@ -3577,7 +3556,7 @@ msgstr ""
 #~ msgstr "native tools"
 
 #~ msgid "omp"
-#~ msgstr "omp"
+#~ msgstr ""
 
 #~ msgid "both"
 #~ msgstr "both"
@@ -3805,5 +3784,23 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "{n} events"
+#~ msgstr ""
+
+#~ msgid "native runs here; omp runs in its own process."
+#~ msgstr ""
+
+#~ msgid "coding executor"
+#~ msgstr ""
+
+#~ msgid "native"
+#~ msgstr ""
+
+#~ msgid "the executor is «native» or «omp»"
+#~ msgstr ""
+
+#~ msgid "Coding executor"
+#~ msgstr ""
+
+#~ msgid "Which engine runs the coding worker: this process or its own."
 #~ msgstr ""
 

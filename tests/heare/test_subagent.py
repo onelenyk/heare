@@ -126,126 +126,37 @@ async def test_reviewers_ask_two_independent_angles():
 
 
 @pytest.mark.asyncio
-async def test_a_worker_writes_only_in_a_worktree_and_returns_a_patch(monkeypatch, tmp_path):
+async def test_a_cancelled_worker_records_stopped(monkeypatch, tmp_path):
     import subprocess
+    from types import SimpleNamespace
 
     from heare.reactive.agent.contracts import Budget, TaskBrief
     from heare.reactive.agent.run_store import RunStore
     from heare.reactive.agent.subagent import run_worker
 
-    class _WritingBox:
-        def __init__(self) -> None:
-            self.calls: list[tuple[str, dict]] = []
-
-        def verbs(self):
-            async def run(args: dict) -> str:
-                self.calls.append(("write_file", dict(args)))
-                path = Path(str(args["path"]))
-                path.write_text(str(args["content"]))
-                return "written"
-
-            return {"write_file": (
-                {"type": "function", "function": {"name": "write_file"}}, run)}
-
-        def read_only(self, name: str) -> bool:
-            return False
-
-        def acknowledging(self) -> set[str]:
-            return set()
-
-    class _Settings:
-        deepseek_api_key = "test"
-        llm_provider = "deepseek"
-
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
     for args in (["init", "-q"], ["add", "-A"],
-                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                 ["-c", "user.name=E", "-c", "user.email=e@e",
                   "commit", "-q", "-m", "seed"]):
         subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
-    turns = 0
+    class _FakeOmp:
+        def __init__(self, task, worktree, **kwargs):
+            pass
 
-    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
-        nonlocal turns
-        turns += 1
-        if turns == 1:
-            yield {"type": "tool_call", "id": "c1", "name": "write_file",
-                   "arguments": '{"path": "calc.py", "content": "def add(a, b):\\n    return a + b\\n"}'}
-        else:
-            yield {"type": "delta", "text": "fixed"}
+        async def start(self):
+            pass
 
-    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
-    box = _WritingBox()
-    result = await run_worker(
-        _Settings(), box,
-        TaskBrief(role="worker", goal="fix add", budget=Budget(steps=4)),
-        str(repo), store=RunStore(tmp_path / "runs.sqlite"),
-    )
+        async def events(self):
+            await asyncio.sleep(30)
+            yield {"type": "settled"}
 
-    assert result.status == "done"
-    assert result.summary == "fixed"
-    assert "+    return a + b" in "".join(result.artifacts)
-    assert len(result.commit) == 40
-    subprocess.run(["git", "cat-file", "-e", f"{result.commit}^{{commit}}"],
-                   cwd=repo, check=True)
-    assert "def add(a, b):\n    return a - b\n" == (repo / "calc.py").read_text()
-    subprocess.run(["git", "apply", "--check", "-"], cwd=repo,
-                   input=result.artifacts[0], text=True, check=True)
-
-    # The gate merges that immutable commit into another branch.
-    from heare.reactive.agent.merge_queue import MergeGate
-
-    subprocess.run(["git", "branch", "release"], cwd=repo, check=True)
-    merged = MergeGate(repo, "release", "grep -q 'return a + b' calc.py").attempt(
-        result.commit)
-    assert merged.status == "merged"
-    assert "return a + b" in subprocess.run(
-        ["git", "-C", str(repo), "show", "release:calc.py"],
-        capture_output=True, text=True, check=True).stdout
-
-
-@pytest.mark.asyncio
-async def test_a_cancelled_worker_records_stopped(monkeypatch, tmp_path):
-    import subprocess
-
-    from heare.reactive.agent.contracts import Budget, TaskBrief
-    from heare.reactive.agent.subagent import run_worker
-
-    class _Settings:
-        deepseek_api_key = "test"
-        llm_provider = "deepseek"
-
-    class _Box:
-        def verbs(self):
-            async def run(args: dict) -> str:
-                Path(str(args["path"])).write_text(str(args["content"]))
-                return "written"
-            return {"write_file": ({"type": "function", "function": {"name": "write_file"}}, run)}
-
-        def read_only(self, name: str) -> bool:
-            return False
-
-        def acknowledging(self) -> set[str]:
-            return set()
-
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
-    for args in (["init", "-q"], ["add", "-A"],
-                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
-                  "commit", "-q", "-m", "seed"]):
-        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
-
-    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
-        await asyncio.sleep(30)
-        yield {"type": "delta", "text": "late"}
-
-    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    monkeypatch.setattr("heare.reactive.agent.subagent.OmpWorker", _FakeOmp)
     store = RunStore(tmp_path / "runs.sqlite")
     task = asyncio.create_task(run_worker(
-        _Settings(), _Box(),
+        SimpleNamespace(deepseek_api_key="test"), None,
         TaskBrief(role="worker", goal="wait", budget=Budget(steps=4)),
         str(repo), store=store, run_id="worker-cancel",
     ))
@@ -260,160 +171,84 @@ async def test_a_cancelled_worker_records_stopped(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_worker_fan_out_uses_one_worktree_per_child(monkeypatch, tmp_path):
     import subprocess
+    from types import SimpleNamespace
 
     from heare.reactive.agent.run_store import RunStore
     from heare.reactive.agent.subagent import run_workers
-
-    class _Settings:
-        deepseek_api_key = "test"
-        llm_provider = "deepseek"
-
-    class _Box:
-        def verbs(self):
-            async def run(args: dict) -> str:
-                Path(str(args["path"])).write_text(str(args["content"]))
-                return "written"
-            return {"write_file": ({"type": "function", "function": {"name": "write_file"}}, run)}
-
-        def read_only(self, name: str) -> bool:
-            return False
-
-        def acknowledging(self) -> set[str]:
-            return set()
 
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
     for args in (["init", "-q"], ["add", "-A"],
-                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                 ["-c", "user.name=E", "-c", "user.email=e@e",
                   "commit", "-q", "-m", "seed"]):
         subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
-    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
-        if not any(m.get("role") == "tool" for m in messages):
-            yield {"type": "tool_call", "id": "c1", "name": "write_file",
-                   "arguments": '{"path": "calc.py", "content": "def add(a, b):\\n    return a + b\\n"}'}
-        else:
-            yield {"type": "delta", "text": "fixed"}
+    worktrees: list[Path] = []
 
-    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    class _FakeOmp:
+        def __init__(self, task, worktree, **kwargs):
+            self.worktree = worktree
+            worktrees.append(worktree)
+
+        async def start(self):
+            (self.worktree / "calc.py").write_text(
+                "def add(a, b):\n    return a + b\n")
+
+        async def events(self):
+            yield {"type": "result", "status": "completed"}
+            yield {"type": "settled"}
+
+    monkeypatch.setattr("heare.reactive.agent.subagent.OmpWorker", _FakeOmp)
     store = RunStore(tmp_path / "runs.sqlite")
     results = await run_workers(
-        _Settings(), _Box(), ["fix one", "fix two"], str(repo),
-        parent_run_id="root", store=store,
+        SimpleNamespace(deepseek_api_key="test"), None, ["fix one", "fix two"],
+        str(repo), parent_run_id="root", store=store,
     )
 
     assert len(results) == 2 and all(result.status == "done" for result in results)
     assert all("+    return a + b" in result.artifacts[0] for result in results)
     assert len(store.children("root")) == 2
+    assert worktrees[0] != worktrees[1]
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"
-
-
-def test_workspace_tools_are_free_inside_and_ask_outside(tmp_path):
-    from heare.reactive.agent.subagent import WorkspaceTools
-
-    class _Box:
-        def __init__(self):
-            self.calls = []
-
-        def verbs(self):
-            async def run(args):
-                self.calls.append(args)
-                return "done"
-
-            return {
-                "write_file": ({"type": "function", "function": {"name": "write_file"}}, run),
-                "read_file": ({"type": "function", "function": {"name": "read_file"}}, run),
-                "run": ({"type": "function", "function": {"name": "run"}}, run),
-                "verify": ({"type": "function", "function": {"name": "verify"}}, run),
-                "remember": ({"type": "function", "function": {"name": "remember"}}, run),
-                "merge": ({"type": "function", "function": {"name": "merge"}}, run),
-            }
-
-        def read_only(self, name): return False
-        def acknowledging(self): return {"run", "verify", "merge"}
-
-    root = tmp_path / "tree"
-    root.mkdir()
-    box = WorkspaceTools(_Box(), root)
-    # The person approved the spawn: coding and exec are there, the person's
-    # world and orchestration are not.
-    assert set(box.verbs()) == {"write_file", "read_file", "run", "verify"}
-
-    # Inside the worktree nothing asks: writes and commands are free.
-    assert asyncio.run(box.verbs()["write_file"][1](
-        {"path": "src/a.txt", "content": "x"})) == "done"
-    assert asyncio.run(box.verbs()["run"][1](
-        {"command": "pytest -q"})) == "done"
-
-    # A path outside asks; a no does not run it.
-    asked = []
-
-    async def deny(name, args):
-        asked.append((name, args))
-        return False, "no"
-
-    closed = WorkspaceTools(_Box(), root, approve=deny)
-    result = asyncio.run(closed.verbs()["write_file"][1](
-        {"path": "../escape.txt", "content": "x"}))
-    assert "did not allow" in result
-    assert asked and asked[0][1]["path"] == str(tmp_path / "escape.txt")
-    assert not (tmp_path / "escape.txt").exists()
-
-    # A yes lets it through.
-    calls = []
-
-    async def allow(name, args):
-        calls.append(name)
-        return True, ""
-
-    opened = WorkspaceTools(_Box(), root, approve=allow)
-    assert asyncio.run(opened.verbs()["write_file"][1](
-        {"path": str(tmp_path / "outside.txt"), "content": "x"})) == "done"
-    assert calls == ["write_file"]
-
-    # Secrets are refused before any question.
-    secret = asyncio.run(opened.verbs()["write_file"][1](
-        {"path": "~/.ssh/id_rsa", "content": "x"}))
-    assert "may not touch secrets" in secret
 
 
 @pytest.mark.asyncio
 async def test_a_failed_worker_marks_the_run_failed_and_leaves_main_alone(monkeypatch, tmp_path):
     import subprocess
+    from types import SimpleNamespace
 
     from heare.reactive.agent.contracts import Budget, TaskBrief
     from heare.reactive.agent.run_store import RunStore
     from heare.reactive.agent.subagent import run_worker
 
-    class _Settings:
-        deepseek_api_key = "test"
-        llm_provider = "deepseek"
-
-    class _Box:
-        def verbs(self): return {}
-        def read_only(self, name): return False
-        def acknowledging(self): return set()
-
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
     for args in (["init", "-q"], ["add", "-A"],
-                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
+                 ["-c", "user.name=E", "-c", "user.email=e@e",
                   "commit", "-q", "-m", "seed"]):
         subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
-    async def broken(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
-        raise RuntimeError("model died")
-        yield {}
+    class _FakeOmp:
+        def __init__(self, task, worktree, **kwargs):
+            pass
 
-    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", broken)
+        async def start(self):
+            pass
+
+        async def events(self):
+            yield {"type": "result", "status": "failed"}
+            yield {"type": "settled"}
+
+    monkeypatch.setattr("heare.reactive.agent.subagent.OmpWorker", _FakeOmp)
     store = RunStore(tmp_path / "runs.sqlite")
     result = await run_worker(
-        _Settings(), _Box(), TaskBrief(role="worker", goal="x", budget=Budget(steps=2)),
+        SimpleNamespace(deepseek_api_key="test"), None,
+        TaskBrief(role="worker", goal="x", budget=Budget(steps=2)),
         str(repo), store=store)
 
-    assert result.status == "failed" and "model died" in result.summary
+    assert result.status == "failed" and "omp worker ended" in result.summary
     rows = store.children("")
     assert len(rows) == 1 and rows[0].state == "failed"
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a - b\n"
@@ -477,80 +312,6 @@ async def test_a_child_keeps_its_lease_alive_while_it_works(monkeypatch):
     assert result.summary == "found it"
     assert store.beats >= 1
     assert store.finished == "done"
-
-
-@pytest.mark.asyncio
-async def test_a_worker_runs_inside_and_asks_outside(monkeypatch, tmp_path):
-    import subprocess
-
-    from heare.reactive.agent.contracts import Budget, TaskBrief
-    from heare.reactive.agent.subagent import run_worker
-
-    class _Box:
-        def __init__(self):
-            self.commands = []
-
-        def verbs(self):
-            async def run(args):
-                self.commands.append(str(args.get("command") or ""))
-                return "ok"
-
-            async def write(args):
-                Path(str(args["path"])).write_text(str(args["content"]))
-                return "written"
-
-            return {
-                "run": ({"type": "function", "function": {"name": "run"}}, run),
-                "write_file": ({"type": "function", "function": {"name": "write_file"}}, write),
-            }
-
-        def read_only(self, name): return name == "read_file"
-        def acknowledging(self): return {"run"}
-
-    class _Settings:
-        deepseek_api_key = "test"
-        llm_provider = "deepseek"
-
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    (repo / "calc.py").write_text("x = 1\n")
-    for args in (["init", "-q"], ["add", "-A"],
-                 ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
-                  "commit", "-q", "-m", "seed"]):
-        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
-
-    turns = 0
-
-    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
-        nonlocal turns
-        turns += 1
-        if turns == 1:
-            yield {"type": "tool_call", "id": "c1", "name": "run",
-                   "arguments": '{"command": "pytest -q"}'}
-        elif turns == 2:
-            yield {"type": "tool_call", "id": "c2", "name": "write_file",
-                   "arguments": '{"path": "../outside.txt", "content": "x"}'}
-        else:
-            yield {"type": "delta", "text": "done"}
-
-    asks: list[str] = []
-
-    async def gate(name, args):
-        asks.append(str(args.get("path") or args.get("command") or ""))
-        return False, "no"
-
-    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
-    box = _Box()
-    result = await run_worker(
-        _Settings(), box,
-        TaskBrief(role="worker", goal="fix", budget=Budget(steps=5)), str(repo),
-        approval_gate=gate,
-    )
-
-    assert box.commands == ["pytest -q"]  # inside the worktree: free
-    assert asks and asks[0].endswith("outside.txt")  # outside: asked and denied
-    assert not (tmp_path / "outside.txt").exists()
-    assert result.status == "done"
 
 
 def test_a_scout_can_offer_read_only_spawns():
@@ -686,45 +447,6 @@ async def test_a_scout_reads_only_inside_its_root(tmp_path):
     assert await read({"path": "alpha.py"}) == "ok"
 
 
-@pytest.mark.asyncio
-async def test_a_worker_reads_only_inside_its_worktree(tmp_path):
-    from heare.reactive.agent.subagent import WorkspaceTools
-
-    class _Box:
-        def verbs(self):
-            async def run(args):
-                return "done"
-
-            schema = {"type": "function", "function": {"name": "none"}}
-            return {
-                "read_file": (schema, run),
-                "write_file": (schema, run),
-            }
-
-        def read_only(self, name): return name == "read_file"
-        def acknowledging(self): return set()
-
-    root = tmp_path / "tree"
-    root.mkdir()
-    (tmp_path / "secret.txt").write_text("nope\n")
-    (root / "calc.py").write_text("x = 1\n")
-
-    asked = []
-
-    async def approve(name, args):
-        asked.append(name)
-        return True, ""
-
-    tools = WorkspaceTools(_Box(), root, approve=approve)
-    read = tools.verbs()["read_file"][1]
-
-    # A read outside the worktree is refused, not approved.
-    assert "refused" in await read({"path": "../secret.txt"})
-    assert "refused" in await read({"path": "/etc/passwd"})
-    assert asked == []
-    assert await read({"path": "calc.py"}) == "done"
-
-
 def test_a_work_repo_must_be_a_real_git_work_tree(tmp_path):
     import subprocess
 
@@ -811,15 +533,6 @@ def test_root_args_keeps_the_skill_key_when_the_model_supplied_it(tmp_path):
     assert "path" not in got
 
 
-def test_worker_executor_defaults_to_native():
-    from types import SimpleNamespace
-
-    from heare.reactive.agent.subagent import _worker_executor
-
-    assert _worker_executor(SimpleNamespace()) == "native"
-    assert _worker_executor(SimpleNamespace(worker_executor="omp")) == "omp"
-
-
 @pytest.mark.asyncio
 async def test_steer_reaches_the_running_omp_worker():
     import asyncio
@@ -881,7 +594,7 @@ async def test_a_worker_can_hand_the_coding_to_omp(monkeypatch, tmp_path):
             yield {"type": "settled"}
 
     monkeypatch.setattr("heare.reactive.agent.subagent.OmpWorker", _FakeOmp)
-    settings = SimpleNamespace(worker_executor="omp", deepseek_api_key="test")
+    settings = SimpleNamespace(deepseek_api_key="test")
 
     result = await run_worker(
         settings, None,
@@ -932,7 +645,7 @@ async def test_a_worker_answers_an_omp_form(monkeypatch, tmp_path):
             calls["cancels"].append(form_id)
 
     monkeypatch.setattr("heare.reactive.agent.subagent.OmpWorker", _FakeOmp)
-    settings = SimpleNamespace(worker_executor="omp", deepseek_api_key="test")
+    settings = SimpleNamespace(deepseek_api_key="test")
 
     async def ask(html):
         assert html == "<form><input name=choice></form>"
@@ -988,7 +701,7 @@ async def test_a_worker_cancels_an_omp_form_when_ask_is_absent(monkeypatch, tmp_
             calls["cancels"].append(form_id)
 
     monkeypatch.setattr("heare.reactive.agent.subagent.OmpWorker", _FakeOmp)
-    settings = SimpleNamespace(worker_executor="omp", deepseek_api_key="test")
+    settings = SimpleNamespace(deepseek_api_key="test")
 
     result = await run_worker(
         settings, None,

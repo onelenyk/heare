@@ -133,8 +133,8 @@ async def test_form_answer_and_cancel(fake_omp: Path, tmp_path: Path,
     assert marker2.read_text() == "cancelled"
 
 
-async def test_steer_follow_up_interrupt(fake_omp: Path, tmp_path: Path,
-                                         monkeypatch) -> None:
+async def test_steer_follow_up(fake_omp: Path, tmp_path: Path,
+                               monkeypatch) -> None:
     records = tmp_path / "records.json"
     monkeypatch.setenv("FAKE_RECORDS", str(records))
     worker = _worker(fake_omp, tmp_path)
@@ -144,9 +144,8 @@ async def test_steer_follow_up_interrupt(fake_omp: Path, tmp_path: Path,
             if event["type"] == "form":
                 worker.steer("focus")
                 worker.follow_up("more")
-                worker.interrupt()
                 break
-    assert json.loads(records.read_text()) == ["steer", "follow_up", "abort"]
+    assert json.loads(records.read_text()) == ["steer", "follow_up"]
 
 
 async def test_run_returns_completed(fake_omp: Path, tmp_path: Path,

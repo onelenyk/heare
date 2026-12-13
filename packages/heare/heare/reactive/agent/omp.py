@@ -134,9 +134,6 @@ class OmpWorker:
     def follow_up(self, text: str) -> None:
         self._send({"type": "follow_up", "message": text})
 
-    def interrupt(self) -> None:
-        self._send({"type": "abort"})
-
     def answer_form(self, form_id: str, data: dict) -> None:
         self._send({"type": "extension_ui_response", "id": form_id, "data": data})
 
