@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 12:42+0200\n"
+"POT-Creation-Date: 2026-12-13 14:52+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -401,16 +401,6 @@ msgstr ""
 
 #, python-brace-format
 msgid "Allow {tier} {name}{detail}?"
-msgstr ""
-
-msgid "run commands as a worker"
-msgstr ""
-
-#, python-brace-format
-msgid "run commands as {n} workers"
-msgstr ""
-
-msgid "Your input is needed."
 msgstr ""
 
 #, python-brace-format
@@ -2447,16 +2437,10 @@ msgstr ""
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr ""
 
-msgid "orchestrator"
+msgid "analyst"
 msgstr ""
 
-msgid "scout"
-msgstr ""
-
-msgid "reviewer"
-msgstr ""
-
-msgid "worker"
+msgid "factcheck"
 msgstr ""
 
 msgid "same as conversation"
@@ -2502,7 +2486,7 @@ msgstr ""
 msgid "Models per role"
 msgstr ""
 
-msgid "A cheaper model for scouts, a stronger one for reviewers and workers."
+msgid "Pick models and cost caps for background loops: work, analyst, and factcheck."
 msgstr ""
 
 #, python-brace-format
@@ -2608,6 +2592,9 @@ msgstr ""
 
 #, python-brace-format
 msgid "Permission required: {what}"
+msgstr ""
+
+msgid "Your input is needed."
 msgstr ""
 
 #, python-brace-format
@@ -3802,5 +3789,26 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "Which engine runs the coding worker: this process or its own."
+#~ msgstr ""
+
+#~ msgid "run commands as a worker"
+#~ msgstr ""
+
+#~ msgid "run commands as {n} workers"
+#~ msgstr ""
+
+#~ msgid "orchestrator"
+#~ msgstr ""
+
+#~ msgid "scout"
+#~ msgstr ""
+
+#~ msgid "reviewer"
+#~ msgstr ""
+
+#~ msgid "worker"
+#~ msgstr ""
+
+#~ msgid "A cheaper model for scouts, a stronger one for reviewers and workers."
 #~ msgstr ""
 

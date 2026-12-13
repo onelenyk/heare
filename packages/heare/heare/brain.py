@@ -14,8 +14,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
-import re
 import sys
+import time
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -30,7 +30,7 @@ from heare.api import backup
 from heare.api import notify
 from heare.api import pair as codes
 from heare.config import HOME, Settings
-from heare.core import Core
+from heare.core import Core, Message
 from heare.proactive import Engine, Intents
 from heare.sleep import ReviewRun, Sleep
 from heare.features import build_features
@@ -150,14 +150,11 @@ class Brain:
 
         self.features = build_features(self)
         self._runner: Any = None
-        self._works: dict[str, asyncio.Task] = {}
-        self._work_loops: dict[str, Any] = {}
 
     async def _stop_runs(self) -> int:
-        """«Стоп» reaches the children: cancel every live child run."""
-        from heare.reactive.agent.run_tree import stop_all
-
-        return stop_all(self._run_store())
+        """«Стоп» reaches the background loops: cancel every active or pending loop."""
+        loops = getattr(self, "loops", None)
+        return await loops.stop_all() if loops is not None else 0
 
     def _run_store(self) -> Any:
         """One run journal per brain; the first look fails runs a dead brain left."""
@@ -341,17 +338,8 @@ class Brain:
             skills_dir=self._skills_dir,
             record_said=_record_said,
             speak_aloud=_speak_aloud,
-            subagent=self._subagent,
-            subagents=self._subagents,
-            worker=self._worker,
-            workers=self._workers,
             merge=self._merge,
             merge_rollback=self._merge_rollback,
-            work=self._work,
-            wait_work=self._wait_work,
-            stop_work=self._stop_work,
-            steer_work=self._steer_work,
-            resume_work=self._resume_work,
         )
         self._toolbox = toolbox
         self.core.attach_tools(toolbox)
@@ -362,204 +350,6 @@ class Brain:
         detail = _gate_detail(name, args).removeprefix(" · ") or _("(no arguments)")
         tier = _gate_tier(name, args)
         return await self.core.ask_child(name.rsplit("__", 1)[-1], detail, tier)
-
-    async def _allow_workers(self, count: int, brief: str, repo: str = "") -> bool:
-        what = (_("run commands as a worker") if count == 1
-                else _("run commands as {n} workers").format(n=count))
-        detail = brief if not repo else f"{brief} · repo={repo}"
-        allowed, _why = await self.core.ask_action(what, detail, "exec")
-        return allowed
-
-    async def _worker(self, brief: str, repo: str) -> str:
-        from heare.reactive.agent.contracts import TaskBrief
-        from heare.reactive.agent.subagent import repo_path, run_worker
-
-        try:
-            root = str(repo_path(repo))
-        except ValueError as exc:
-            return f"Failed: {exc}"
-        if not await self._allow_workers(1, brief, root):
-            return "The person did not allow a worker to run commands."
-        store = self._run_store()
-        result = await run_worker(
-            self.settings, self._toolbox,
-            TaskBrief(role="worker", goal=brief, root=root,
-                      parent_run_id=self._chat.current_run_id, workspace="worktree"),
-            root, store=store, approval_gate=self._child_gate,
-            depth=1, root_run_id=self._chat.current_run_id,
-        )
-        patch = result.artifacts[0] if result.artifacts else ""
-        commit = f"\n\nCommit: {result.commit}" if result.commit else ""
-        return result.summary + commit + (f"\n\nPatch:\n{patch}" if patch else "")
-
-    async def _workers(self, briefs: list[str], repo: str) -> str:
-        from heare.reactive.agent.subagent import repo_path, run_workers
-
-        try:
-            root = str(repo_path(repo))
-        except ValueError as exc:
-            return f"Failed: {exc}"
-        if not await self._allow_workers(len(briefs), "; ".join(briefs), root):
-            return "The person did not allow workers to run commands."
-        store = self._run_store()
-        results = await run_workers(
-            self.settings, self._toolbox, briefs, root,
-            parent_run_id=self._chat.current_run_id, store=store,
-            approval_gate=self._child_gate,
-            depth=1, root_run_id=self._chat.current_run_id, root=root,
-        )
-        parts = []
-        for index, result in enumerate(results, 1):
-            patch = result.artifacts[0] if result.artifacts else ""
-            parts.append(f"[worker {index}] {result.summary}" +
-                         (f"\n{patch}" if patch else ""))
-        return "\n\n".join(parts)
-
-    async def _subagents(self, briefs: list[str], role: str) -> str:
-        from heare.reactive.agent.subagent import run_children
-
-        store = self._run_store()
-        results = await run_children(
-            self.settings, self._toolbox, briefs,
-            role=role, parent_run_id=self._chat.current_run_id, store=store,
-            approval_gate=self._child_gate,
-            depth=1, root_run_id=self._chat.current_run_id,
-        )
-        return "\n\n".join(
-            f"[{role} {index}] {result.summary}"
-            for index, result in enumerate(results, 1)
-        )
-
-    async def _subagent(self, brief: str, role: str) -> str:
-        from heare.reactive.agent.contracts import TaskBrief
-        from heare.reactive.agent.subagent import run_child
-
-        store = self._run_store()
-        result = await run_child(
-            self.settings, self._toolbox,
-            TaskBrief(role=role, goal=brief,
-                      parent_run_id=self._chat.current_run_id),
-            store=store, approval_gate=self._child_gate,
-            depth=1, root_run_id=self._chat.current_run_id,
-        )
-        return result.summary
-
-    async def _ask_form(self, html: str) -> dict | None:
-        """Render an omp worker's form as a free-text question; return the answer.
-
-        The person answers by voice or text; the whole answer is handed back
-        under one key. A silent answer cancels the form (omp then decides).
-        """
-        text = re.sub(r"<[^>]+>", " ", html or "")
-        question = " ".join(text.split()) or _("Your input is needed.")
-        answer = str(await self.core.ask_skill_question("omp", 0, question) or "").strip()
-        return {"answer": answer} if answer else None
-
-    async def _work(self, brief: str, repo: str, background: bool, steps: int) -> str:
-        from heare.reactive.agent.contracts import Budget, MAX_ROOT_STEPS, TaskBrief
-        from heare.reactive.agent.subagent import repo_path
-        from heare.reactive.agent.work import WorkLoop
-
-        root = ""
-        if str(repo or "").strip():
-            try:
-                root = str(repo_path(repo))
-            except ValueError as exc:
-                return f"Failed: {exc}"
-        context = f"Repository: {root}" if root else ""
-        loop = WorkLoop(
-            self.settings, self._toolbox,
-            TaskBrief(role="orchestrator", goal=brief, context=context, root=root,
-                      budget=Budget(steps=min(MAX_ROOT_STEPS, max(4, int(steps))))),
-            store=self._run_store(), parent_run_id=self._chat.current_run_id,
-            approval_gate=self._child_gate, spawn_approval=self._allow_workers,
-            ask=getattr(self, "_ask_form", None),
-        )
-        task = asyncio.create_task(loop.run(), name=f"work:{loop.run_id}")
-        self._works[loop.run_id] = task
-        self._work_loops[loop.run_id] = loop
-
-        def _finished(_done: asyncio.Task) -> None:
-            self._works.pop(loop.run_id, None)
-            self._work_loops.pop(loop.run_id, None)
-
-        task.add_done_callback(_finished)
-        if background:
-            return f"Started {loop.run_id}. Use wait_work to collect it."
-        result = await task
-        return result.summary
-
-    async def _wait_work(self, run: str, timeout: float) -> str:
-        task = self._works.get(run)
-        if task is not None:
-            try:
-                result = await asyncio.wait_for(asyncio.shield(task), timeout)
-            except TimeoutError:
-                return f"{run} is still running."
-            return result.summary
-        record = self._run_store().get(run)
-        if record is not None and record.result:
-            return str(record.result.get("summary") or record.state)
-        return f"No work named {run}."
-
-    async def _steer_work(self, run: str, text: str) -> str:
-        task = self._works.get(run)
-        loop = self._work_loops.get(run)
-        if task is None or task.done() or loop is None:
-            return f"{run} is not running."
-        loop.steer(text)
-        return "Steering queued; the orchestrator sees it before its next step."
-
-    async def _resume_work(self, run: str) -> str:
-        from heare.reactive.agent.contracts import MAX_ROOT_STEPS, TaskBrief
-        from heare.reactive.agent.work import WorkLoop
-
-        store = self._run_store()
-        record = store.get(run)
-        if record is None:
-            return f"No work named {run}."
-        if record.state == "running":
-            return f"{run} is still running."
-        if record.role != "orchestrator" or record.state != "interrupted" or not record.brief:
-            return f"{run} is not an interrupted orchestrator with a brief."
-        brief = TaskBrief.from_dict(record.brief)
-        ledger = record.root_run_id or run
-        remaining = store.remaining(ledger)
-        if remaining:
-            steps_left = remaining.get("steps", 0)
-            runs_left = remaining.get("runs", 0)
-            if steps_left <= 0 or runs_left <= 0:
-                return f"{run} has no budget left; start a new work run."
-            brief.budget.steps = max(1, min(brief.budget.steps, steps_left,
-                                            MAX_ROOT_STEPS))
-        else:
-            brief.budget.steps = min(brief.budget.steps, MAX_ROOT_STEPS)
-        brief.root_run_id = ledger
-        brief.parent_run_id = record.parent_run_id or self._chat.current_run_id
-        loop = WorkLoop(
-            self.settings, self._toolbox, brief,
-            store=store, parent_run_id=brief.parent_run_id,
-            resumed_from=run, ledger_root=ledger,
-            approval_gate=self._child_gate, spawn_approval=self._allow_workers,
-            ask=getattr(self, "_ask_form", None),
-        )
-        task = asyncio.create_task(loop.run(), name=f"work:{loop.run_id}")
-        self._works[loop.run_id] = task
-        self._work_loops[loop.run_id] = loop
-
-        def _finished(_done: asyncio.Task) -> None:
-            self._works.pop(loop.run_id, None)
-            self._work_loops.pop(loop.run_id, None)
-
-        task.add_done_callback(_finished)
-        result = await task
-        return result.summary
-
-    async def _stop_work(self, run: str) -> str:
-        from heare.reactive.agent.run_tree import stop_run
-
-        stopped = stop_run(self._run_store(), run)
-        return f"Stopped {stopped} run(s)." if stopped else "Nothing was running."
 
     async def _merge(self, repo: str, sha: str, target: str, check: str,
                      reviewed: str) -> str:
@@ -588,37 +378,96 @@ class Brain:
 
     def _build_background_loops(self) -> None:
         """Isolated parallel background loops (`LOOPS: tuple[LoopSpec, ...]`)."""
+        from heare.reactive.agent.llm import resolve_llm, role_llm
         from heare.reactive.agent.loop import AgentLoop
-        from heare.reactive.loops import LoopRunner, LoopSpec
+        from heare.reactive.agent.run_store import Run
+        from heare.reactive.loops import LoopRunner, LoopSpec, SteerCallback
 
-        async def _execute_loop(spec: LoopSpec, messages: list[dict[str, Any]]) -> str:
+        async def _execute_loop(
+            spec: LoopSpec,
+            messages: list[dict[str, Any]],
+            steer: SteerCallback | None = None,
+        ) -> str:
+            provider, model = role_llm(self.settings, spec.name)
+            cost_cap = float(getattr(self.settings, f"{spec.name}_cost_cap", 0.0) or 0.0)
+            try:
+                cfg = resolve_llm(self.settings, provider, model)
+                identity: dict[str, Any] = {"provider": cfg.provider, "model": cfg.model}
+            except RuntimeError:
+                identity = {
+                    k: v for k, v in (("provider", provider), ("model", model)) if v
+                }
+
+            store = self._run_store()
+            rid = f"{spec.name}-{time.time_ns()}"
+            store.start(
+                Run(
+                    run_id=rid,
+                    role=spec.name,
+                    parent_run_id=self._chat.current_run_id,
+                    workspace=spec.toolset,
+                    executor="native",
+                    model_identity=identity,
+                )
+            )
             worker = AgentLoop(
                 self.settings,
+                provider=provider,
+                model=model,
+                max_cost=cost_cap,
+                steer=steer,
                 tools=self._toolbox,
+                approval_gate=self._child_gate,
                 max_tool_steps=spec.max_tool_steps,
+                max_work_steps=spec.max_tool_steps,
             )
-            verbs = [schema for schema, _fn in self._toolbox.verbs(toolset=spec.toolset).values()]
+            verbs = [
+                schema
+                for schema, _fn in self._toolbox.verbs(toolset=spec.toolset).values()
+            ]
             buf: list[str] = []
-            async for ev in worker.run(
-                messages,
-                verbs,
-                thread_id=f"loop:{spec.name}:{self._chat._session_id}",
-                session_id=self._chat._session_id,
-                session_epoch=0,
-                handoff_summary="",
-                pinned_invariants=[],
-                toolset=spec.toolset,
-                is_background=True,
-            ):
-                if ev.get("type") == "delta":
-                    buf.append(str(ev.get("text") or ""))
+            status = "done"
+            try:
+                async for ev in worker.run(
+                    messages,
+                    verbs,
+                    thread_id=f"loop:{spec.name}:{self._chat._session_id}",
+                    session_id=self._chat._session_id,
+                    session_epoch=0,
+                    handoff_summary="",
+                    pinned_invariants=[],
+                    toolset=spec.toolset,
+                    is_background=True,
+                ):
+                    if ev.get("type") == "delta":
+                        buf.append(str(ev.get("text") or ""))
+            except asyncio.CancelledError:
+                status = "stopped"
+                raise
+            except Exception:
+                status = "failed"
+                raise
+            finally:
+                text = "".join(buf).strip()
+                store.finish(rid, status, {"summary": text})
             return "".join(buf)
+
+        async def _announce(spec: LoopSpec, text: str) -> None:
+            self.core.hear(
+                Message(
+                    text=f"[{spec.name}] {text}",
+                    channel="loops",
+                    person=False,
+                    verbatim=False,
+                )
+            )
 
         self.loops = LoopRunner(
             state=self.core.state,
             execute=_execute_loop,
             history=lambda limit: list(self.core.history[-limit:]),
             session_id=lambda: self._chat._session_id,
+            announce=_announce,
         )
 
     async def consolidate_once(self) -> ReviewReport:

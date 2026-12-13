@@ -46,6 +46,13 @@ TOOLSETS: dict[str, frozenset[str]] = {
     ts: frozenset(spec.name for spec in _SPECS.values() if ts in spec.toolsets)
     for ts in sorted({t for spec in _SPECS.values() for t in spec.toolsets})
 }
+TOOLSETS["work"] = TOOLSETS.get("research", frozenset()) | frozenset({
+    "merge",
+    "merge_rollback",
+    "plans",
+    "merge_plans",
+    "memory",
+})
 
 
 class Toolbox:
@@ -64,17 +71,8 @@ class Toolbox:
         skills_dir: Path | None = None,
         record_said: Callable[[str, str], Awaitable[None]] | None = None,
         speak_aloud: Callable[[str], Awaitable[str]] | None = None,
-        subagent: Callable[[str, str], Awaitable[str]] | None = None,
-        subagents: Callable[[list[str], str], Awaitable[str]] | None = None,
-        worker: Callable[[str, str], Awaitable[str]] | None = None,
-        workers: Callable[[list[str], str], Awaitable[str]] | None = None,
         merge: Callable[[str, str, str, str, str], Awaitable[str]] | None = None,
         merge_rollback: Callable[[str, str, str, str], Awaitable[str]] | None = None,
-        work: Callable[[str, str, bool, int], Awaitable[str]] | None = None,
-        wait_work: Callable[[str, float], Awaitable[str]] | None = None,
-        stop_work: Callable[[str], Awaitable[str]] | None = None,
-        steer_work: Callable[[str, str], Awaitable[str]] | None = None,
-        resume_work: Callable[[str], Awaitable[str]] | None = None,
     ) -> None:
         self._bodies = bodies
         self._memory_tool = (
@@ -93,17 +91,8 @@ class Toolbox:
             skills_dir=Path(skills_dir) if skills_dir is not None else None,
             record_said=record_said,
             speak_aloud=speak_aloud,
-            subagent=subagent,
-            subagents=subagents,
-            worker=worker,
-            workers=workers,
             merge=merge,
             merge_rollback=merge_rollback,
-            work=work,
-            wait_work=wait_work,
-            stop_work=stop_work,
-            steer_work=steer_work,
-            resume_work=resume_work,
         )
         self._body_effects: dict[str, str] = {}
         self._body_tiers: dict[str, str] = {}
@@ -189,7 +178,7 @@ class Toolbox:
             if allowed is not None:
                 return {
                     k: v for k, v in verbs.items()
-                    if k in allowed or (toolset == "voice" and k.startswith("mcp__"))
+                    if k in allowed or (toolset in ("voice", "work") and k.startswith("mcp__"))
                 }
         return verbs
 

@@ -199,16 +199,41 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
 
     brain = _Brain(tmp_path)
     store = brain._run_store()
-    store.start(Run(run_id="root", role="orchestrator", state="running"), now=10.0)
-    store.start(Run(run_id="w1", role="worker", parent_run_id="root",
-                    workspace="worktree:/tmp/x"), now=20.0)
-    store.finish("w1", "done", {"summary": "fixed add",
-                                "files": [{"file": "calc.py"}]}, now=21.0)
-    store.start(Run(run_id="s1", role="scout", parent_run_id="root",
-                    workspace="read-only"), now=22.0)
+    store.start(
+        Run(
+            run_id="root",
+            role="work",
+            state="running",
+            workspace="work",
+            model_identity={"provider": "deepseek", "model": "deepseek-v4-pro"},
+        ),
+        now=10.0,
+    )
+    store.start(
+        Run(
+            run_id="w1",
+            role="factcheck",
+            parent_run_id="root",
+            workspace="worktree:/tmp/x",
+        ),
+        now=20.0,
+    )
+    store.finish(
+        "w1",
+        "done",
+        {"summary": "fixed add", "files": [{"file": "calc.py"}]},
+        now=21.0,
+    )
+    store.start(
+        Run(
+            run_id="s1",
+            role="analyst",
+            parent_run_id="root",
+            workspace="read-only",
+        ),
+        now=22.0,
+    )
     store.finish("s1", "failed", {"summary": "no answer"}, now=23.0)
-    store.patch("root", step="looking",
-                plan=[{"content": "find the bug", "status": "open"}])
 
     view = next(item for item in build_features(brain).list()["features"]
                 if item["id"] == "runs")
@@ -218,13 +243,15 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     assert view["note"] == "Запусків: 3"
     assert len(view["runs"]) == 1  # the stored root holds the children
     root = view["runs"][0]
-    assert root["role_label"] == "оркестратор" and root["state"] == "running"
-    assert root["step"] == "looking" and root["plan"][0]["content"] == "find the bug"
+    assert root["role_label"] == "справа" and root["state"] == "running"
+    assert root["model"] == "deepseek-v4-pro"
+    assert root["at"] == 10.0
     children = {child["id"]: child for child in root["children"]}
     assert set(children) == {"w1", "s1"}
     assert children["w1"]["workspace"] == "робоче дерево"
     assert children["w1"]["summary"] == "fixed add"
     assert children["w1"]["files"] == 1
+    assert children["s1"]["role_label"] == "аналітик"
     assert children["s1"]["state_label"] == "не вдалося"
 
 
@@ -375,25 +402,25 @@ async def test_role_models_read_and_write_the_settings(tmp_path):
     brain = _Brain(tmp_path)
     features = build_features(brain)
 
-    await features.act("role_models", "scout_provider", "deepseek")
-    assert brain.settings.scout_provider == "deepseek"
+    await features.act("role_models", "analyst_provider", "deepseek")
+    assert brain.settings.analyst_provider == "deepseek"
 
-    await features.act("role_models", "scout_model", "deepseek-v4-pro")
-    assert brain.settings.scout_model == "deepseek-v4-pro"
+    await features.act("role_models", "analyst_model", "deepseek-v4-pro")
+    assert brain.settings.analyst_model == "deepseek-v4-pro"
     with pytest.raises(ValueError):
-        await features.act("role_models", "scout_model", "not-a-model")
+        await features.act("role_models", "analyst_model", "not-a-model")
     with pytest.raises(ValueError):
-        await features.act("role_models", "scout_provider", "nope")
+        await features.act("role_models", "analyst_provider", "nope")
 
-    await features.act("role_models", "worker_cost_cap", "0.25")
-    assert brain.settings.worker_cost_cap == 0.25
+    await features.act("role_models", "work_cost_cap", "0.25")
+    assert brain.settings.work_cost_cap == 0.25
     with pytest.raises(ValueError):
-        await features.act("role_models", "worker_cost_cap", "-1")
+        await features.act("role_models", "work_cost_cap", "-1")
 
-    await features.act("role_models", "reset_worker", True)
-    reset = await features.act("role_models", "reset_scout", True)
-    assert brain.settings.scout_provider == ""
-    assert brain.settings.scout_model == ""
+    await features.act("role_models", "reset_work", True)
+    reset = await features.act("role_models", "reset_analyst", True)
+    assert brain.settings.analyst_provider == ""
+    assert brain.settings.analyst_model == ""
     names = [control["name"] for control in reset["feature"]["controls"]]
-    assert "orchestrator_provider" in names and "worker_cost_cap" in names
+    assert "factcheck_provider" in names and "work_cost_cap" in names
     assert "Кожна роль" in reset["feature"]["note"]

@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import inspect
 import logging
 import pkgutil
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, cast
 
 from heare.core.state import State
 from heare.reactive.loops.spec import (
@@ -23,7 +25,24 @@ from heare.reactive.loops.spec import (
 logger = logging.getLogger("heare.reactive.loops")
 _SKIP_MODULES = frozenset({"__init__", "runner", "spec"})
 
-LoopExecutor = Callable[[LoopSpec, list[MessageDict]], Awaitable[str]]
+SteerCallback = Callable[[], Awaitable[str | None]]
+AnnounceCallback = Callable[[LoopSpec, str], Awaitable[None]]
+
+_Executor2 = Callable[[LoopSpec, list[MessageDict]], Awaitable[str]]
+_Executor3 = Callable[[LoopSpec, list[MessageDict], SteerCallback | None], Awaitable[str]]
+
+
+class _KwSteerExecutor(Protocol):
+    def __call__(
+        self,
+        spec: LoopSpec,
+        messages: list[MessageDict],
+        *,
+        steer: SteerCallback | None = None,
+    ) -> Awaitable[str]: ...
+
+
+LoopExecutor = _Executor2 | _Executor3 | _KwSteerExecutor
 
 
 def discover_loops() -> dict[str, LoopSpec]:
@@ -65,6 +84,7 @@ class LoopRunner:
         notes: InMemorySessionNotes | None = None,
         loops: dict[str, LoopSpec] | None = None,
         now: Callable[[], float] = time.monotonic,
+        announce: AnnounceCallback | None = None,
     ) -> None:
         self._state = state
         self._execute = execute
@@ -73,12 +93,57 @@ class LoopRunner:
         self.notes = notes if notes is not None else InMemorySessionNotes()
         self._loops = loops if loops is not None else discover_loops()
         self._now = now
+        self._announce = announce
         self._last_run: dict[str, float] = {}
         self._pending: dict[str, asyncio.Task[None]] = {}
+        self._active: dict[str, asyncio.Task[Any]] = {}
+        self._steer_queues: dict[str, deque[str]] = {}
 
     @property
     def loops(self) -> dict[str, LoopSpec]:
         return dict(self._loops)
+
+    def _make_steer_callback(self, spec: LoopSpec) -> SteerCallback | None:
+        if not spec.steer_on_heard:
+            return None
+        queue = self._steer_queues.setdefault(spec.name, deque())
+
+        async def _drain() -> str | None:
+            if not queue:
+                return None
+            parts = list(queue)
+            queue.clear()
+            return "\n".join(parts)
+
+        return _drain
+
+    async def _call_execute(
+        self,
+        spec: LoopSpec,
+        messages: list[MessageDict],
+        steer: SteerCallback | None,
+    ) -> str:
+        try:
+            sig = inspect.signature(self._execute)
+        except (TypeError, ValueError):
+            return await cast(_Executor2, self._execute)(spec, messages)
+
+        params = list(sig.parameters.values())
+        steer_param = sig.parameters.get("steer")
+        if steer_param is not None and steer_param.kind == inspect.Parameter.KEYWORD_ONLY:
+            return await cast(_KwSteerExecutor, self._execute)(spec, messages, steer=steer)
+        if any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params):
+            return await cast(_Executor3, self._execute)(spec, messages, steer)
+        positional = [
+            p
+            for p in params
+            if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        if len(positional) >= 3:
+            return await cast(_Executor3, self._execute)(spec, messages, steer)
+        if steer_param is not None:
+            return await cast(_KwSteerExecutor, self._execute)(spec, messages, steer=steer)
+        return await cast(_Executor2, self._execute)(spec, messages)
 
     async def trigger_once(self, spec: LoopSpec, *, epoch: int | None = None) -> str | None:
         """Execute one background loop iteration and store its note if fresh."""
@@ -94,26 +159,42 @@ class LoopRunner:
 
         messages: list[MessageDict] = [
             {"role": "system", "content": spec.system_prompt},
-            *ctx.recent_messages(12),
+            *ctx.recent_messages(spec.history_limit),
         ]
+        current = asyncio.current_task()
+        if current is not None:
+            self._active[spec.name] = current
+        steer_cb = self._make_steer_callback(spec)
         try:
-            raw = (await self._execute(spec, messages)).strip()
+            raw = (await self._call_execute(spec, messages, steer_cb)).strip()
         except asyncio.CancelledError:
             raise
         except Exception:
             logger.exception("background loop %s failed", spec.name)
             return None
+        finally:
+            if current is not None and self._active.get(spec.name) is current:
+                self._active.pop(spec.name, None)
+            self._steer_queues.pop(spec.name, None)
 
         if not raw or raw.upper() == spec.silent_token.upper():
             return None
         if raw.upper().startswith(spec.silent_token.upper()):
             return None
 
+        note_epoch = self.notes.epoch if spec.steer_on_heard else active_epoch
         if spec.on_result is not None:
             await spec.on_result(raw, ctx)
-            return raw
+        else:
+            self.notes.set_note(spec.name, raw, epoch=note_epoch)
 
-        self.notes.set_note(spec.name, raw, epoch=active_epoch)
+        if spec.announce and self._announce is not None:
+            try:
+                await self._announce(spec, raw)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("announce callback failed for %s", spec.name)
         return raw
 
     def _schedule(self, spec: LoopSpec, epoch: int) -> None:
@@ -134,8 +215,44 @@ class LoopRunner:
                 await self.trigger_once(spec, epoch=epoch)
             except asyncio.CancelledError:
                 return
+            finally:
+                if self._pending.get(spec.name) is asyncio.current_task():
+                    self._pending.pop(spec.name, None)
 
         self._pending[spec.name] = asyncio.create_task(_debounced())
+
+    def _extract_heard_text(self, event: Any) -> str:
+        data = getattr(event, "data", None)
+        if isinstance(data, dict):
+            text = str(data.get("text") or "").strip()
+            if text:
+                return text
+        recent = self._history(1)
+        if recent:
+            return str(recent[-1].get("content") or "").strip()
+        return ""
+
+    def _cancel_tasks_sync(self) -> list[asyncio.Task[Any]]:
+        current = asyncio.current_task()
+        tasks: list[asyncio.Task[Any]] = []
+        seen: set[int] = set()
+        for task in (*self._pending.values(), *self._active.values()):
+            if id(task) in seen:
+                continue
+            seen.add(id(task))
+            if not task.done() and task is not current and task.cancel():
+                tasks.append(task)
+        self._pending.clear()
+        self._active.clear()
+        self._steer_queues.clear()
+        return tasks
+
+    async def stop_all(self) -> int:
+        """Cancel all pending and active background loop tasks."""
+        tasks = self._cancel_tasks_sync()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        return len(tasks)
 
     async def run(self) -> None:
         """Listen to ``State`` events and dispatch matching background loops."""
@@ -151,12 +268,18 @@ class LoopRunner:
                 else:
                     epoch = self.notes.epoch
                 for spec in self._loops.values():
-                    if kind in spec.triggers:
-                        self._schedule(spec, epoch)
+                    if kind not in spec.triggers:
+                        continue
+                    if kind == "heard" and spec.steer_on_heard:
+                        active = self._active.get(spec.name)
+                        if active is not None and not active.done():
+                            text = self._extract_heard_text(event)
+                            if text:
+                                self._steer_queues.setdefault(spec.name, deque()).append(text)
+                            continue
+                    self._schedule(spec, epoch)
         except asyncio.CancelledError:
-            for task in self._pending.values():
-                if not task.done():
-                    task.cancel()
+            self._cancel_tasks_sync()
             raise
         finally:
             self._state.unsubscribe(reader)

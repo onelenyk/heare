@@ -13,8 +13,8 @@ class _Settings:
     deepseek_api_key = "test"
     deepseek_model = "deepseek-v4-flash"
     groq_api_key = ""
-    scout_provider = "deepseek"
-    scout_model = "deepseek-v4-pro"
+    analyst_provider = "deepseek"
+    analyst_model = "deepseek-v4-pro"
 
 
 def test_a_role_model_is_used_when_the_provider_allows_it():
@@ -32,8 +32,8 @@ def test_a_role_provider_without_a_key_falls_back_to_the_main_one():
 
 
 def test_role_llm_reads_the_role_keys():
-    assert role_llm(_Settings(), "scout") == ("deepseek", "deepseek-v4-pro")
-    assert role_llm(_Settings(), "worker") == (None, None)
+    assert role_llm(_Settings(), "analyst") == ("deepseek", "deepseek-v4-pro")
+    assert role_llm(_Settings(), "work") == (None, None)
 
 
 class _Tools:

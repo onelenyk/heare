@@ -387,16 +387,6 @@ msgstr ""
 msgid "Allow {tier} {name}{detail}?"
 msgstr ""
 
-msgid "run commands as a worker"
-msgstr ""
-
-#, python-brace-format
-msgid "run commands as {n} workers"
-msgstr ""
-
-msgid "Your input is needed."
-msgstr ""
-
 #, python-brace-format
 msgid "the brain is at {url}"
 msgstr ""
@@ -2431,16 +2421,10 @@ msgstr ""
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr ""
 
-msgid "orchestrator"
+msgid "analyst"
 msgstr ""
 
-msgid "scout"
-msgstr ""
-
-msgid "reviewer"
-msgstr ""
-
-msgid "worker"
+msgid "factcheck"
 msgstr ""
 
 msgid "same as conversation"
@@ -2486,7 +2470,7 @@ msgstr ""
 msgid "Models per role"
 msgstr ""
 
-msgid "A cheaper model for scouts, a stronger one for reviewers and workers."
+msgid "Pick models and cost caps for background loops: work, analyst, and factcheck."
 msgstr ""
 
 #, python-brace-format
@@ -2592,6 +2576,9 @@ msgstr ""
 
 #, python-brace-format
 msgid "Permission required: {what}"
+msgstr ""
+
+msgid "Your input is needed."
 msgstr ""
 
 #, python-brace-format

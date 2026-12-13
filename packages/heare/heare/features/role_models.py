@@ -1,4 +1,4 @@
-"""Models per role: a cheaper scout, a stronger reviewer or worker, and a cap."""
+"""Models per role: background loops (work, analyst, factcheck) and a cap."""
 
 from __future__ import annotations
 
@@ -11,8 +11,7 @@ from heare.providers import PROVIDERS
 if TYPE_CHECKING:
     from heare.brain import Brain
 
-_ROLES = {"orchestrator": N_("orchestrator"), "scout": N_("scout"),
-          "reviewer": N_("reviewer"), "worker": N_("worker")}
+_ROLES = {"work": N_("work"), "analyst": N_("analyst"), "factcheck": N_("factcheck")}
 
 
 def _main(brain: Brain) -> str:
@@ -137,7 +136,7 @@ def build(brain: Brain, features: Features) -> Feature:
     return Feature(
         id="role_models",
         title=N_("Models per role"),
-        about=N_("A cheaper model for scouts, a stronger one for reviewers and workers."),
+        about=N_("Pick models and cost caps for background loops: work, analyst, and factcheck."),
         group="work",
         order=20,
         read=read,

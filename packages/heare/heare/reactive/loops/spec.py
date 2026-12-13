@@ -56,6 +56,9 @@ class LoopSpec:
     silent_token: str = "SILENT"
     should_run: ShouldRun | None = None
     on_result: PostProcess | None = None
+    history_limit: int = 12
+    steer_on_heard: bool = False
+    announce: bool = False
 
 
 class InMemorySessionNotes:

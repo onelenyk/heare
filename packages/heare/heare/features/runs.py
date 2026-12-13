@@ -12,10 +12,9 @@ if TYPE_CHECKING:
     from heare.brain import Brain
 
 _ROLES = {
-    "orchestrator": N_("orchestrator"),
-    "scout": N_("scout"),
-    "reviewer": N_("reviewer"),
-    "worker": N_("worker"),
+    "work": N_("work"),
+    "analyst": N_("analyst"),
+    "factcheck": N_("factcheck"),
     "merge": N_("merge"),
 }
 _STATES = {
@@ -45,7 +44,11 @@ def _workspace(value: str) -> str:
 def _node(run: Run) -> dict[str, object]:
     result = run.result if isinstance(run.result, dict) else {}
     summary = str(result.get("summary") or "").strip()
-    usage = run.usage if isinstance(run.usage, dict) else {}
+    model_id = run.model_identity
+    if isinstance(model_id, dict):
+        model = str(model_id.get("model") or model_id.get("provider") or "")
+    else:
+        model = str(model_id or "")
     return {
         "id": run.run_id,
         "role": run.role,
@@ -53,16 +56,9 @@ def _node(run: Run) -> dict[str, object]:
         "state": run.state,
         "state_label": _label(_STATES, run.state),
         "workspace": _workspace(run.workspace),
-        "at": float(run.lease),
+        "at": float(run.updated_at),
         "files": len(result.get("files") or []),
-        "cost": float(usage.get("cost") or 0.0),
-        "model": str((run.model_identity or {}).get("model") or ""),
-        "step": str(run.step or ""),
-        "plan": [
-            {"content": str(item.get("content") or ""),
-             "status": str(item.get("status") or "open")}
-            for item in (run.plan or []) if isinstance(item, dict)
-        ],
+        "model": model,
         "summary": summary[:_SUMMARY_CHARS] + ("…" if len(summary) > _SUMMARY_CHARS else ""),
         "children": [],
     }
@@ -99,7 +95,7 @@ def build(brain: Brain, features: Features) -> Feature:
             "state": "ready",
             "note": _("runs: {n}").format(n=len(runs)) if runs else _("no runs yet"),
             "empty": _("no runs yet"),
-            "labels": {"files": _("files"), "step": _("step"), "plan": _("plan")},
+            "labels": {"files": _("files")},
             "runs": _tree(runs),
         }
 
