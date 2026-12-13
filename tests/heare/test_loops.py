@@ -12,32 +12,25 @@ from heare.reactive.loops import InMemorySessionNotes, LoopRunner, LoopSpec
 from heare.reactive.loops.runner import discover_loops
 
 
-def test_discover_loops_finds_analyst_work_and_factcheck():
+def test_discover_loops_finds_analyst_and_factcheck():
     loops = discover_loops()
-    assert {"analyst", "work", "factcheck"}.issubset(loops)
+    assert set(loops) == {"analyst", "factcheck"}
+    assert "work" not in loops
 
     assert loops["analyst"].toolset == "research"
-
-    work = loops["work"]
-    assert work.toolset == "work"
-    assert work.triggers == frozenset({"heard"})
-    assert work.steer_on_heard is True
-    assert work.announce is True
-    assert work.debounce_s == 0.8
-    assert work.cooldown_s == 3.0
-    assert work.max_tool_steps == 20
-    assert work.history_limit == 12
-    assert work.silent_token == "SILENT"
+    assert loops["analyst"].announce is False
 
     factcheck = loops["factcheck"]
     assert factcheck.toolset == "research"
     assert factcheck.triggers == frozenset({"said"})
-    assert factcheck.announce is True
+    assert factcheck.announce is False
     assert factcheck.debounce_s == 1.0
     assert factcheck.cooldown_s == 10.0
     assert factcheck.max_tool_steps == 4
     assert factcheck.history_limit == 6
     assert factcheck.silent_token == "SILENT"
+    assert "show" in factcheck.system_prompt
+    assert "show_page" in factcheck.system_prompt
 
 
 def test_session_notes_reject_stale_epoch_and_render_dynamic_block():
@@ -284,34 +277,8 @@ async def test_loop_runner_stop_all_cancels_active_and_pending_loops():
             await task
 
 
-def test_work_should_run_skips_empty_or_short_greetings():
-    work = discover_loops()["work"]
-    assert work.should_run is not None
-
-    notes = InMemorySessionNotes()
-
-    class _Ctx:
-        session_id = "s1"
-        epoch = 1
-
-        def __init__(self, msgs: list[dict]) -> None:
-            self.notes = notes
-            self._msgs = msgs
-
-        def recent_messages(self, limit: int = 12) -> list[dict]:
-            return self._msgs[-limit:]
-
-    assert work.should_run(_Ctx([])) is False
-    assert work.should_run(_Ctx([{"role": "user", "content": "hi"}])) is False
-    assert work.should_run(_Ctx([{"role": "user", "content": "hey there"}])) is False
-    assert work.should_run(_Ctx([{"role": "user", "content": "fix the bug"}])) is True
-
-
-def test_work_and_analyst_should_run_skip_synthetic_loop_messages():
-    loops = discover_loops()
-    work = loops["work"]
-    analyst = loops["analyst"]
-    assert work.should_run is not None
+def test_analyst_should_run_skips_short_and_synthetic_loop_messages():
+    analyst = discover_loops()["analyst"]
     assert analyst.should_run is not None
 
     notes = InMemorySessionNotes()
@@ -327,9 +294,12 @@ def test_work_and_analyst_should_run_skip_synthetic_loop_messages():
         def recent_messages(self, limit: int = 12) -> list[dict]:
             return self._msgs[-limit:]
 
+    assert analyst.should_run(_Ctx([])) is False
+    assert analyst.should_run(_Ctx([{"role": "user", "content": "hi"}])) is False
+    assert analyst.should_run(_Ctx([{"role": "user", "content": "hey there"}])) is False
+
     for prefix in ("[work]", "[factcheck]", "[analyst]"):
         msg = [{"role": "user", "content": f"{prefix} Done updating the background files."}]
-        assert work.should_run(_Ctx(msg)) is False
         assert analyst.should_run(_Ctx(msg)) is False
 
     assert analyst.should_run(_Ctx([{"role": "user", "content": "Check why tests fail yesterday"}])) is True
@@ -550,9 +520,9 @@ async def test_brain_background_loops_wire_role_llm_run_store_announce_and_stop(
         events_dir=tmp_path / "events",
         intents_path=tmp_path / "reminders.json",
         parts_dir=tmp_path / "parts",
-        work_provider="deepseek",
-        work_model="deepseek-v4-pro",
-        work_cost_cap=0.75,
+        analyst_provider="deepseek",
+        analyst_model="deepseek-v4-pro",
+        analyst_cost_cap=0.75,
         deepseek_api_key="test-key",
     )
     brain = Brain(settings)
@@ -561,32 +531,45 @@ async def test_brain_background_loops_wire_role_llm_run_store_announce_and_stop(
         captured.clear()
         heard: list[Message] = []
         monkeypatch.setattr(brain.core, "hear", lambda msg: heard.append(msg))
-        brain.core.history.append({"role": "user", "content": "Fix the bug in app"})
+        brain.core.history.append({"role": "user", "content": "Check why tests fail yesterday"})
 
-        spec = brain.loops.loops["work"]
+        spec = brain.loops.loops["analyst"]
         out = await brain.loops.trigger_once(spec)
         assert out == "Fixed the bug."
         assert len(captured) == 1
         assert captured[0]["provider"] == "deepseek"
         assert captured[0]["model"] == "deepseek-v4-pro"
         assert captured[0]["max_cost"] == 0.75
-        assert captured[0]["max_tool_steps"] == 20
-        assert captured[0]["max_work_steps"] == 20
-        assert callable(captured[0]["steer"])
+        assert captured[0]["max_tool_steps"] == 3
+        assert captured[0]["max_work_steps"] == 3
+        assert captured[0]["steer"] is None
         assert captured[0]["approval_gate"] == brain._child_gate
-        assert captured[0]["run_kwargs"]["toolset"] == "work"
+        assert captured[0]["run_kwargs"]["toolset"] == "research"
         assert captured[0]["run_kwargs"]["is_background"] is True
+        assert heard == []
 
         recent = brain._run_store().recent(limit=5)
         assert len(recent) == 1
-        assert recent[0].role == "work"
+        assert recent[0].role == "analyst"
         assert recent[0].state == "done"
-        assert recent[0].workspace == "work"
+        assert recent[0].workspace == "research"
         assert recent[0].executor == "native"
         assert recent[0].parent_run_id == brain._chat.current_run_id
         assert recent[0].model_identity == {"provider": "deepseek", "model": "deepseek-v4-pro"}
         assert recent[0].result == {"summary": "Fixed the bug."}
 
+        announce_spec = LoopSpec(
+            name="observer",
+            description="inline announcing loop",
+            system_prompt="Observe.",
+            toolset="research",
+            max_tool_steps=5,
+            steer_on_heard=True,
+            announce=True,
+        )
+        out2 = await brain.loops.trigger_once(announce_spec)
+        assert out2 == "Fixed the bug."
+        assert callable(captured[1]["steer"])
         assert len(heard) == 1
         assert heard[0].text == "Fixed the bug."
         assert heard[0].person is False

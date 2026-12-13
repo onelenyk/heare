@@ -254,6 +254,7 @@ async def test_background_loop_interrupt_stops_without_announcing_and_announce_i
     from heare import brain
     from heare.config import Settings
     from heare.core import Message
+    from heare.reactive.loops import LoopSpec
 
     mode = {"kind": "interrupt"}
 
@@ -284,7 +285,13 @@ async def test_background_loop_interrupt_stops_without_announcing_and_announce_i
         heard: list[Message] = []
         monkeypatch.setattr(subject.core, "hear", lambda msg: heard.append(msg))
         subject.core.history.append({"role": "user", "content": "Fix the failing test"})
-        spec = subject.loops.loops["work"]
+        spec = LoopSpec(
+            name="observer",
+            description="announcing background loop",
+            system_prompt="Observe and report.",
+            toolset="research",
+            announce=True,
+        )
 
         res_int = await subject.loops.trigger_once(spec)
         assert res_int is None

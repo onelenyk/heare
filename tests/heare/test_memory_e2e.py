@@ -224,3 +224,37 @@ async def test_the_journal_and_the_book_see_the_same_turn(tmp_path):
         assert exchanges[0]["agent"].strip() == "Вітаю."
     finally:
         await rig.close()
+
+
+async def test_search_sessions_when_filters_without_attribute_error(tmp_path):
+    from datetime import datetime, timedelta
+
+    book = Book(tmp_path / "heare.db", profile_dir=tmp_path / "memory")
+    try:
+        now = datetime.now()
+        old_ts = (now - timedelta(days=3)).timestamp()
+        today_ts = now.timestamp()
+
+        book._store.log_user_turn("Старе обговорення бекапів.")
+        with book._store._lock:
+            row_id = book._store._conn.execute("SELECT MAX(id) FROM transcripts").fetchone()[0]
+            book._store._conn.execute("UPDATE transcripts SET ts = ? WHERE id = ?", (old_ts, row_id))
+            book._store._conn.commit()
+        book._store.log_user_turn("Сьогоднішнє обговорення релізу.")
+
+        today_res = await book.search_sessions(when="today")
+        today_texts = [m["text"] for m in today_res["messages"]]
+        assert "Сьогоднішнє обговорення релізу." in today_texts
+        assert "Старе обговорення бекапів." not in today_texts
+
+        # Also check Ukrainian, relative days, and ISO date formats do not raise AttributeError.
+        yest_res = await book.search_sessions(when="yesterday")
+        assert yest_res["mode"] == "search"
+        uk_yest_res = await book.search_sessions(when="вчора")
+        assert uk_yest_res["mode"] == "search"
+        week_res = await book.search_sessions(when="7d")
+        assert len(week_res["messages"]) >= 2
+        iso_res = await book.search_sessions(when=datetime.fromtimestamp(today_ts).strftime("%Y-%m-%d"))
+        assert "Сьогоднішнє обговорення релізу." in [m["text"] for m in iso_res["messages"]]
+    finally:
+        book.close()

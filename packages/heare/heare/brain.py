@@ -152,9 +152,21 @@ class Brain:
         self._runner: Any = None
 
     async def _stop_runs(self) -> int:
-        """«Стоп» reaches the background loops: cancel every active or pending loop."""
+        """«Стоп» reaches delegated tasks and background loops."""
+        delegator = getattr(self, "_delegator", None)
         loops = getattr(self, "loops", None)
-        return await loops.stop_all() if loops is not None else 0
+        stopped = await delegator.stop_all() if delegator is not None else 0
+        stopped += await loops.stop_all() if loops is not None else 0
+        return stopped
+
+    async def _delegate_task(
+        self,
+        tasks: list[str],
+        *,
+        profile: str = "work",
+        background: bool = False,
+    ) -> str:
+        return await self._delegator.run(tasks, profile=profile, background=background)
 
     def _run_store(self) -> Any:
         """One run journal per brain; the first look fails runs a dead brain left."""
@@ -284,6 +296,7 @@ class Brain:
         )
 
     def _attach_reactive_tools(self) -> None:
+        from heare.reactive.agent.delegate import Delegator
         from heare.reactive.tools import Toolbox
 
         async def _record_said(text: str, channel: str) -> None:
@@ -340,8 +353,29 @@ class Brain:
             speak_aloud=_speak_aloud,
             merge=self._merge,
             merge_rollback=self._merge_rollback,
+            delegate_task=self._delegate_task,
         )
         self._toolbox = toolbox
+
+        async def _announce_delegate(profile: str, text: str) -> None:
+            self.core.hear(
+                Message(
+                    text=text,
+                    channel="loops",
+                    person=False,
+                    verbatim=True,
+                )
+            )
+
+        self._delegator = Delegator(
+            self.settings,
+            self._toolbox,
+            store=self._run_store,
+            parent_run_id=lambda: self._chat.current_run_id,
+            session_id=lambda: self._chat._session_id,
+            approval_gate=self._child_gate,
+            announce=_announce_delegate,
+        )
         self.core.attach_tools(toolbox)
         self._chat.attach_tools(toolbox)
 

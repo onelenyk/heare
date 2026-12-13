@@ -157,19 +157,14 @@ class Chat:
         ):
             allowed = tools_ref.allowed_names("voice")
             if allowed is not None:
-                tier_of = getattr(tools_ref, "tier", None)
                 known = set(tools_ref.verbs()) if hasattr(tools_ref, "verbs") else set()
                 effective_verbs = [
                     v
                     for v in effective_verbs
                     if (
                         (tname := str(((v.get("function") or {}).get("name") or ""))) in allowed
-                        or (
-                            tname.startswith("mcp__")
-                            and callable(tier_of)
-                            and tier_of(tname) == "read"
-                        )
-                        or (tname not in known and not tname.startswith("mcp__"))
+                        or tname.startswith("mcp__")
+                        or tname not in known
                     )
                 ]
         ttsr_retried = False

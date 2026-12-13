@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 14:52+0200\n"
+"POT-Creation-Date: 2026-12-13 22:53+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -2435,6 +2435,9 @@ msgid "Daily review"
 msgstr ""
 
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
+msgstr ""
+
+msgid "research"
 msgstr ""
 
 msgid "analyst"

@@ -33,6 +33,7 @@ class ToolContext:
     speak_aloud: Callable[[str], Awaitable[str]] | None = None
     merge: Callable[[str, str, str, str, str], Awaitable[str]] | None = None
     merge_rollback: Callable[[str, str, str, str], Awaitable[str]] | None = None
+    delegate_task: Callable[..., Awaitable[str]] | None = None
     sent_in_turn: int = 0
 
 

@@ -2421,6 +2421,9 @@ msgstr ""
 msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr ""
 
+msgid "research"
+msgstr ""
+
 msgid "analyst"
 msgstr ""
 

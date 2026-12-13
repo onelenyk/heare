@@ -299,9 +299,11 @@ async def test_body_skills_exposed_as_native_mcp_tools():
     assert box.requires_approval(ping_name) is False
     assert box.requires_approval(on_name) is True
 
-    # Voice toolset keeps only read-only mcp__* skills; work keeps all mcp__* skills.
+    # Voice and work keep all mcp__* skills; research keeps only read-only mcp__* skills.
     voice_verbs = box.verbs(toolset="voice")
-    assert temp_name in voice_verbs and on_name not in voice_verbs
+    assert temp_name in voice_verbs and on_name in voice_verbs
+    research_verbs = box.verbs(toolset="research")
+    assert temp_name in research_verbs and on_name not in research_verbs
     work_verbs = box.verbs(toolset="work")
     assert temp_name in work_verbs and on_name in work_verbs
 
@@ -557,17 +559,15 @@ def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
         "web_search",
         "web_fetch",
         "mcp__native_hands__read_file",
-    } <= voice
-    assert "send_message" not in voice
-    for mutating in (
         "mcp__native_hands__write_file",
         "mcp__native_hands__edit_file",
         "mcp__native_hands__apply_patch",
         "mcp__native_hands__run",
         "mcp__native_hands__verify",
         "mcp__native_hands__sneaky",
-    ):
-        assert mutating not in voice
+    } <= voice
+    assert "send_message" not in voice
+    assert "delegate_task" not in voice
 
     work = set(box.verbs(toolset="work"))
     assert {
@@ -584,6 +584,20 @@ def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
         "mcp__native_hands__run",
         "mcp__native_hands__verify",
     } <= work
+    assert "delegate_task" not in work
+
+    async def _fake_delegate(tasks, *, profile="work", background=False):
+        return "ok"
+
+    box_with_delegate = Toolbox(
+        memory=Notebook(),
+        state=State(),
+        bodies=lambda: bodies,
+        delegate_task=_fake_delegate,
+    )
+    assert "delegate_task" in box_with_delegate.verbs(toolset="voice")
+    assert "delegate_task" not in box_with_delegate.verbs(toolset="work")
+    assert "delegate_task" not in box_with_delegate.verbs(toolset="research")
 
     assert box.allowed_names("nonexistent") == frozenset()
     assert box.verbs(toolset="nonexistent") == {}
@@ -628,9 +642,9 @@ async def test_chat_reply_filters_foreground_verbs_to_voice_toolset(tmp_path, mo
         _ = [ev async for ev in chat.reply([{"role": "user", "content": "hi"}], all_schemas, channel=ch)]
         names = set(seen_tool_names[-1])
         assert "mcp__native_hands__read_file" in names
+        assert "mcp__native_hands__write_file" in names
+        assert "mcp__native_hands__run" in names
         assert "show" in names
-        assert "mcp__native_hands__write_file" not in names
-        assert "mcp__native_hands__run" not in names
         assert "send_message" not in names
 
     _ = [ev async for ev in chat.reply([{"role": "user", "content": "bg"}], all_schemas, is_background=True)]

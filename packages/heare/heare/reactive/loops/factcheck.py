@@ -15,7 +15,9 @@ LOOPS: tuple[LoopSpec, ...] = (
             "using your read-only tools.\n"
             "Default to replying with exactly SILENT if the reply is accurate, conversational, "
             "or has no verifiable factual claim.\n"
-            "Only output a concise 1-2 sentence correction if you confirmed a real factual mistake with evidence."
+            "Only output a concise 1-2 sentence correction if you confirmed a real factual mistake with evidence.\n"
+            "Never claim that UI cards, pages, or visual renders (show, show_page) failed or are missing — "
+            "you only see text transcripts, not UI tool calls."
         ),
         toolset="research",
         triggers=frozenset({"said"}),
@@ -24,6 +26,6 @@ LOOPS: tuple[LoopSpec, ...] = (
         max_tool_steps=4,
         silent_token="SILENT",
         history_limit=6,
-        announce=True,
+        announce=False,
     ),
 )

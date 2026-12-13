@@ -468,9 +468,13 @@ def _parse_when_bounds(when: str, now: datetime) -> tuple[float | None, float | 
     raw = (when or "").strip().lower()
     if not raw:
         return None, None
-    span = when_mod.parse(raw, now=now)
+    span = when_mod.parse_when(raw, now=now)
+    if span is None:
+        span = when_mod.parse_when(raw, now=now, lang="en")
+    if span is None:
+        span = when_mod.parse_when(raw, now=now, lang="uk")
     if span is not None:
-        return span.since, span.until
+        return span.start, span.end
     if raw.endswith("d") and raw[:-1].isdigit():
         days = max(int(raw[:-1]), 1)
         return (now - timedelta(days=days)).timestamp(), now.timestamp()

@@ -1,4 +1,4 @@
-"""Models per role: background loops (work, analyst, factcheck) and a cap."""
+"""Models per role: delegated and background roles (work, research, analyst, factcheck) and a cap."""
 
 from __future__ import annotations
 
@@ -11,7 +11,12 @@ from heare.providers import PROVIDERS
 if TYPE_CHECKING:
     from heare.brain import Brain
 
-_ROLES = {"work": N_("work"), "analyst": N_("analyst"), "factcheck": N_("factcheck")}
+_ROLES = {
+    "work": N_("work"),
+    "research": N_("research"),
+    "analyst": N_("analyst"),
+    "factcheck": N_("factcheck"),
+}
 
 
 def _main(brain: Brain) -> str:

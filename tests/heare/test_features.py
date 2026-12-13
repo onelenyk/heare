@@ -423,4 +423,5 @@ async def test_role_models_read_and_write_the_settings(tmp_path):
     assert brain.settings.analyst_model == ""
     names = [control["name"] for control in reset["feature"]["controls"]]
     assert "factcheck_provider" in names and "work_cost_cap" in names
+    assert "research_provider" in names and "research_cost_cap" in names
     assert "Кожна роль" in reset["feature"]["note"]

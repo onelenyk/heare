@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 _ROLES = {
     "work": N_("work"),
+    "research": N_("research"),
     "analyst": N_("analyst"),
     "factcheck": N_("factcheck"),
     "merge": N_("merge"),

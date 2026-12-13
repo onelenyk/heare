@@ -1162,6 +1162,65 @@ def test_pruning_is_idempotent():
     assert twice == once
 
 
+def test_pruning_and_compaction_never_leave_orphaned_tool_pairs():
+    from heare.reactive.agent.graph_state import (
+        build_handoff_summary,
+        compact_messages,
+        prune_tool_results,
+    )
+
+    long_out = "path=/a.py\n" + "x" * 4000 + "\nerror: fail\n" + "y" * 4000
+    paired = [
+        {"role": "user", "content": "q0"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "function": {"name": "run"}}]},
+        {"role": "tool", "tool_call_id": "c1", "name": "run", "content": long_out},
+        {"role": "assistant", "content": "a0"},
+    ]
+    pruned = prune_tool_results(paired, 2000)
+    assert [m["role"] for m in pruned] == ["user", "assistant", "tool", "assistant"]
+    assert pruned[1]["tool_calls"][0]["id"] == "c1"
+    assert pruned[2]["tool_call_id"] == "c1"
+
+    # Leading orphan tool result and mid-history orphan tool_call / tool result are stripped.
+    broken = [
+        {"role": "tool", "tool_call_id": "orphan0", "name": "run", "content": "stale"},
+        {"role": "user", "content": "q1"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c_missing", "function": {"name": "run"}}]},
+        {"role": "user", "content": "q2"},
+        {"role": "assistant", "content": "Checking", "tool_calls": [{"id": "c_ok"}, {"id": "c_drop"}]},
+        {"role": "tool", "tool_call_id": "c_ok", "name": "recall", "content": "ok"},
+        {"role": "user", "content": "steer"},
+        {"role": "tool", "tool_call_id": "c_late", "name": "run", "content": "late"},
+    ]
+    kept, _ = compact_messages(broken, max_keep=8)
+    assert kept == [
+        {"role": "user", "content": "q1"},
+        {"role": "user", "content": "q2"},
+        {"role": "assistant", "content": "Checking", "tool_calls": [{"id": "c_ok"}]},
+        {"role": "tool", "tool_call_id": "c_ok", "name": "recall", "content": "ok"},
+        {"role": "user", "content": "steer"},
+    ]
+
+    # Leading tool messages when cut backs up to index 0 must still be dropped.
+    kept_cut, _ = compact_messages(
+        [
+            {"role": "tool", "tool_call_id": "c0", "name": "run", "content": "r0"},
+            {"role": "tool", "tool_call_id": "c1", "name": "run", "content": "r1"},
+            {"role": "user", "content": "q1"},
+        ],
+        max_keep=2,
+    )
+    assert kept_cut == [{"role": "user", "content": "q1"}]
+
+    summary = build_handoff_summary([
+        *paired,
+        {"role": "user", "content": "q1"},
+        {"role": "assistant", "content": "a1"},
+    ])
+    assert "[user] q0" in summary
+    assert "tool_calls: run" in summary
+
+
 @pytest.mark.asyncio
 async def test_the_agent_loop_redacts_restricted_results_for_the_page(monkeypatch):
     seen: list[tuple] = []

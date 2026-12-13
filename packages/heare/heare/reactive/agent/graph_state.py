@@ -124,6 +124,89 @@ def _message_content(msg: Any) -> str:
     return str(raw or "")
 
 
+def _tool_call_id(msg: Any) -> str:
+    if isinstance(msg, dict):
+        return str(msg.get("tool_call_id") or "")
+    return str(getattr(msg, "tool_call_id", "") or "")
+
+
+def _assistant_tool_calls(msg: Any) -> list[Any]:
+    if isinstance(msg, dict):
+        if msg.get("role") != "assistant":
+            return []
+        calls = msg.get("tool_calls")
+        return list(calls) if isinstance(calls, list) else []
+    if getattr(msg, "type", "") != "ai":
+        return []
+    calls = getattr(msg, "tool_calls", None)
+    return list(calls) if isinstance(calls, list) else []
+
+
+def _call_id(tc: Any) -> str:
+    if isinstance(tc, dict):
+        return str(tc.get("id") or "")
+    return str(getattr(tc, "id", "") or "")
+
+
+def _without_tool_calls(msg: Any) -> Any:
+    if isinstance(msg, dict):
+        return {k: v for k, v in msg.items() if k != "tool_calls"}
+    return msg
+
+
+def _with_tool_calls(msg: Any, calls: list[Any]) -> Any:
+    if isinstance(msg, dict):
+        return {**msg, "tool_calls": calls}
+    return msg
+
+
+def _sanitize_tool_pairs(messages: list[Any]) -> list[Any]:
+    """Drop orphaned tool results and unpaired assistant tool_calls."""
+    out: list[Any] = []
+    i = 0
+    n = len(messages)
+    while i < n:
+        msg = messages[i]
+        if _is_tool_message(msg):
+            i += 1
+            continue
+        calls = _assistant_tool_calls(msg)
+        if not calls:
+            out.append(msg)
+            i += 1
+            continue
+
+        j = i + 1
+        tool_run: list[Any] = []
+        while j < n and _is_tool_message(messages[j]):
+            tool_run.append(messages[j])
+            j += 1
+
+        call_ids = [_call_id(tc) for tc in calls]
+        if all(call_ids):
+            present_ids = {_tool_call_id(tm) for tm in tool_run}
+            matched_calls = [tc for tc in calls if _call_id(tc) in present_ids]
+            matched_ids = {_call_id(tc) for tc in matched_calls}
+            matched_tools = [tm for tm in tool_run if _tool_call_id(tm) in matched_ids]
+        elif tool_run:
+            matched_calls = calls
+            matched_tools = tool_run
+        else:
+            matched_calls = []
+            matched_tools = []
+
+        if matched_calls and matched_tools:
+            if len(matched_calls) == len(calls):
+                out.append(msg)
+            else:
+                out.append(_with_tool_calls(msg, matched_calls))
+            out.extend(matched_tools)
+        elif _message_content(msg).strip():
+            out.append(_without_tool_calls(msg))
+        i = j
+    return out
+
+
 def _summarize_message(msg: Any) -> str:
     role = _message_role(msg)
     snippet = " ".join(_message_content(msg).split())
@@ -136,6 +219,16 @@ def _summarize_message(msg: Any) -> str:
             else (getattr(msg, "name", None) or "tool")
         )
         return f"[tool:{name}] {snippet}"
+    calls = _assistant_tool_calls(msg)
+    if role == "assistant" and not snippet and calls:
+        names = ", ".join(
+            str(
+                ((tc.get("function") or {}).get("name") if isinstance(tc, dict) else getattr(tc, "name", ""))
+                or "tool"
+            )
+            for tc in calls
+        )
+        return f"[assistant] tool_calls: {names}"
     return f"[{role}] {snippet}"
 
 
@@ -200,14 +293,14 @@ def compact_messages(
     """
     max_keep = max(max_keep, 0)
     if len(messages) <= max_keep:
-        return list(messages), existing_summary
+        return _sanitize_tool_pairs(list(messages)), existing_summary
 
     cut = len(messages) - max_keep
     while 0 < cut < len(messages) and _is_tool_message(messages[cut]):
         cut -= 1
 
     dropped = messages[:cut]
-    kept = list(messages[cut:])
+    kept = _sanitize_tool_pairs(list(messages[cut:]))
     if not dropped:
         return kept, existing_summary
 

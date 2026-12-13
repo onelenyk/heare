@@ -73,6 +73,7 @@ class Toolbox:
         speak_aloud: Callable[[str], Awaitable[str]] | None = None,
         merge: Callable[[str, str, str, str, str], Awaitable[str]] | None = None,
         merge_rollback: Callable[[str, str, str, str], Awaitable[str]] | None = None,
+        delegate_task: Callable[..., Awaitable[str]] | None = None,
     ) -> None:
         self._bodies = bodies
         self._memory_tool = (
@@ -93,6 +94,7 @@ class Toolbox:
             speak_aloud=speak_aloud,
             merge=merge,
             merge_rollback=merge_rollback,
+            delegate_task=delegate_task,
         )
         self._body_effects: dict[str, str] = {}
         self._body_tiers: dict[str, str] = {}
@@ -187,9 +189,9 @@ class Toolbox:
                     or (
                         k.startswith("mcp__")
                         and (
-                            toolset == "work"
+                            toolset in ("voice", "work")
                             or (
-                                toolset in ("voice", "research")
+                                toolset == "research"
                                 and self._resolve_tier(tiers, effects, k) == "read"
                             )
                         )
