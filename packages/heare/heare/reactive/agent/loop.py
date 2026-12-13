@@ -222,7 +222,7 @@ class AgentLoop:
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
         max_tool_steps: int = 8,
         max_work_steps: int = 24,
-        max_keep: int = 8,
+        max_keep: int = 16,
         handoff_messages: int = 24,
         handoff_chars: int = 48_000,
         context_chars: int = 48_000,
@@ -250,6 +250,12 @@ class AgentLoop:
         self._paused: dict[str, _PausedRun] = {}
         # The conversation the room keeps: the loop owns it, Core only reads it.
         self.history: list[dict[str, str]] = []
+
+    def _prune_cache_dir(self) -> Path | None:
+        mem = getattr(self._settings, "memory_dir", "")
+        if not mem:
+            return None
+        return Path(str(mem)).expanduser().parent / "cache" / "pruned"
 
     def _nudge_tracker(self, session_id: str) -> NudgeTracker:
         tracker = self._nudges.get(session_id)
@@ -418,7 +424,11 @@ class AgentLoop:
                     })
                     yield {"type": "steered", "text": steered}
             if self._context_chars:
-                wire_messages = prune_tool_results(wire_messages, self._context_chars)
+                wire_messages = prune_tool_results(
+                    wire_messages,
+                    self._context_chars,
+                    cache_dir=self._prune_cache_dir(),
+                )
             cfg = resolve_llm(self._settings, self._provider, self._model)
             offered = None if force_answer else (verbs or None)
             text_parts: list[str] = []

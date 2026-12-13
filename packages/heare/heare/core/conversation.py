@@ -57,7 +57,7 @@ JUDGE = (
     f"something to the point, answer briefly. If not, write exactly: {SILENCE}."
 )
 
-HISTORY_TURNS = 12
+HISTORY_TURNS = 24
 CONTEXT_TURNS = 6
 CONTEXTS_KEPT = 20
 STOP_VERB = "stop_work"

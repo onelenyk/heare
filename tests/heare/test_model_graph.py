@@ -1221,6 +1221,26 @@ def test_pruning_and_compaction_never_leave_orphaned_tool_pairs():
     assert "tool_calls: run" in summary
 
 
+def test_prune_tool_results_saves_original_to_disk_and_protects_skills(tmp_path):
+    from heare.reactive.agent.graph_state import prune_tool_results
+
+    big = "header line\n" + ("noise " * 400) + "\nerror: line 42 failed\n" + ("tail " * 200)
+    skill_big = "skill instructions\n" + ("step " * 500)
+    messages = [
+        {"role": "tool", "tool_call_id": "s1", "name": "skills", "content": skill_big},
+        {"role": "tool", "tool_call_id": "r1", "name": "read_file", "content": big},
+    ]
+    pruned = prune_tool_results(messages, char_limit=1500, cache_dir=tmp_path)
+    # Protected skills output stays untouched
+    assert pruned[0]["content"] == skill_big
+    # Regular large tool output is pruned and points to the saved file on disk
+    assert "full output saved at " in pruned[1]["content"]
+    saved_files = list(tmp_path.glob("*.txt"))
+    assert len(saved_files) == 1
+    assert saved_files[0].read_text(encoding="utf-8") == big
+    assert str(saved_files[0]) in pruned[1]["content"]
+
+
 @pytest.mark.asyncio
 async def test_the_agent_loop_redacts_restricted_results_for_the_page(monkeypatch):
     seen: list[tuple] = []

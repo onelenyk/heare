@@ -6,8 +6,10 @@ Kept free of top-level ``langchain`` / ``langgraph`` imports so importing
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 _SUMMARY_CHAR_LIMIT = 2400
@@ -237,12 +239,33 @@ _EVIDENCE = re.compile(
     r"no such|exit|command|path|file|line|diff|patch|test)", re.IGNORECASE)
 
 
-def prune_tool_results(messages: list[Any], char_limit: int) -> list[Any]:
+_PROTECTED_TOOLS = frozenset({"skills"})
+
+
+def _save_pruned(cache_dir: Path | None, content: str) -> Path | None:
+    if cache_dir is None:
+        return None
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        path = cache_dir / f"{hashlib.sha256(content.encode('utf-8')).hexdigest()[:12]}.txt"
+        if not path.exists():
+            path.write_text(content, encoding="utf-8")
+        return path
+    except OSError:
+        return None
+
+
+def prune_tool_results(
+    messages: list[Any],
+    char_limit: int,
+    *,
+    cache_dir: Path | None = None,
+) -> list[Any]:
     """Shrink old tool output to fit a mid-turn character budget.
 
-    The head and tail stay, and lines that carry the evidence — a path, a
-    command, an error, an exit code — are kept verbatim. Recent messages are
-    left alone until the budget is exceeded, oldest first.
+    The head and tail stay, evidence lines (paths, commands, errors, exit codes)
+    are kept verbatim, and when ``cache_dir`` is given the full original output
+    is saved to disk with a path pointer so the agent can re-read it if needed.
     """
     if char_limit <= 0:
         return list(messages)
@@ -256,21 +279,26 @@ def prune_tool_results(messages: list[Any], char_limit: int) -> list[Any]:
         if not isinstance(msg, dict) or msg.get("role") != "tool" or excess <= 0:
             out.append(msg)
             continue
+        if str(msg.get("name") or "") in _PROTECTED_TOOLS:
+            out.append(msg)
+            continue
         content = str(msg.get("content") or "")
         if len(content) <= 1200:
             out.append(msg)
             continue
+        saved = _save_pruned(cache_dir, content)
+        pointer = f"; full output saved at {saved}" if saved is not None else ""
         lines = content.splitlines()
         evidence = [line for line in lines if _EVIDENCE.search(line)][:24]
         head, tail = content[:500], content[-500:]
         if evidence:
             middle = "\n".join(evidence)
             shrunk = (
-                head + "\n…[tool output pruned; evidence kept]\n"
+                head + f"\n…[tool output pruned{pointer}; evidence kept]\n"
                 + middle + "\n…[tail]\n" + tail
             )
         else:
-            shrunk = head + "\n…[tool output pruned]…\n" + tail
+            shrunk = head + f"\n…[tool output pruned{pointer}]…\n" + tail
         if len(shrunk) >= len(content):
             out.append(msg)
             continue
