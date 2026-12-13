@@ -306,7 +306,7 @@ TOOLS: tuple[ToolSpec, ...] = (
             "required": ["target", "action"],
         },
         run=_run_tool,
-        toolsets=frozenset({"voice"}),
+        toolsets=frozenset({"voice", "research"}),
         enabled=lambda ctx: ctx.memory_tool is not None,
     ),
 )

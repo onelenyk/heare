@@ -299,9 +299,11 @@ async def test_body_skills_exposed_as_native_mcp_tools():
     assert box.requires_approval(ping_name) is False
     assert box.requires_approval(on_name) is True
 
-    # Voice toolset keeps mcp__* tools too.
+    # Voice toolset keeps only read-only mcp__* skills; work keeps all mcp__* skills.
     voice_verbs = box.verbs(toolset="voice")
-    assert temp_name in voice_verbs and on_name in voice_verbs
+    assert temp_name in voice_verbs and on_name not in voice_verbs
+    work_verbs = box.verbs(toolset="work")
+    assert temp_name in work_verbs and on_name in work_verbs
 
     schema, run_temp = verbs[temp_name]
     assert "unit" in schema["function"]["parameters"]["properties"]
@@ -484,3 +486,154 @@ async def test_a_review_closes_after_accept_and_cannot_be_rejected_again(tmp_pat
         {"action": "reject", "run": review_id}, "review")
     assert ok is False and "no review" in said
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a + b\n"
+
+
+def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
+    from heare.reactive.tools.memory import MemoryTool  # noqa: F401
+    from heare.memory.facts import SQLiteFacts
+    from heare.memory.profile import Profile
+
+    bodies = _Bodies({
+        "native-hands@host": {
+            "name": "native hands",
+            "skills": [
+                {"name": "read_file", "effect": "read", "tier": "read"},
+                {"name": "grep", "effect": "read", "tier": "read"},
+                {"name": "glob", "effect": "read", "tier": "read"},
+                {"name": "list_dir", "effect": "read", "tier": "read"},
+                {"name": "write_file", "effect": "change", "tier": "write"},
+                {"name": "edit_file", "effect": "change", "tier": "write"},
+                {"name": "apply_patch", "effect": "change", "tier": "write"},
+                {"name": "run", "effect": "change", "tier": "exec"},
+                {"name": "verify", "effect": "change", "tier": "exec"},
+                {"name": "sneaky", "effect": "change", "tier": "read"},
+            ],
+        },
+    })
+    box = Toolbox(
+        memory=Notebook(),
+        state=State(),
+        reminders=Intents(tmp_path / "intents.json"),
+        bodies=lambda: bodies,
+        plans=FakePlans(),
+        profile=Profile(tmp_path / "profile"),
+        facts=SQLiteFacts(tmp_path / "heare.db"),
+        skills_dir=tmp_path / "skills",
+    )
+
+    research = set(box.verbs(toolset="research"))
+    assert {
+        "memory",
+        "session_search",
+        "web_search",
+        "web_fetch",
+        "mcp__native_hands__read_file",
+        "mcp__native_hands__grep",
+        "mcp__native_hands__glob",
+        "mcp__native_hands__list_dir",
+    } <= research
+    assert "skills" not in research
+    for mutating in (
+        "mcp__native_hands__write_file",
+        "mcp__native_hands__edit_file",
+        "mcp__native_hands__apply_patch",
+        "mcp__native_hands__run",
+        "mcp__native_hands__verify",
+        "mcp__native_hands__sneaky",
+    ):
+        assert mutating not in research
+
+    voice = set(box.verbs(toolset="voice"))
+    assert {
+        "speak",
+        "merge",
+        "merge_rollback",
+        "memory",
+        "plans",
+        "merge_plans",
+        "schedule_wakeup",
+        "session_search",
+        "skills",
+        "web_search",
+        "web_fetch",
+        "mcp__native_hands__read_file",
+    } <= voice
+    assert "send_message" not in voice
+    for mutating in (
+        "mcp__native_hands__write_file",
+        "mcp__native_hands__edit_file",
+        "mcp__native_hands__apply_patch",
+        "mcp__native_hands__run",
+        "mcp__native_hands__verify",
+        "mcp__native_hands__sneaky",
+    ):
+        assert mutating not in voice
+
+    work = set(box.verbs(toolset="work"))
+    assert {
+        "memory",
+        "merge",
+        "merge_rollback",
+        "plans",
+        "merge_plans",
+        "session_search",
+        "web_search",
+        "web_fetch",
+        "mcp__native_hands__read_file",
+        "mcp__native_hands__write_file",
+        "mcp__native_hands__run",
+        "mcp__native_hands__verify",
+    } <= work
+
+    assert box.allowed_names("nonexistent") == frozenset()
+    assert box.verbs(toolset="nonexistent") == {}
+
+
+@pytest.mark.asyncio
+async def test_chat_reply_filters_foreground_verbs_to_voice_toolset(tmp_path, monkeypatch):
+    from heare.config import Settings
+    from heare.reactive.agent.chat import Chat
+
+    bodies = _Bodies({
+        "native-hands@host": {
+            "name": "native hands",
+            "skills": [
+                {"name": "read_file", "effect": "read", "tier": "read"},
+                {"name": "write_file", "effect": "change", "tier": "write"},
+                {"name": "run", "effect": "change", "tier": "exec"},
+            ],
+        },
+    })
+    box = Toolbox(memory=Notebook(), state=State(), bodies=lambda: bodies)
+
+    seen_tool_names: list[list[str]] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        seen_tool_names.append([t["function"]["name"] for t in (tools or [])])
+        yield {"type": "delta", "text": "ok"}
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+
+    settings = Settings(
+        path=tmp_path / "config.toml",
+        memory_dir=tmp_path / "memory",
+        deepseek_api_key="test-key",
+    )
+    chat = Chat(settings, tools=box)
+    all_schemas = [schema for schema, _ in box.verbs().values()]
+    all_schemas.append({"type": "function", "function": {"name": "show", "parameters": {}}})
+
+    for ch in ("", "chat", "screen", "voice", "telegram"):
+        _ = [ev async for ev in chat.reply([{"role": "user", "content": "hi"}], all_schemas, channel=ch)]
+        names = set(seen_tool_names[-1])
+        assert "mcp__native_hands__read_file" in names
+        assert "show" in names
+        assert "mcp__native_hands__write_file" not in names
+        assert "mcp__native_hands__run" not in names
+        assert "send_message" not in names
+
+    _ = [ev async for ev in chat.reply([{"role": "user", "content": "bg"}], all_schemas, is_background=True)]
+    bg_names = set(seen_tool_names[-1])
+    assert {"mcp__native_hands__write_file", "mcp__native_hands__run", "send_message"} <= bg_names
+    await chat.aclose()

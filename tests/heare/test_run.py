@@ -198,3 +198,107 @@ async def test_the_brain_gate_asks_with_detail_and_remembers_the_scope(tmp_path)
         assert (await secret)[0] is False
     finally:
         subject.memory.close()
+
+
+async def test_child_gate_respects_auto_mode_and_toolbox_tier(tmp_path):
+    from heare import brain
+    from heare.config import Settings
+
+    settings = Settings(
+        path=tmp_path / "config.toml",
+        identity_file=tmp_path / "settings" / "identity.json",
+        db_path=tmp_path / "heare.db",
+        memory_dir=tmp_path / "memory",
+        events_dir=tmp_path / "events",
+        intents_path=tmp_path / "reminders.json",
+        parts_dir=tmp_path / "parts",
+        executor_mode="normal",
+    )
+    subject = brain.Brain(settings)
+    try:
+        class _Bodies:
+            def skilled(self):
+                return {"native-hands@host": {
+                    "name": "native hands", "skills": native_hands._NATIVE_SKILLS}}
+
+        subject.bodies = _Bodies()
+        subject._toolbox.verbs()
+
+        captured: list[tuple[str, str, str]] = []
+
+        async def fake_ask_child(what: str, detail: str, tier: str = "write") -> tuple[bool, str]:
+            captured.append((what, detail, tier))
+            return True, ""
+
+        subject.core.ask_child = fake_ask_child  # type: ignore[method-assign]
+        allowed, _ = await subject._child_gate(
+            "mcp__native_hands__write_file", {"path": "/tmp/a.txt", "content": "hi"}
+        )
+        assert allowed is True
+        assert captured == [("write_file", "/tmp/a.txt", "write")]
+
+        captured.clear()
+        subject.settings.executor_mode = "auto"
+        allowed_auto, reason_auto = await subject._child_gate(
+            "mcp__native_hands__run", {"command": "echo hi"}
+        )
+        assert (allowed_auto, reason_auto) == (True, "auto")
+        assert captured == []
+    finally:
+        subject.memory.close()
+
+
+async def test_background_loop_interrupt_stops_without_announcing_and_announce_is_verbatim(
+    tmp_path, monkeypatch
+):
+    from heare import brain
+    from heare.config import Settings
+    from heare.core import Message
+
+    mode = {"kind": "interrupt"}
+
+    class _FakeAgentLoop:
+        def __init__(self, settings_arg, **kwargs) -> None:
+            pass
+
+        async def run(self, messages, verbs, **kwargs):
+            if mode["kind"] == "interrupt":
+                yield {"type": "delta", "text": "Wait, I need permission."}
+                yield {"type": "interrupt", "payload": {"tool": "mcp__native_hands__run"}}
+            else:
+                yield {"type": "delta", "text": "Finished work."}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.AgentLoop", _FakeAgentLoop)
+
+    settings = Settings(
+        path=tmp_path / "config.toml",
+        identity_file=tmp_path / "settings" / "identity.json",
+        db_path=tmp_path / "heare.db",
+        memory_dir=tmp_path / "memory",
+        events_dir=tmp_path / "events",
+        intents_path=tmp_path / "reminders.json",
+        parts_dir=tmp_path / "parts",
+    )
+    subject = brain.Brain(settings)
+    try:
+        heard: list[Message] = []
+        monkeypatch.setattr(subject.core, "hear", lambda msg: heard.append(msg))
+        subject.core.history.append({"role": "user", "content": "Fix the failing test"})
+        spec = subject.loops.loops["work"]
+
+        res_int = await subject.loops.trigger_once(spec)
+        assert res_int is None
+        assert heard == []
+        recent = subject._run_store().recent(limit=1)
+        assert len(recent) == 1 and recent[0].state == "stopped"
+
+        mode["kind"] = "done"
+        res_done = await subject.loops.trigger_once(spec)
+        assert res_done == "Finished work."
+        assert len(heard) == 1
+        assert heard[0].text == "Finished work."
+        assert heard[0].channel == "loops"
+        assert heard[0].person is False
+        assert heard[0].verbatim is True
+    finally:
+        subject.memory.close()

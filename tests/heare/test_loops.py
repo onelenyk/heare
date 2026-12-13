@@ -307,6 +307,220 @@ def test_work_should_run_skips_empty_or_short_greetings():
     assert work.should_run(_Ctx([{"role": "user", "content": "fix the bug"}])) is True
 
 
+def test_work_and_analyst_should_run_skip_synthetic_loop_messages():
+    loops = discover_loops()
+    work = loops["work"]
+    analyst = loops["analyst"]
+    assert work.should_run is not None
+    assert analyst.should_run is not None
+
+    notes = InMemorySessionNotes()
+
+    class _Ctx:
+        session_id = "s1"
+        epoch = 1
+
+        def __init__(self, msgs: list[dict]) -> None:
+            self.notes = notes
+            self._msgs = msgs
+
+        def recent_messages(self, limit: int = 12) -> list[dict]:
+            return self._msgs[-limit:]
+
+    for prefix in ("[work]", "[factcheck]", "[analyst]"):
+        msg = [{"role": "user", "content": f"{prefix} Done updating the background files."}]
+        assert work.should_run(_Ctx(msg)) is False
+        assert analyst.should_run(_Ctx(msg)) is False
+
+    assert analyst.should_run(_Ctx([{"role": "user", "content": "Check why tests fail yesterday"}])) is True
+
+
+@pytest.mark.asyncio
+async def test_loop_runner_silent_does_not_trigger_cooldown():
+    state = State()
+    clock = {"now": 100.0}
+    calls: list[str] = []
+    answers = iter(["SILENT", "- Real finding."])
+    second_done = asyncio.Event()
+
+    async def fake_execute(spec: LoopSpec, messages: list[dict]) -> str:
+        ans = next(answers)
+        calls.append(ans)
+        if len(calls) == 2:
+            second_done.set()
+        return ans
+
+    spec = LoopSpec(
+        name="analyst",
+        description="test",
+        system_prompt="Analyze.",
+        debounce_s=0.0,
+        cooldown_s=10.0,
+    )
+    runner = LoopRunner(
+        state=state,
+        execute=fake_execute,
+        history=lambda _n: [{"role": "user", "content": "Please check why the build failed"}],
+        loops={"analyst": spec},
+        now=lambda: clock["now"],
+    )
+
+    task = asyncio.create_task(runner.run())
+    try:
+        await asyncio.sleep(0)
+        state.emit("heard", text="casual remark", channel="voice")
+        await asyncio.sleep(0.02)
+        assert calls == ["SILENT"]
+
+        # Within cooldown_s (1s < 10s), a follow-up request still runs because SILENT didn't stamp cooldown.
+        clock["now"] = 101.0
+        state.emit("heard", text="Please check why the build failed", channel="voice")
+        await asyncio.wait_for(second_done.wait(), timeout=2.0)
+        await asyncio.sleep(0.02)
+        assert calls == ["SILENT", "- Real finding."]
+
+        # Non-SILENT stamped cooldown, so another request 1s later is skipped.
+        clock["now"] = 102.0
+        state.emit("heard", text="Another request immediately after", channel="voice")
+        await asyncio.sleep(0.02)
+        assert len(calls) == 2
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+
+@pytest.mark.asyncio
+async def test_loop_runner_trailing_steer_triggers_followup_instead_of_dropping():
+    state = State()
+    first_drained = asyncio.Event()
+    finish_first = asyncio.Event()
+    second_done = asyncio.Event()
+    calls = 0
+
+    async def fake_execute(spec: LoopSpec, messages: list[dict], steer=None) -> str:
+        nonlocal calls
+        calls += 1
+        assert steer is not None
+        if calls == 1:
+            await steer()
+            first_drained.set()
+            await asyncio.wait_for(finish_first.wait(), timeout=2.0)
+            # Return immediately without draining steer() again so trailing message stays queued.
+            return "Finished first pass."
+        second_done.set()
+        return "Finished follow-up pass."
+
+    spec = LoopSpec(
+        name="work",
+        description="test work",
+        system_prompt="Work.",
+        triggers=frozenset({"heard"}),
+        debounce_s=0.0,
+        cooldown_s=0.0,
+        steer_on_heard=True,
+    )
+    runner = LoopRunner(
+        state=state,
+        execute=fake_execute,
+        history=lambda _n: [{"role": "user", "content": "Create foo.py in src"}],
+        loops={"work": spec},
+    )
+
+    task = asyncio.create_task(runner.run())
+    try:
+        await asyncio.sleep(0)
+        state.emit("heard", text="Create foo.py in src", channel="voice")
+        await asyncio.wait_for(first_drained.wait(), timeout=2.0)
+
+        # Arrives after final steer() drain while first run is wrapping up.
+        state.emit("heard", text="Also add unit tests", channel="voice")
+        await asyncio.sleep(0.01)
+        finish_first.set()
+
+        await asyncio.wait_for(second_done.wait(), timeout=2.0)
+        await asyncio.sleep(0.02)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert calls == 2
+    assert runner.notes.get_all()["work"] == "Finished follow-up pass."
+
+
+def test_extract_heard_text_ignores_assistant_messages():
+    state = State()
+
+    async def _noop_execute(spec: LoopSpec, msgs: list[dict]) -> str:
+        return "SILENT"
+
+    runner = LoopRunner(
+        state=state,
+        execute=_noop_execute,
+        history=lambda _n: [
+            {"role": "user", "content": "Check the server logs"},
+            {"role": "assistant", "content": "Sure, checking the server logs now."},
+        ],
+        loops={},
+    )
+
+    class _Event:
+        data = {}
+
+    assert runner._extract_heard_text(_Event()) == "Check the server logs"
+
+    assistant_only = LoopRunner(
+        state=state,
+        execute=_noop_execute,
+        history=lambda _n: [{"role": "assistant", "content": "Hello there."}],
+        loops={},
+    )
+    assert assistant_only._extract_heard_text(_Event()) == ""
+
+
+@pytest.mark.asyncio
+async def test_loop_runner_ignores_said_on_loops_channel():
+    state = State()
+    calls: list[list[dict]] = []
+    voice_done = asyncio.Event()
+
+    async def fake_execute(spec: LoopSpec, messages: list[dict]) -> str:
+        calls.append(messages)
+        voice_done.set()
+        return "SILENT"
+
+    spec = LoopSpec(
+        name="factcheck",
+        description="test factcheck",
+        system_prompt="Verify.",
+        triggers=frozenset({"said"}),
+        debounce_s=0.0,
+        cooldown_s=0.0,
+    )
+    runner = LoopRunner(
+        state=state,
+        execute=fake_execute,
+        history=lambda _n: [{"role": "assistant", "content": "Done."}],
+        loops={"factcheck": spec},
+    )
+
+    task = asyncio.create_task(runner.run())
+    try:
+        await asyncio.sleep(0)
+        state.emit("said", text="[work] Fixed the bug.", channel="loops")
+        await asyncio.sleep(0.02)
+        assert calls == []
+
+        state.emit("said", text="The server runs on port 9790.", channel="voice")
+        await asyncio.wait_for(voice_done.wait(), timeout=2.0)
+        assert len(calls) == 1
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+
 @pytest.mark.asyncio
 async def test_brain_background_loops_wire_role_llm_run_store_announce_and_stop(
     tmp_path, monkeypatch
@@ -374,9 +588,9 @@ async def test_brain_background_loops_wire_role_llm_run_store_announce_and_stop(
         assert recent[0].result == {"summary": "Fixed the bug."}
 
         assert len(heard) == 1
-        assert heard[0].text == "[work] Fixed the bug."
+        assert heard[0].text == "Fixed the bug."
         assert heard[0].person is False
-        assert heard[0].verbatim is False
+        assert heard[0].verbatim is True
 
         async def _fake_stop_all() -> int:
             return 3

@@ -119,9 +119,9 @@ class Toolbox:
             verbs[spec.name] = (spec.schema(), _run_spec)
 
         bodies = self._bodies()
-        self._body_effects = {}
-        self._body_tiers = {}
-        self._body_approvals = {}
+        effects: dict[str, str] = {}
+        tiers: dict[str, str] = {}
+        approvals: dict[str, str] = {}
         if bodies is not None:
             skilled = bodies.skilled()
             for pid, entry in sorted(skilled.items()):
@@ -140,13 +140,13 @@ class Toolbox:
                     if tname in verbs:
                         tname = f"mcp__{pid_slug}__{skill_slug}"
                     effect = str(skill.get("effect") or "read")
-                    self._body_effects[tname] = effect
+                    effects[tname] = effect
                     tier = str(skill.get("tier") or "").strip().lower()
                     if tier:
-                        self._body_tiers[tname] = tier
+                        tiers[tname] = tier
                     approval = str(skill.get("approval") or "").strip().lower()
                     if approval:
-                        self._body_approvals[tname] = approval
+                        approvals[tname] = approval
                     params = skill.get("params") if isinstance(skill.get("params"), dict) else {
                         "type": "object", "properties": {},
                     }
@@ -173,12 +173,27 @@ class Toolbox:
 
                     verbs[tname] = (schema, _call_skill)
 
+        self._body_effects = effects
+        self._body_tiers = tiers
+        self._body_approvals = approvals
+
         if toolset and toolset != "all":
             allowed = self.allowed_names(toolset)
             if allowed is not None:
                 return {
-                    k: v for k, v in verbs.items()
-                    if k in allowed or (toolset in ("voice", "work") and k.startswith("mcp__"))
+                    k: v
+                    for k, v in verbs.items()
+                    if k in allowed
+                    or (
+                        k.startswith("mcp__")
+                        and (
+                            toolset == "work"
+                            or (
+                                toolset in ("voice", "research")
+                                and self._resolve_tier(tiers, effects, k) == "read"
+                            )
+                        )
+                    )
                 }
         return verbs
 
@@ -198,17 +213,14 @@ class Toolbox:
             return True
         return self.tier(name) in ("write", "exec")
 
-    def tier(self, name: str) -> str:
-        """What kind of action a body tool takes: ``read``, ``write``, or ``exec``.
-
-        The declared ``tier`` is the more specific admission; when it names a
-        write or exec, it overrides a ``read``/``harmless`` effect so a part
-        cannot downgrade its own action.
-        """
-        declared = self._body_tiers.get(name, "")
+    @staticmethod
+    def _resolve_tier(
+        tiers: dict[str, str], effects: dict[str, str], name: str
+    ) -> str:
+        declared = tiers.get(name, "")
         if declared in ("write", "exec"):
             return declared
-        effect = self._body_effects.get(name)
+        effect = effects.get(name)
         if effect == "exec":
             return "exec"
         if effect == "change":
@@ -216,6 +228,15 @@ class Toolbox:
         if effect == "read":
             return "read"
         return ""
+
+    def tier(self, name: str) -> str:
+        """What kind of action a body tool takes: ``read``, ``write``, or ``exec``.
+
+        The declared ``tier`` is the more specific admission; when it names a
+        write or exec, it overrides a ``read``/``harmless`` effect so a part
+        cannot downgrade its own action.
+        """
+        return self._resolve_tier(self._body_tiers, self._body_effects, name)
 
     async def cancel(self, task: Any) -> bool:
         """Ask the part that owns a task to stop it.
@@ -258,7 +279,7 @@ class Toolbox:
     def allowed_names(self, toolset: str | None) -> frozenset[str] | None:
         if not toolset or toolset == "all":
             return None
-        return TOOLSETS.get(toolset)
+        return TOOLSETS.get(toolset, frozenset())
 
     def acknowledging(self) -> set[str]:
         return {spec.name for spec in _SPECS.values() if spec.acknowledging}

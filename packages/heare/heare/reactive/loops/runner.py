@@ -161,13 +161,17 @@ class LoopRunner:
             {"role": "system", "content": spec.system_prompt},
             *ctx.recent_messages(spec.history_limit),
         ]
+        if messages[-1].get("role") != "user":
+            messages.append({"role": "user", "content": "Review the latest exchange above."})
         current = asyncio.current_task()
         if current is not None:
             self._active[spec.name] = current
         steer_cb = self._make_steer_callback(spec)
+        cancelled = False
         try:
             raw = (await self._call_execute(spec, messages, steer_cb)).strip()
         except asyncio.CancelledError:
+            cancelled = True
             raise
         except Exception:
             logger.exception("background loop %s failed", spec.name)
@@ -175,12 +179,16 @@ class LoopRunner:
         finally:
             if current is not None and self._active.get(spec.name) is current:
                 self._active.pop(spec.name, None)
-            self._steer_queues.pop(spec.name, None)
+                remaining = self._steer_queues.pop(spec.name, None)
+                if not cancelled and remaining:
+                    self._schedule(spec, self.notes.epoch)
 
         if not raw or raw.upper() == spec.silent_token.upper():
             return None
         if raw.upper().startswith(spec.silent_token.upper()):
             return None
+
+        self._last_run[spec.name] = self._now()
 
         note_epoch = self.notes.epoch if spec.steer_on_heard else active_epoch
         if spec.on_result is not None:
@@ -211,7 +219,6 @@ class LoopRunner:
                 last = self._last_run.get(spec.name, -1e9)
                 if self._now() - last < spec.cooldown_s:
                     return
-                self._last_run[spec.name] = self._now()
                 await self.trigger_once(spec, epoch=epoch)
             except asyncio.CancelledError:
                 return
@@ -227,9 +234,9 @@ class LoopRunner:
             text = str(data.get("text") or "").strip()
             if text:
                 return text
-        recent = self._history(1)
-        if recent:
-            return str(recent[-1].get("content") or "").strip()
+        for msg in reversed(self._history(4)):
+            if msg.get("role") == "user":
+                return str(msg.get("content") or "").strip()
         return ""
 
     def _cancel_tasks_sync(self) -> list[asyncio.Task[Any]]:
@@ -263,6 +270,10 @@ class LoopRunner:
                 kind = getattr(event, "kind", "")
                 if kind not in ("heard", "said"):
                     continue
+                if kind == "said":
+                    data = getattr(event, "data", None)
+                    if isinstance(data, dict) and data.get("channel") == "loops":
+                        continue
                 if kind == "heard":
                     epoch = self.notes.bump_epoch()
                 else:

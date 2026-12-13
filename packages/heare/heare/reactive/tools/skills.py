@@ -257,7 +257,7 @@ TOOLS: tuple[ToolSpec, ...] = (
             "required": ["action"],
         },
         run=_run_tool,
-        toolsets=frozenset({"voice", "research"}),
+        toolsets=frozenset({"voice"}),
         enabled=lambda ctx: ctx.skills_dir is not None,
     ),
 )

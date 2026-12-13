@@ -36,6 +36,6 @@ TOOLS: tuple[ToolSpec, ...] = (
             "required": ["text"],
         },
         run=_run_speak,
-        toolsets=frozenset(),
+        toolsets=frozenset({"voice"}),
     ),
 )

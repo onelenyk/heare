@@ -347,8 +347,14 @@ class Brain:
 
     async def _child_gate(self, name: str, args: dict[str, Any]) -> tuple[bool, str]:
         """A child's outside-the-worktree action reaches the person."""
+        if str(getattr(self.settings, "executor_mode", "") or "").strip() == "auto":
+            return True, "auto"
         detail = _gate_detail(name, args).removeprefix(" · ") or _("(no arguments)")
-        tier = _gate_tier(name, args)
+        toolbox = getattr(self, "_toolbox", None)
+        tier_of = getattr(toolbox, "tier", None)
+        tier = tier_of(name) if callable(tier_of) else ""
+        if not tier:
+            tier = _gate_tier(name, args)
         return await self.core.ask_child(name.rsplit("__", 1)[-1], detail, tier)
 
     async def _merge(self, repo: str, sha: str, target: str, check: str,
@@ -427,6 +433,7 @@ class Brain:
             ]
             buf: list[str] = []
             status = "done"
+            interrupted = False
             try:
                 async for ev in worker.run(
                     messages,
@@ -439,7 +446,12 @@ class Brain:
                     toolset=spec.toolset,
                     is_background=True,
                 ):
-                    if ev.get("type") == "delta":
+                    kind = ev.get("type")
+                    if kind == "interrupt":
+                        status = "stopped"
+                        interrupted = True
+                        break
+                    if kind == "delta":
                         buf.append(str(ev.get("text") or ""))
             except asyncio.CancelledError:
                 status = "stopped"
@@ -450,15 +462,17 @@ class Brain:
             finally:
                 text = "".join(buf).strip()
                 store.finish(rid, status, {"summary": text})
+            if interrupted:
+                return ""
             return "".join(buf)
 
         async def _announce(spec: LoopSpec, text: str) -> None:
             self.core.hear(
                 Message(
-                    text=f"[{spec.name}] {text}",
+                    text=text,
                     channel="loops",
                     person=False,
-                    verbatim=False,
+                    verbatim=True,
                 )
             )
 

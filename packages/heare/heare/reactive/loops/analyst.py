@@ -5,6 +5,9 @@ from __future__ import annotations
 from heare.reactive.loops.spec import LoopContext, LoopSpec
 
 
+_SYNTHETIC_PREFIXES = ("[work]", "[factcheck]", "[analyst]")
+
+
 def _should_run(ctx: LoopContext) -> bool:
     recent = ctx.recent_messages(4)
     if not recent:
@@ -13,6 +16,8 @@ def _should_run(ctx: LoopContext) -> bool:
         (str(m.get("content") or "").strip() for m in reversed(recent) if m.get("role") == "user"),
         "",
     )
+    if not last_user or last_user.startswith(_SYNTHETIC_PREFIXES):
+        return False
     return len(last_user.split()) >= 4
 
 
