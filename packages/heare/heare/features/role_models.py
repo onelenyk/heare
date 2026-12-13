@@ -1,4 +1,4 @@
-"""Models per role: delegated and background roles (work, research, analyst, factcheck) and a cap."""
+"""Models per role: delegated roles (work, research) and a cost cap."""
 
 from __future__ import annotations
 
@@ -14,8 +14,6 @@ if TYPE_CHECKING:
 _ROLES = {
     "work": N_("work"),
     "research": N_("research"),
-    "analyst": N_("analyst"),
-    "factcheck": N_("factcheck"),
 }
 
 
@@ -84,8 +82,8 @@ def build(brain: Brain, features: Features) -> Feature:
                 {"kind": "text", "name": f"{role}_cost_cap",
                  "label": f"{_(label)} · {_('cost cap, USD')}",
                  "value": "" if not cap else f"{cap:g}", "hint": _("0 — no cap")},
-                {"kind": "button", "name": f"reset_{role}", "label": _("reset")},
             ]
+        controls.append({"kind": "button", "name": "reset", "label": _("reset")})
         chosen = []
         for role, label in _ROLES.items():
             provider = str(getattr(brain.settings, f"{role}_provider", "") or "")
@@ -105,13 +103,11 @@ def build(brain: Brain, features: Features) -> Feature:
         }
 
     async def write(name: str, value: object) -> None:
-        if name.startswith("reset_"):
-            role = name[len("reset_"):]
-            if role not in _ROLES:
-                raise ValueError(_("unknown role: {role}").format(role=role))
-            for field in ("provider", "model"):
-                brain.settings.set(f"{role}_{field}", "")
-            brain.settings.set(f"{role}_cost_cap", 0.0)
+        if name == "reset":
+            for role in _ROLES:
+                for field in ("provider", "model"):
+                    brain.settings.set(f"{role}_{field}", "")
+                brain.settings.set(f"{role}_cost_cap", 0.0)
             return
         for role in _ROLES:
             if name == f"{role}_provider":
@@ -141,7 +137,7 @@ def build(brain: Brain, features: Features) -> Feature:
     return Feature(
         id="role_models",
         title=N_("Models per role"),
-        about=N_("Pick models and cost caps for background loops: work, analyst, and factcheck."),
+        about=N_("Separate models and cost caps for delegated tasks: work and research."),
         group="work",
         order=20,
         read=read,

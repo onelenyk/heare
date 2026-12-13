@@ -296,8 +296,7 @@ async def test_background_loop_interrupt_stops_without_announcing_and_announce_i
         res_int = await subject.loops.trigger_once(spec)
         assert res_int is None
         assert heard == []
-        recent = subject._run_store().recent(limit=1)
-        assert len(recent) == 1 and recent[0].state == "stopped"
+        assert subject._run_store().recent(limit=1) == []
 
         mode["kind"] = "done"
         res_done = await subject.loops.trigger_once(spec)

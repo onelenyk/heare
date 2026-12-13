@@ -492,7 +492,7 @@ async def test_loop_runner_ignores_said_on_loops_channel():
 
 
 @pytest.mark.asyncio
-async def test_brain_background_loops_wire_role_llm_run_store_announce_and_stop(
+async def test_brain_background_loops_wire_role_llm_steer_announce_and_stop(
     tmp_path, monkeypatch
 ):
     from heare.brain import Brain
@@ -547,16 +547,7 @@ async def test_brain_background_loops_wire_role_llm_run_store_announce_and_stop(
         assert captured[0]["run_kwargs"]["toolset"] == "research"
         assert captured[0]["run_kwargs"]["is_background"] is True
         assert heard == []
-
-        recent = brain._run_store().recent(limit=5)
-        assert len(recent) == 1
-        assert recent[0].role == "analyst"
-        assert recent[0].state == "done"
-        assert recent[0].workspace == "research"
-        assert recent[0].executor == "native"
-        assert recent[0].parent_run_id == brain._chat.current_run_id
-        assert recent[0].model_identity == {"provider": "deepseek", "model": "deepseek-v4-pro"}
-        assert recent[0].result == {"summary": "Fixed the bug."}
+        assert brain._run_store().recent(limit=5) == []
 
         announce_spec = LoopSpec(
             name="observer",
@@ -585,7 +576,9 @@ async def test_brain_background_loops_wire_role_llm_run_store_announce_and_stop(
 
 
 @pytest.mark.asyncio
-async def test_brain_background_loop_records_stopped_and_failed_runs(tmp_path, monkeypatch):
+async def test_brain_background_loop_handles_cancel_and_failure_without_run_store(
+    tmp_path, monkeypatch
+):
     from heare.brain import Brain
     from heare.config import Settings
 
@@ -621,10 +614,6 @@ async def test_brain_background_loop_records_stopped_and_failed_runs(tmp_path, m
 
         mode["kind"] = "fail"
         assert await brain.loops.trigger_once(spec) is None
-
-        runs = brain._run_store().recent(limit=5)
-        states = [r.state for r in runs]
-        assert states == ["failed", "stopped"]
-        assert all(r.result == {"summary": "partial"} for r in runs)
+        assert brain._run_store().recent(limit=5) == []
     finally:
         brain.memory.close()

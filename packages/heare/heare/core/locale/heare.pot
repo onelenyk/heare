@@ -2424,12 +2424,6 @@ msgstr ""
 msgid "research"
 msgstr ""
 
-msgid "analyst"
-msgstr ""
-
-msgid "factcheck"
-msgstr ""
-
 msgid "same as conversation"
 msgstr ""
 
@@ -2455,10 +2449,6 @@ msgid "Each role follows the conversation until you pick a model."
 msgstr ""
 
 #, python-brace-format
-msgid "unknown role: {role}"
-msgstr ""
-
-#, python-brace-format
 msgid "unknown provider: {provider}"
 msgstr ""
 
@@ -2473,7 +2463,7 @@ msgstr ""
 msgid "Models per role"
 msgstr ""
 
-msgid "Pick models and cost caps for background loops: work, analyst, and factcheck."
+msgid "Separate models and cost caps for delegated tasks: work and research."
 msgstr ""
 
 #, python-brace-format

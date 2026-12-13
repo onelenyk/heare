@@ -126,12 +126,22 @@ class Delegator:
                 )
             )
 
+        buf: list[str] = []
+        last_text = ""
+
+        def _clear_narration(*_args: Any) -> None:
+            nonlocal last_text
+            if buf:
+                last_text = "".join(buf).strip() or last_text
+                buf.clear()
+
         worker = AgentLoop(
             self._settings,
             provider=provider,
             model=model,
             max_cost=cost_cap,
             tools=self._toolbox,
+            on_verb=_clear_narration,
             approval_gate=self._approval_gate,
             max_tool_steps=prof.max_steps,
             max_work_steps=prof.max_steps,
@@ -145,7 +155,6 @@ class Delegator:
             {"role": "user", "content": task_text},
         ]
 
-        buf: list[str] = []
         status = "done"
         interrupted = False
         try:
@@ -165,7 +174,9 @@ class Delegator:
                     status = "stopped"
                     interrupted = True
                     break
-                if kind == "delta":
+                if kind == "tool_call":
+                    _clear_narration()
+                elif kind == "delta":
                     buf.append(str(ev.get("text") or ""))
         except asyncio.CancelledError:
             status = "stopped"
@@ -174,16 +185,15 @@ class Delegator:
             status = "failed"
             raise
         finally:
-            text = "".join(buf).strip()
+            text = "".join(buf).strip() or last_text
             if store is not None:
                 store.finish(rid, status, {"summary": text})
 
         if interrupted:
-            partial = "".join(buf).strip()
-            if partial:
-                return f"{partial}\nStopped: tool approval was declined or interrupted."
+            if text:
+                return f"{text}\nStopped: tool approval was declined or interrupted."
             return "Stopped: tool approval was declined or interrupted."
-        return "".join(buf).strip() or "(completed with no output)"
+        return text or "(completed with no output)"
 
     async def _run_batch(
         self,

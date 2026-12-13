@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 22:53+0200\n"
+"POT-Creation-Date: 2026-12-14 00:08+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -2449,12 +2449,6 @@ msgstr "Раз на добу перечитує вчорашню розмову 
 msgid "research"
 msgstr "дослідник"
 
-msgid "analyst"
-msgstr "аналітик"
-
-msgid "factcheck"
-msgstr "перевірка фактів"
-
 msgid "same as conversation"
 msgstr "як у розмові"
 
@@ -2480,10 +2474,6 @@ msgid "Each role follows the conversation until you pick a model."
 msgstr "Кожна роль успадковує модель розмови, доки не вибереш іншу."
 
 #, python-brace-format
-msgid "unknown role: {role}"
-msgstr "невідома роль: {role}"
-
-#, python-brace-format
 msgid "unknown provider: {provider}"
 msgstr "невідомий провайдер: {provider}"
 
@@ -2498,8 +2488,8 @@ msgstr "невідома дія: {name}"
 msgid "Models per role"
 msgstr "Моделі за ролями"
 
-msgid "Pick models and cost caps for background loops: work, analyst, and factcheck."
-msgstr "Окремі моделі й ліміти витрат для фонових циклів: справа, аналітик і перевірка фактів."
+msgid "Separate models and cost caps for delegated tasks: work and research."
+msgstr "Окремі моделі й ліміти витрат для делегованих завдань: справа й дослідник."
 
 #, python-brace-format
 msgid "{n} file"
@@ -3820,4 +3810,13 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 
 #~ msgid "A cheaper model for scouts, a stronger one for reviewers and workers."
 #~ msgstr "Дешевша модель для розвідників, сильніша для рецензентів і виконавців."
+
+#~ msgid "analyst"
+#~ msgstr "аналітик"
+
+#~ msgid "factcheck"
+#~ msgstr "перевірка фактів"
+
+#~ msgid "unknown role: {role}"
+#~ msgstr "невідома роль: {role}"
 

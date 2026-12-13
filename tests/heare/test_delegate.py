@@ -336,3 +336,47 @@ async def test_brain_wires_delegator_toolbox_and_stop_runs(tmp_path: Path, monke
         assert brain._delegator._tasks == {}
     finally:
         brain.memory.close()
+
+
+@pytest.mark.asyncio
+async def test_delegator_clears_pre_tool_narration_and_keeps_fallback(
+    tmp_path: Path, monkeypatch
+):
+    turn = {"n": 0, "empty_after": False}
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        turn["n"] += 1
+        if turn["n"] in (1, 3):
+            yield {"type": "delta", "text": "I'll read the file."}
+            yield {
+                "type": "tool_call",
+                "id": f"call_{turn['n']}",
+                "name": "mcp__native_hands__read_file",
+                "arguments": '{"path": "calc.py"}',
+            }
+        elif not turn["empty_after"]:
+            yield {"type": "delta", "text": "Прочитано файл calc.py."}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+
+    store = RunStore(tmp_path / "runs.db")
+    box = Toolbox(memory=Notebook(), state=State(), bodies=lambda: _Bodies())
+    delegator = Delegator(
+        _settings(tmp_path),
+        box,
+        store=lambda: store,
+        parent_run_id=lambda: "parent:clean",
+    )
+
+    out = await delegator.run(["Inspect calc.py"], profile="research")
+    assert out == "Прочитано файл calc.py."
+
+    turn["empty_after"] = True
+    fallback = await delegator.run(["Inspect calc.py again"], profile="research")
+    assert fallback == "I'll read the file."
+
+    runs = store.children("parent:clean")
+    assert [r.result for r in runs] == [
+        {"summary": "Прочитано файл calc.py."},
+        {"summary": "I'll read the file."},
+    ]

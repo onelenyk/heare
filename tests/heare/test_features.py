@@ -212,7 +212,7 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     store.start(
         Run(
             run_id="w1",
-            role="factcheck",
+            role="merge",
             parent_run_id="root",
             workspace="worktree:/tmp/x",
         ),
@@ -227,7 +227,7 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     store.start(
         Run(
             run_id="s1",
-            role="analyst",
+            role="research",
             parent_run_id="root",
             workspace="read-only",
         ),
@@ -248,10 +248,11 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     assert root["at"] == 10.0
     children = {child["id"]: child for child in root["children"]}
     assert set(children) == {"w1", "s1"}
+    assert children["w1"]["role_label"] == "злиття"
     assert children["w1"]["workspace"] == "робоче дерево"
     assert children["w1"]["summary"] == "fixed add"
     assert children["w1"]["files"] == 1
-    assert children["s1"]["role_label"] == "аналітик"
+    assert children["s1"]["role_label"] == "дослідник"
     assert children["s1"]["state_label"] == "не вдалося"
 
 
@@ -402,26 +403,29 @@ async def test_role_models_read_and_write_the_settings(tmp_path):
     brain = _Brain(tmp_path)
     features = build_features(brain)
 
-    await features.act("role_models", "analyst_provider", "deepseek")
-    assert brain.settings.analyst_provider == "deepseek"
+    await features.act("role_models", "research_provider", "deepseek")
+    assert brain.settings.research_provider == "deepseek"
 
-    await features.act("role_models", "analyst_model", "deepseek-v4-pro")
-    assert brain.settings.analyst_model == "deepseek-v4-pro"
+    await features.act("role_models", "research_model", "deepseek-v4-pro")
+    assert brain.settings.research_model == "deepseek-v4-pro"
     with pytest.raises(ValueError):
-        await features.act("role_models", "analyst_model", "not-a-model")
+        await features.act("role_models", "research_model", "not-a-model")
     with pytest.raises(ValueError):
-        await features.act("role_models", "analyst_provider", "nope")
+        await features.act("role_models", "research_provider", "nope")
 
     await features.act("role_models", "work_cost_cap", "0.25")
     assert brain.settings.work_cost_cap == 0.25
     with pytest.raises(ValueError):
         await features.act("role_models", "work_cost_cap", "-1")
 
-    await features.act("role_models", "reset_work", True)
-    reset = await features.act("role_models", "reset_analyst", True)
-    assert brain.settings.analyst_provider == ""
-    assert brain.settings.analyst_model == ""
+    reset = await features.act("role_models", "reset", True)
+    assert brain.settings.research_provider == ""
+    assert brain.settings.research_model == ""
+    assert brain.settings.work_cost_cap == 0.0
     names = [control["name"] for control in reset["feature"]["controls"]]
-    assert "factcheck_provider" in names and "work_cost_cap" in names
-    assert "research_provider" in names and "research_cost_cap" in names
+    assert names == [
+        "work_provider", "work_model", "work_cost_cap",
+        "research_provider", "research_model", "research_cost_cap",
+        "reset",
+    ]
     assert "Кожна роль" in reset["feature"]["note"]

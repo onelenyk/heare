@@ -15,7 +15,6 @@ import argparse
 import asyncio
 import logging
 import sys
-import time
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -418,9 +417,8 @@ class Brain:
 
     def _build_background_loops(self) -> None:
         """Isolated parallel background loops (`LOOPS: tuple[LoopSpec, ...]`)."""
-        from heare.reactive.agent.llm import resolve_llm, role_llm
+        from heare.reactive.agent.llm import role_llm
         from heare.reactive.agent.loop import AgentLoop
-        from heare.reactive.agent.run_store import Run
         from heare.reactive.loops import LoopRunner, LoopSpec, SteerCallback
 
         async def _execute_loop(
@@ -430,26 +428,6 @@ class Brain:
         ) -> str:
             provider, model = role_llm(self.settings, spec.name)
             cost_cap = float(getattr(self.settings, f"{spec.name}_cost_cap", 0.0) or 0.0)
-            try:
-                cfg = resolve_llm(self.settings, provider, model)
-                identity: dict[str, Any] = {"provider": cfg.provider, "model": cfg.model}
-            except RuntimeError:
-                identity = {
-                    k: v for k, v in (("provider", provider), ("model", model)) if v
-                }
-
-            store = self._run_store()
-            rid = f"{spec.name}-{time.time_ns()}"
-            store.start(
-                Run(
-                    run_id=rid,
-                    role=spec.name,
-                    parent_run_id=self._chat.current_run_id,
-                    workspace=spec.toolset,
-                    executor="native",
-                    model_identity=identity,
-                )
-            )
             worker = AgentLoop(
                 self.settings,
                 provider=provider,
@@ -466,38 +444,22 @@ class Brain:
                 for schema, _fn in self._toolbox.verbs(toolset=spec.toolset).values()
             ]
             buf: list[str] = []
-            status = "done"
-            interrupted = False
-            try:
-                async for ev in worker.run(
-                    messages,
-                    verbs,
-                    thread_id=f"loop:{spec.name}:{self._chat._session_id}",
-                    session_id=self._chat._session_id,
-                    session_epoch=0,
-                    handoff_summary="",
-                    pinned_invariants=[],
-                    toolset=spec.toolset,
-                    is_background=True,
-                ):
-                    kind = ev.get("type")
-                    if kind == "interrupt":
-                        status = "stopped"
-                        interrupted = True
-                        break
-                    if kind == "delta":
-                        buf.append(str(ev.get("text") or ""))
-            except asyncio.CancelledError:
-                status = "stopped"
-                raise
-            except Exception:
-                status = "failed"
-                raise
-            finally:
-                text = "".join(buf).strip()
-                store.finish(rid, status, {"summary": text})
-            if interrupted:
-                return ""
+            async for ev in worker.run(
+                messages,
+                verbs,
+                thread_id=f"loop:{spec.name}:{self._chat._session_id}",
+                session_id=self._chat._session_id,
+                session_epoch=0,
+                handoff_summary="",
+                pinned_invariants=[],
+                toolset=spec.toolset,
+                is_background=True,
+            ):
+                kind = ev.get("type")
+                if kind == "interrupt":
+                    return ""
+                if kind == "delta":
+                    buf.append(str(ev.get("text") or ""))
             return "".join(buf)
 
         async def _announce(spec: LoopSpec, text: str) -> None:
