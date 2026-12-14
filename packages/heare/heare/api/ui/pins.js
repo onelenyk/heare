@@ -1,5 +1,6 @@
-import { $, DEMO, api, el, escapeHtml, on, tr } from "./core.js";
+import { $, DEMO, api, el, escapeHtml, on, toast, tr } from "./core.js";
 import { DEMO_FEED, drawCube, registerCubeGame, unregisterCubeGame } from "./demo.js";
+import { loadSessions } from "./sessions.js";
 
 let deps = {
   getSession: () => "",
@@ -23,7 +24,11 @@ export function getPinState() {
 }
 
 export function isPinned(mid) {
-  return !!mid && [...pinState.trail, ...pinState.shelf].some(p => p.message === mid);
+  if (!mid) return false;
+  const list = pinState.all && pinState.all.length
+    ? pinState.all
+    : [...(pinState.trail || []), ...(pinState.shelf || [])];
+  return list.some(p => (p.message || p.mid) === mid);
 }
 
 const THUMB = {text: "¶", html: "▤", table: "▤", weather: "☀", image: "▣",
@@ -109,7 +114,7 @@ async function goToPin(p) {
   if (m) { m.scrollIntoView({behavior: "smooth", block: "center"}); m.classList.add("flash"); setTimeout(() => m.classList.remove("flash"), 1200); }
   else toast(tr("another conversation"));
 }
-async function togglePin(mid) {
+export async function togglePin(mid) {
   if (DEMO) {
     const all = [...(pinState.trail || []), ...(pinState.shelf || [])];
     const found = all.find(p => (p.message || p.mid) === mid);
