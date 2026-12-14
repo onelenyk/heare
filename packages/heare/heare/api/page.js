@@ -31,7 +31,7 @@ import {
   NOW, WHY, appendThinking, aside, chipped, clearPending, clock, configureChat,
   drawLast, feedAppend, feedClear, feedEmpty, feedToEnd, finishTrace, getPending,
   line, msgEl, noteActivity, onMessage, renderContent, step, turnMsg,
-  appendReply, beginReply, endReply, initDensity,
+  appendReply, beginReply, endReply, initDensity, initSlashMenu,
 } from "./ui/chat.js";
 import { configureContext, drawContext, openDetails } from "./ui/context.js";
 import { initMedia } from "./ui/media.js";
@@ -253,6 +253,7 @@ if (!DEMO) {
     $("text").value = "";
     ask(text);
   };
+  initSlashMenu();
   loadSessions().catch(() => {});
   loadPins();
   refresh(); setInterval(refresh, 15000);

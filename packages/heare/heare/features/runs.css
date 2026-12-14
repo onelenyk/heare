@@ -69,6 +69,13 @@
 
 .run-summary {
   margin: 4px 0 0;
-  white-space: pre-wrap;
   word-break: break-word;
+}
+
+.run-summary p {
+  margin: 0 0 4px;
+}
+
+.run-summary p:last-child {
+  margin-bottom: 0;
 }

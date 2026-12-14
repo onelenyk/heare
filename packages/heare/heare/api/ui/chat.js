@@ -386,7 +386,8 @@ function codeCard(m, a) {
     : escapeHtml(code);
   return `<div class="artifact"><div class="art-head"><span>${escapeHtml(lang.toUpperCase())}</span>` +
     `<b>${escapeHtml(title)}</b><span class="spacer"></span>` +
-    `<button type="button" class="md-copy" data-copy-code>${tr("Copy")}</button></div>` +
+    `<button type="button" class="md-copy" data-copy-code>${tr("Copy")}</button>` +
+    `<button type="button" class="widebtn" data-wide title="${tr("full width")}" aria-label="${tr("full width")}">⤢</button></div>` +
     `<div class="art-body codebody"><pre class="codeview"><code>${bodyHtml}</code></pre></div></div>`;
 }
 function imageCard(m, file) {
@@ -769,5 +770,80 @@ export function showPending() {
     chip.append(off);
     return chip;
   }));
+}
+
+export function initSlashMenu() {
+  const input = $("text"), menu = $("slash-menu");
+  if (!input || !menu) return;
+  let cached = null, fetchedAt = 0, active = 0, visible = [];
+
+  const close = () => {
+    menu.hidden = true;
+    menu.replaceChildren();
+    visible = [];
+    active = 0;
+  };
+  const pick = item => {
+    if (!item) return;
+    input.value = `/${item.name} `;
+    close();
+    input.focus();
+  };
+  const paint = () => {
+    if (!visible.length) { close(); return; }
+    if (active < 0) active = visible.length - 1;
+    if (active >= visible.length) active = 0;
+    menu.replaceChildren(...visible.map((item, idx) => {
+      const btn = el("button", "slash-item" + (idx === active ? " on" : ""));
+      btn.type = "button";
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", idx === active ? "true" : "false");
+      btn.append(el("span", "slash-name", "/" + item.name));
+      if (item.description) btn.append(el("span", "slash-desc", item.description));
+      btn.onmousedown = ev => { ev.preventDefault(); pick(item); };
+      return btn;
+    }));
+    menu.hidden = false;
+  };
+  const loadSkills = () => {
+    const now = Date.now();
+    if (cached && now - fetchedAt < 5000) return Promise.resolve(cached);
+    return api("skills").then(d => {
+      const list = Array.isArray(d && d.skills) ? d.skills : [];
+      cached = list;
+      fetchedAt = Date.now();
+      return list;
+    }).catch(() => cached || []);
+  };
+  const refreshMenu = () => {
+    const m = /^\/([a-z0-9_-]*)$/i.exec(input.value);
+    if (!m) { close(); return; }
+    const q = m[1].toLowerCase();
+    loadSkills().then(list => {
+      const mNow = /^\/([a-z0-9_-]*)$/i.exec(input.value);
+      if (!mNow) { close(); return; }
+      const all = [
+        {name: "learn", description: tr("Teach a new local skill from this conversation")},
+        ...list,
+      ];
+      visible = all.filter(item => {
+        const name = String(item.name || "").toLowerCase();
+        const cat = String(item.category || "").toLowerCase();
+        return !q || name.includes(q) || (cat && `${cat}/${name}`.includes(q));
+      }).slice(0, 10);
+      active = 0;
+      paint();
+    });
+  };
+  input.addEventListener("input", refreshMenu);
+  input.addEventListener("keydown", ev => {
+    if (menu.hidden || !visible.length) return;
+    if (ev.key === "ArrowDown") { ev.preventDefault(); active += 1; paint(); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); active -= 1; paint(); }
+    else if (ev.key === "Tab" || ev.key === "Enter") { ev.preventDefault(); pick(visible[active]); }
+    else if (ev.key === "Escape") { ev.preventDefault(); close(); }
+  });
+  input.addEventListener("blur", () => { setTimeout(close, 120); });
+  $("say").addEventListener("submit", close);
 }
 

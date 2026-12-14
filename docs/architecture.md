@@ -9,9 +9,9 @@
 **Один розум, багато тіл.** Технічно це гексагональна архітектура (ports & adapters) з мікроядром у центрі та зіркою тонких процесів-частин навколо, поєднана з моделлю супервізора в дусі Erlang/OTP через `heare-keeper`.
 
 - **Один вирішувач (`brain`).** Лише мозок ухвалює рішення, тримає памʼять, веде розмову й планує дії. Частини не ухвалюють рішень самостійно — інакше виникають перегони там, де має звучати одна відповідь.
-- **Частини — маяки, що стукають назовні.** Кожна частина працює через `part.live` (`heare-core`), сама підʼєднується до дверей мозку зі своїм ключем, повідомляє форми й уміння та переживає перезапуск мозку без втрати працездатності.
-- **Нуль прямого спілкування між частинами.** Частини не мають адрес одна одної й не імпортують одна одну; будь-яка взаємодія йде виключно через двері мозку (`heare-hub`).
-- **Пʼять форм (`packages/heare-core/heare/core/forms.py`).** Усе, що торкається світу або ядра, має рівно одну з форм: `Input`, `Output`, `Model`, `Memory`, `Executor`. Канал (голос, чат, вебсторінка) — це вхід, вихід або обидва разом.
+- **Частини — маяки, що стукають назовні.** Кожна частина працює через `part.live` (`heare.part`), сама підʼєднується до дверей мозку зі своїм ключем, повідомляє форми й уміння та переживає перезапуск мозку без втрати працездатності.
+- **Нуль прямого спілкування між частинами.** Частини не мають адрес одна одної й не імпортують одна одну; будь-яка взаємодія йде виключно через двері мозку (`heare.api`).
+- **Пʼять форм (`packages/heare/heare/core/forms.py`).** Усе, що торкається світу або ядра, має рівно одну з форм: `Input`, `Output`, `Model`, `Memory`, `Executor`. Канал (голос, чат, вебсторінка) — це вхід, вихід або обидва разом.
 
 ---
 
@@ -44,13 +44,13 @@
 | `channel` | Вид частини на дроті (`voice`, `web`, `telegram`, `native-hands`, `eyes`, `sources`), а не конкретний пристрій. |
 | `brain` | Єдиний центр рішень і розмови. |
 | `executor` | Рука — `part` із формою `executor`. Адресується за унікальним `pid` (`<channel>@<machine>`), щоб розрізняти однойменні руки на різних машинах. |
-| `soul` | Збірне поняття внутрішнього життя: конституція (`laws.py`, [laws.md](laws.md)) + особа (`prompt/persona.py`) + памʼять (`heare-memory`) + увага (`proactive/attention.py`). Ніколи не є модулем, файлом, каналом чи `pid`. |
+| `soul` | Збірне поняття внутрішнього життя: конституція (`laws.py`, [laws.md](laws.md)) + особа (`prompt/persona.py`) + памʼять (`heare.memory`) + увага (`proactive/attention.py`). Ніколи не є модулем, файлом, каналом чи `pid`. |
 
 ---
 
-## Шари та залежності (14 пакетів)
+## Шари та залежності (4 пакети)
 
-Репозиторій зібрано як моноліт із чотирнадцяти Python-розподілів під єдиним простором імен `heare` у `packages/`.
+Репозиторій зібрано як моноліт із чотирьох Python-розподілів під єдиним простором імен `heare` у `packages/` (`heare`, `heare-voice`, `heare-gateway`, `heare-hands`).
 
 ### Ядро, двері, когнітивне ядро й памʼять
 
@@ -58,14 +58,17 @@
 
 - **`heare.core` (`core/`)** — чиста мова домену й кімнати розмови (`Message`, `Port`, `Input`, `Output`, `Model`, `Memory`, `Tools`, `Executor`, `Core`, `State`).
   - Модуль `heare.core` імпортує **лише себе та стандартну бібліотеку** (жодних HTTP-клієнтів чи SDK моделей).
-  - Спільні листки `LEAVES` (`keys`, `laws`, `providers`, `words`, `wire`, `logs`, `tokens`) і середовище життя частин (`part.live`, `config`, `layout`, `lifeline`, `pairing`) виносять утиліти з ядра без розростання `Core`.
+  - Спільні листки `LEAVES` (`keys`, `laws`, `providers`, `words`, `wire`, `logs`, `tokens`) і середовище життя частин (`part.live`, `config` з явним `ENVS = ("local", "dev", "prod")`, `layout`, `lifeline`, `pairing`) виносять утиліти з ядра без розростання `Core`.
 
 - **`heare.api` (`api/`)** — двері мозку:
-  - HTTP-ендпоїнти, потік подій SSE (`/api/events`), реєстр частин і довіри (`registry.py`), автентифікація та видача тимчасових ключів частинам (`auth.py`, `grants.py`), пульт і стрічка (`page.html`, `timeline.py`), маршрутизація скілів (`skills.py`), керування машинами й парами (`machines.py`, `pair.py`), резервні копії (`backup.py`).
+  - HTTP-ендпоїнти, потік подій SSE (`/api/events`), реєстр частин і довіри (`registry.py`), автентифікація та видача тимчасових ключів частинам (`auth.py`, `grants.py`), пульт і стрічка (`page.html`, `timeline.py`), маршрутизація скілів (`skills.py`), керування машинами й парами (`machines.py`, `pair.py` — з авто-правами власника для loopback-вікон і локального keeper-а), резервні копії (`backup.py`), та `/health` із поточним `env` (`local` / `dev` / `prod`).
   - Не містить бізнес-логіки розмови чи промптів.
 
 - **Когнітивні контури (`brain.py`, `providers.py`, `mind.py`, `features/`, `sleep.py`):**
-  - **`reactive/`:** власний чистий Python-цикл `AgentLoop` (`agent/loop.py`: один хід `model -> tools -> model | finalize`, стрімінг токенів, `ttsr.py`), каталог самоописних інструментів `Toolbox` (`tools/*.py` із `ToolSpec`: `memory`, `session_search`, `skills`, `schedule_wakeup`, `web`, `pin`, `plans`, `send_message`), окремий оркестратор `WorkLoop` із субагентами (`agent/work.py`, `agent/subagent.py`, `agent/run_store.py`), та системний контекст (`prompt/`: `persona.py`, `body.py`). Модуль `heare.reactive.agent` ізольований від `proactive`, `tools`, `memory`, `prompt` і `api` — залежності передаються ззовні.
+  - **`reactive/`:** `Chat` (`agent/chat.py`) поверх власного чистого Python-циклу `AgentLoop` (`agent/loop.py`: один хід `model -> tools -> model | finalize`, стрімінг токенів, `ttsr.py`) та OOP-делегатор `Delegator` (`agent/delegate.py` + інструмент `delegate_task` у `tools/delegate.py` з 1-рівневими профілями `work` і `research` та `agent/run_store.py`, без `WorkLoop` / `omp`).
+  - **Єдиний `Toolbox` (`tools/toolbox.py`):** каталог самоописних `ToolSpec` (`tools/*.py`: `memory`, `session_search`, `skills`, `schedule_wakeup`, `web_search`/`web_fetch`, `pin`, `plans`/`merge_plans`, `send_message`, `delegate_task`, `speak`, а також уніфікований `show` у `tools/show.py` для карток, коду, diff, файлів і вбудованого міні-браузера) плюс динамічні навички `Bodies` (`mcp__<part>__<skill>`).
+  - **Самовдосконалення в стилі Hermes:** лічильники каденсу `review_signals.py` (`ReviewSignals`), асинхронний `background_review.py` (`BackgroundReviewCoordinator` — фоновий `AgentLoop` поверх глибокої копії траєкторії сесії з білим списком інструментів `memory`, `skills`, `session_search`, що витісняється новим живим ходом), `skills.py` (інструмент `skills` з дією `patch`, допоміжними файлами в каталозі скіла, захистом «прочитай перед записом» і фоновими гардами для locked/pinned скілів), а також slash-команди `/learn` і `/<skill-name>` у `brain.py`.
+  - **Системний контекст (`prompt/`):** `persona.py`, `body.py`. Модуль `heare.reactive.agent` ізольований від `proactive`, `tools`, `memory`, `prompt` і `api` — залежності передаються ззовні.
   - **`proactive/`:** робоча памʼять потягів і відкритих тем `Attention` (`attention.py`), двофазний пульс `Engine` (`engine.py`), детермінований шлюз `MergeGate` із першим полем вердикту `SILENT`/`SIGNAL` та захистом `epoch`/`cause_event_id` (`gate.py`), ризик-суддя `Critic` (`critic.py`), наміри й нагадування (`intent.py`, `store.py`).
   - **`sleep.py`:** фонова консолідація діалогів, щоденний огляд памʼяті та рефлексія.
 
@@ -77,14 +80,10 @@
 
 | Пакет | Призначення |
 |---|---|
+| `heare` | Ядро, двері (`heare.api`), когнітивні контури (`reactive/`, `proactive/`, `sleep.py`), памʼять (`heare.memory`) та клієнтські модулі (`heare-brain`, `heare-memory`). |
 | `heare-voice` | Голосовий вхід і вихід (розпізнавання мовлення, визначення кінця ходу, озвучення зі стріму). |
-| `heare-eyes` | Спостереження за контекстом машини й екрана (`surroundings/`). |
-| `heare-sources` | Необовʼязкові read-only джерела даних і зовнішні фіди (`feeds/`). |
-| `heare-chat` | Інтерактивний термінальний клієнт розмови. |
 | `heare-gateway` | Адаптери зовнішніх месенджерів (Telegram Bot API поверх `BrainBridge`). |
-| `heare-hands` | Клієнтський пакет рук машини (`heare-hands` + `heare-native-hands` + `heare/reach/*`): прямі нативні скіли (`read_file`, `write_file`, `run`, `verify`, `review`). |
-| `heare-keeper` | Наглядач процесів на машині: читає маніфести `~/.heare/machine/parts/`, піднімає впалі частини, звітує мозку, оновлює клієнт. |
-| `heare-sim` | Віртуальні плати та симулятор для автономної перевірки маршрутизації й скілів (`make bench`). |
+| `heare-hands` | Клієнтський пакет рук машини (`heare-hands`, `heare-native-hands`): прямі нативні скіли (`read_file`, `write_file`, `edit_file`, `run`, `verify`, `review`). |
 
 ---
 
@@ -108,4 +107,4 @@
 - [`tests/heare/test_dependencies.py`](../tests/heare/test_dependencies.py) — перевіряє відсутність імпортів старого `src/`, чистоту `heare.core` (лише stdlib), ізоляцію частин одна від одної, кордон `heare.reactive.agent`, склад `LEAVES` і верхню межу розміру ядра.
 - [`tests/heare/test_engine_attention_shape.py`](../tests/heare/test_engine_attention_shape.py) — забороняє імпорт `attention.py` за межами `proactive/`, фіксує публічний інтерфейс `Attention` та межу його розміру.
 - [`tests/heare/test_language_rule.py`](../tests/heare/test_language_rule.py) — стежить, щоб усе для моделі було англійською, усе для людини йшло через каталог перекладів `_()`/`N_()`/`tr()` та не містило неперекладених рядків.
-- [`tests/heare/test_docs_integrity.py`](../tests/heare/test_docs_integrity.py) — перевіряє чинність усіх локальних посилань і якорів у активних `.md`, індексацію `docs/product/` та наявність усіх 14 пакетів у цьому довіднику.
+- [`tests/heare/test_docs_integrity.py`](../tests/heare/test_docs_integrity.py) — перевіряє чинність усіх локальних посилань і якорів у активних `.md`, індексацію `docs/product/` та наявність усіх пакетів `heare-*` у цьому довіднику.

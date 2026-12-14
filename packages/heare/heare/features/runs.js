@@ -5,7 +5,8 @@
  * and clock are said by the page's own catalog.
  */
 
-import { el, LOCALE, trn } from "/ui/core.js";
+import { el, LOCALE, tr, trn } from "/ui/core.js";
+import { renderMarkdown } from "/ui/markdown.js";
 
 const stateClass = state =>
   "run-" + String(state || "").toLowerCase().replace(/[^a-z-]/g, "");
@@ -33,7 +34,11 @@ function row(node) {
   if (node.files) meta.push(trn(node.files, "{n} file", "{n} files"));
   if (node.model) meta.push(node.model);
   if (meta.length) li.append(el("div", "run-meta", meta.join(" · ")));
-  if (node.summary) li.append(el("p", "run-summary", node.summary));
+  if (node.summary) {
+    const sum = el("div", "run-summary");
+    sum.innerHTML = renderMarkdown(node.summary, {copyLabel: tr("Copy")});
+    li.append(sum);
+  }
 
   const kids = Array.isArray(node.children) ? node.children : [];
   if (kids.length) {

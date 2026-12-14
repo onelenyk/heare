@@ -1078,6 +1078,8 @@ LOCAL_ONLY = frozenset({
     ("GET", "/api/sessions/{id}/files/{file}"),
     ("POST", "/api/skills/call"),
     ("POST", "/api/skills/{id}"),
+    ("POST", "/api/skills/{name}/lock"),
+    ("DELETE", "/api/skills/{name}"),
     ("POST", "/api/tasks"),
     ("POST", "/api/settings"),
     ("GET", "/api/keys"),
@@ -3229,3 +3231,57 @@ async def test_probe_embed_blocks_ssrf_and_unsafe_redirects(monkeypatch):
     # Clean public URL succeeds
     ok, reason = await srv._probe_embed("https://public.example/ok")
     assert ok is True and reason == ""
+
+
+async def test_local_skills_list_lock_and_delete(tmp_path):
+    room, client, master, _ = await _open(tmp_path)
+    skills_dir = tmp_path / "skills"
+    (skills_dir / "deploy").mkdir(parents=True)
+    (skills_dir / "deploy" / "SKILL.md").write_text(
+        "---\nname: deploy\ndescription: Ship a release\n---\n\nRun `make release`.\n",
+        encoding="utf-8",
+    )
+    (skills_dir / "ops" / "e2e").mkdir(parents=True)
+    (skills_dir / "ops" / "e2e" / "SKILL.md").write_text(
+        "---\nname: e2e\ndescription: Run e2e\nlocked: true\n---\n\nCheck flows.\n",
+        encoding="utf-8",
+    )
+
+    listed = await client.get("/api/skills", headers=master)
+    assert listed.status == 200
+    items = (await listed.json())["skills"]
+    by_key = {(s["category"], s["name"]): s for s in items}
+    assert by_key[("", "deploy")]["locked"] is False
+    assert "make release" in by_key[("", "deploy")]["body"]
+    assert by_key[("ops", "e2e")]["locked"] is True
+    assert by_key[("ops", "e2e")]["description"] == "Run e2e"
+
+    # Lock deploy
+    locked = await client.post(
+        "/api/skills/deploy/lock", json={"locked": True}, headers=master
+    )
+    assert locked.status == 200
+    assert (await locked.json())["locked"] is True
+    raw_deploy = (skills_dir / "deploy" / "SKILL.md").read_text(encoding="utf-8")
+    assert "locked: true" in raw_deploy
+    assert "Ship a release" in raw_deploy
+    assert "Run `make release`." in raw_deploy
+
+    # Toggle ops/e2e lock off without explicit bool
+    toggled = await client.post(
+        "/api/skills/e2e/lock", json={"category": "ops"}, headers=master
+    )
+    assert toggled.status == 200
+    assert (await toggled.json())["locked"] is False
+    assert "locked: false" in (skills_dir / "ops" / "e2e" / "SKILL.md").read_text(encoding="utf-8")
+
+    # Delete categorized skill
+    deleted = await client.delete("/api/skills/e2e?category=ops", headers=master)
+    assert deleted.status == 200
+    assert not (skills_dir / "ops" / "e2e").exists()
+
+    # Missing skill returns 404; invalid slug returns 400
+    assert (await client.delete("/api/skills/e2e?category=ops", headers=master)).status == 404
+    assert (await client.post("/api/skills/bad..name/lock", json={}, headers=master)).status == 400
+
+    await _close(room, client)

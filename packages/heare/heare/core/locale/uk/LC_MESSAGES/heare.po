@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 17:14+0200\n"
+"POT-Creation-Date: 2026-12-14 23:54+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -667,9 +667,6 @@ msgstr "Журнал"
 msgid "Search"
 msgstr "Пошук"
 
-msgid "Hearing"
-msgstr "Слух"
-
 msgid "Profile"
 msgstr "Профіль"
 
@@ -678,6 +675,9 @@ msgstr "Джерела"
 
 msgid "Backups"
 msgstr "Копії"
+
+msgid "Skills"
+msgstr "Навички"
 
 msgid "what to recall?"
 msgstr "що пригадати?"
@@ -978,11 +978,11 @@ msgstr "Цей сайт забороняє відкриття всередині
 msgid "Open in new tab"
 msgstr "Відкрити в новій вкладці"
 
-msgid "Photo"
-msgstr "Фото"
-
 msgid "full width"
 msgstr "на всю ширину"
+
+msgid "Photo"
+msgstr "Фото"
 
 msgid "a little game"
 msgstr "маленька гра"
@@ -1062,6 +1062,9 @@ msgstr "дивлюсь на частину"
 
 msgid "scheduling a wakeup"
 msgstr "планує пробудження"
+
+msgid "Teach a new local skill from this conversation"
+msgstr "Навчити новій локальній навичці з цієї розмови"
 
 msgid "system"
 msgstr "Система"
@@ -1604,67 +1607,6 @@ msgstr "не вдалося прочитати журнал."
 msgid "Try again"
 msgstr "Спробувати ще"
 
-msgid "to the assistant"
-msgstr "до Доки"
-
-msgid "background"
-msgstr "фон"
-
-msgid "listen"
-msgstr "прослухати"
-
-msgid "dropped as made up"
-msgstr "відкинуто як вигадка"
-
-msgid "nothing recognised"
-msgstr "нічого не розпізнано"
-
-msgid "It was me"
-msgstr "Це був я"
-
-msgid "Right"
-msgstr "Правильно"
-
-msgid "said to the assistant, and recognised so"
-msgstr "сказано Доці, і розпізнано так"
-
-msgid "Correct"
-msgstr "Виправити"
-
-msgid "what was really said"
-msgstr "що сказано насправді"
-
-msgid "what you really said"
-msgstr "що ти насправді сказав"
-
-msgid "write what was said"
-msgstr "напиши, що було сказано"
-
-msgid "Background"
-msgstr "Фон"
-
-msgid "not to the assistant: TV, other people, silence"
-msgstr "не до Доки: телевізор, інші люди, тиша"
-
-msgid "reading the recordings…"
-msgstr "читаю записи…"
-
-msgid "What I heard"
-msgstr "Що я почув"
-
-#, python-brace-format
-msgid "marked {done} of {all}"
-msgstr "розмічено {done} з {all}"
-
-msgid "Listen and mark: «Right» — said to me and heard so; «Correct» — what it really was; «Background» — not to me. The marks stay with the recording, so I can learn what to listen for."
-msgstr "Послухай і познач: «Правильно» — сказано мені й почуто так; «Виправити» — що було насправді; «Фон» — не до мене. Позначки лишаються із записом, щоб я вчився, до чого дослухатися."
-
-msgid "no recordings yet — they appear as soon as I hear something."
-msgstr "записів ще немає — вони зʼявляться, щойно я щось почую."
-
-msgid "could not read the recordings."
-msgstr "не вдалося прочитати записи."
-
 msgid "damaged"
 msgstr "пошкоджена"
 
@@ -1765,6 +1707,39 @@ msgstr "нічого не пригадую."
 msgid "the search failed"
 msgstr "не вдалося пошукати"
 
+msgid "locked"
+msgstr "закріплено"
+
+msgid "Preview"
+msgstr "Перегляд"
+
+msgid "Unlock"
+msgstr "Відкріпити"
+
+msgid "Lock"
+msgstr "Закріпити"
+
+msgid "could not update skill"
+msgstr "не вдалося оновити навичку"
+
+msgid "Remove"
+msgstr "Видалити"
+
+msgid "Remove for sure?"
+msgstr "Точно видалити?"
+
+msgid "could not remove skill"
+msgstr "не вдалося видалити навичку"
+
+msgid "reading the skills…"
+msgstr "читаю навички…"
+
+msgid "no local skills yet — use /learn in chat to teach one."
+msgstr "локальних навичок ще немає — напиши /learn у чаті, щоб навчити новій."
+
+msgid "could not read the skills."
+msgstr "не вдалося прочитати навички."
+
 msgid "Notes Claude Code keeps about you and your projects."
 msgstr "Нотатки Claude Code про тебе і твої проєкти."
 
@@ -1846,13 +1821,6 @@ msgstr "памʼять зараз недоступна"
 
 msgid "saved"
 msgstr "збережено"
-
-#, python-brace-format
-msgid "{n} piece"
-msgid_plural "{n} pieces"
-msgstr[0] "{n} шматок"
-msgstr[1] "{n} шматки"
-msgstr[2] "{n} шматків"
 
 #, python-brace-format
 msgid "{n} fact"
@@ -3831,4 +3799,73 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 
 #~ msgid "That page is too big to show."
 #~ msgstr "Ця сторінка завелика, щоб її показати."
+
+#~ msgid "Hearing"
+#~ msgstr "Слух"
+
+#~ msgid "to the assistant"
+#~ msgstr "до Доки"
+
+#~ msgid "background"
+#~ msgstr "фон"
+
+#~ msgid "listen"
+#~ msgstr "прослухати"
+
+#~ msgid "dropped as made up"
+#~ msgstr "відкинуто як вигадка"
+
+#~ msgid "nothing recognised"
+#~ msgstr "нічого не розпізнано"
+
+#~ msgid "It was me"
+#~ msgstr "Це був я"
+
+#~ msgid "Right"
+#~ msgstr "Правильно"
+
+#~ msgid "said to the assistant, and recognised so"
+#~ msgstr "сказано Доці, і розпізнано так"
+
+#~ msgid "Correct"
+#~ msgstr "Виправити"
+
+#~ msgid "what was really said"
+#~ msgstr "що сказано насправді"
+
+#~ msgid "what you really said"
+#~ msgstr "що ти насправді сказав"
+
+#~ msgid "write what was said"
+#~ msgstr "напиши, що було сказано"
+
+#~ msgid "Background"
+#~ msgstr "Фон"
+
+#~ msgid "not to the assistant: TV, other people, silence"
+#~ msgstr "не до Доки: телевізор, інші люди, тиша"
+
+#~ msgid "reading the recordings…"
+#~ msgstr "читаю записи…"
+
+#~ msgid "What I heard"
+#~ msgstr "Що я почув"
+
+#~ msgid "marked {done} of {all}"
+#~ msgstr "розмічено {done} з {all}"
+
+#~ msgid "Listen and mark: «Right» — said to me and heard so; «Correct» — what it really was; «Background» — not to me. The marks stay with the recording, so I can learn what to listen for."
+#~ msgstr "Послухай і познач: «Правильно» — сказано мені й почуто так; «Виправити» — що було насправді; «Фон» — не до мене. Позначки лишаються із записом, щоб я вчився, до чого дослухатися."
+
+#~ msgid "no recordings yet — they appear as soon as I hear something."
+#~ msgstr "записів ще немає — вони зʼявляться, щойно я щось почую."
+
+#~ msgid "could not read the recordings."
+#~ msgstr "не вдалося прочитати записи."
+
+#~ msgid "{n} piece"
+#~ msgid_plural "{n} pieces"
+#~ msgstr[0] "{n} шматок"
+#~ msgstr[1] "{n} шматки"
+#~ msgstr[2] "{n} шматків"
 

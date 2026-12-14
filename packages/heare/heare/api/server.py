@@ -37,25 +37,23 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from aiohttp import web
 
-from heare import keys
 from heare import logs
 from heare.api.routes_mind import register_mind_routes
+from heare.api.routes_parts import register_part_routes
 from heare.api.routes_sessions import register_session_routes
+from heare.api.routes_settings import register_settings_routes
+from heare.api.routes_skills import register_local_skill_routes
 from heare.api.update import Updates
-from heare.core import PROTOCOL, Core, Event, Message
-from heare.core.forms import SCOPES, ask_detail, tier_for
+from heare.core import Core, Event, Message
 from heare import words
 from heare.api import auth
 from heare.api import notify
-from heare.api import pair as codes
-from heare.api.grants import Grants
 from heare.api import skills
-from heare.api.machines import Machines
 from heare.api.registry import Registry
 from heare.api.pins import PinStore
 from heare.api.sessions import MAX_FILE_BYTES, Kept, Sessions
 from heare.api.timeline import Timeline
-from heare.providers import PROVIDERS, check_key, list_models
+from heare.providers import check_key, list_models
 
 logger = logging.getLogger("heare.api.server")
 
@@ -172,44 +170,6 @@ def _remote_window_may(method: str, path: str) -> bool:
 
 SESSION = "heare_session"
 BRAIN_MACHINE = "machine@brain"
-
-
-class Slow:
-    """Ten tries a minute from one address: the code is short, the door is not."""
-
-    def __init__(self, limit: int = 10) -> None:
-        self._limit = limit
-        self._seen: dict[str, list[float]] = {}
-
-    def allow(self, who: str, now: float | None = None) -> bool:
-        now = time.time() if now is None else now
-        seen = [t for t in self._seen.get(who, []) if now - t < 60.0]
-        self._seen[who] = seen
-        if len(seen) >= self._limit:
-            return False
-        seen.append(now)
-        return True
-
-
-class Hourly:
-    """A few codes an hour for the whole brain, whoever asks for them.
-
-    The request door is open to any browser that can reach the brain, and a
-    Telegram chat is somebody's phone: ten messages an hour is the most a
-    stranger with a script can put on it.
-    """
-
-    def __init__(self, limit: int = 10) -> None:
-        self._limit = limit
-        self._taken: list[float] = []
-
-    def allow(self, now: float | None = None) -> bool:
-        now = time.time() if now is None else now
-        self._taken = [t for t in self._taken if now - t < 3600.0]
-        if len(self._taken) >= self._limit:
-            return False
-        self._taken.append(now)
-        return True
 
 
 class Screen:
@@ -522,6 +482,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
     part_tokens = Path(settings.part_tokens_file)
     screens = Path(settings.screens_dir)
     home = Path(settings.backups_dir).parent
+    skills_dir = Path(settings.memory_dir).parent / "skills"
     sessions = Sessions(Path(settings.memory_dir) / "sessions", emit=core.state.emit)
     sessions.seed(core.history)
     if not sessions.active:
@@ -610,12 +571,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         request["part"] = pid
         return await handler(request)
 
-    code_path = Path(settings.pair_codes_file)
-    pace = Slow()
-    asking = Slow(limit=2)
-    an_hour = Hourly()
-    minted_at: dict[str, float] = {}
-
     def _env_name() -> str:
         raw = str(
             os.environ.get("HEARE_ENV")
@@ -641,78 +596,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
             "version": build_info["version"],
             "update": {name: known.get(name) for name in ("state", "latest", "checked", "error")},
         })
-
-    async def pair(request: web.Request) -> web.Response:
-        """A machine or a window with a one-time code takes a key of its own."""
-        if not pace.allow(request.remote or "?"):
-            raise web.HTTPTooManyRequests(text="too many tries")
-        data = await body(request)
-        kind = str(data.get("kind") or "window")
-        if kind not in ("machine", "window"):
-            raise web.HTTPBadRequest(text="kind is machine or window")
-        # The code is asked about, not taken yet: a machine that gave a
-        # name already in use must be able to try another with the same code.
-        code = str(data.get("code") or "")
-        if not codes.alive(code_path, code):
-            raise web.HTTPUnauthorized(text="bad code")
-        name = re.sub(r"[^A-Za-z0-9._-]", "", str(data.get("name") or ""))[:40]
-        if kind == "machine":
-            if not name:
-                raise web.HTTPBadRequest(text="a machine needs a name")
-            # A name is a machine's key. Two machines under one name would
-            # take turns replacing each other's key and stopping the other's
-            # parts; the person forgets the old card first, or renames this
-            # one on its own settings page.
-            if auth.known(part_tokens, f"machine@{name}"):
-                raise web.HTTPConflict(text="a machine with this name is already connected")
-        if not codes.redeem(code_path, code):
-            raise web.HTTPUnauthorized(text="bad code")
-        who = name or request.remote or "here"
-        # Every tab of one browser calls itself "Chrome". A pid of its own per
-        # pairing keeps a second tab from revoking the first one's key, which
-        # otherwise makes two open tabs take turns asking for a code.
-        pid = f"{kind}@{who}" if kind == "machine" else f"window@{who}-{secrets.token_hex(2)}"
-        token = auth.issue(part_tokens, pid)
-        if kind == "machine":
-            return web.json_response({"pid": pid, "token": token})
-        answer = web.json_response({"pid": pid})
-        secure = (request.scheme == "https"
-                  or request.headers.get("X-Forwarded-Proto") == "https")
-        answer.set_cookie(SESSION, token, httponly=True, samesite="Strict",
-                          secure=secure, max_age=30 * 24 * 3600, path="/")
-        return answer
-
-    async def pair_code(request: web.Request) -> web.Response:
-        """A paired page mints a code for a browser that is not paired yet."""
-        who = request.remote or "?"
-        now = time.time()
-        if now - minted_at.get(who, 0.0) < 2.0:
-            raise web.HTTPTooManyRequests(text="too fast")
-        minted_at[who] = now
-        code = codes.make(code_path)
-        # The next browser is often not beside the page that minted this: the
-        # code also goes to the person's phone. A failed send never refuses
-        # the mint — the page still shows it.
-        await asyncio.to_thread(notify.carry, code, settings)
-        return web.json_response({
-            "code": code,
-            "ttl": int(codes.TTL_S),
-        })
-
-    async def code_request(request: web.Request) -> web.Response:
-        """A page that is not paired yet asks the phone for a code.
-
-        The code is never in this answer: it goes to the chat the owner reads,
-        so asking for one proves nothing and guessing one gains nothing.
-        """
-        if not asking.allow(request.remote or "?"):
-            raise web.HTTPTooManyRequests(text="too fast")
-        if not an_hour.allow():
-            raise web.HTTPTooManyRequests(text="too many codes this hour")
-        code = codes.make(code_path)
-        if not await asyncio.to_thread(notify.carry, code, settings):
-            raise web.HTTPConflict(text="telegram is not set up")
-        return web.json_response({"sent": True, "ttl": int(codes.TTL_S)})
 
     async def body(request: web.Request) -> dict:
         try:
@@ -807,22 +690,10 @@ def build(core: Core, settings: Any, vitals: Any = None,
 
         app.on_cleanup.append(stop)
 
-    machines = Machines(Path(settings.parts_dir).parent / "machines.json")
     registry = Registry(Path(settings.parts_file), core.state.emit)
     registry.load(Path(settings.parts_dir), settings.host)
-
-    def machines_view() -> list[dict]:
-        """The machines as the page sees them: reports, parts, and keys."""
-        shown = machines.view(
-            registry.known, time.time(),
-            tuple(auth.pids(part_tokens)))
-        for machine in shown:
-            machine["keyed"] = auth.known(part_tokens, machine["pid"])
-            machine["brain"] = machine["pid"] == f"machine@{settings.host}"
-        return shown
-
     bodies = registry.known
-    trust = skills.Trust(Path(settings.parts_file).parent / "part_skills.json")
+
     calls = skills.Calls()
     seen = Seen(registry, calls)
     if show_bodies is not None:
@@ -834,303 +705,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         pid = request.get("part")
         if pid is not None and channel and channel != registry.channel_of(pid):
             raise web.HTTPForbidden(text="not your channel")
-
-    def named() -> dict:
-        """The assistant's name, for a part that shows what it says: a part
-        may not read the state, so the knock's answer carries it."""
-        try:
-            name = (vitals() or {}).get("name") if vitals is not None else None
-        except Exception:  # noqa: BLE001 — a name is a nicety, never a failed knock
-            name = None
-        # Where the brain is in time: a part with a clock and no zone of its
-        # own (the panel) shows the brain's local time, summer time included.
-        offset = {"utc_offset": int(time.localtime().tm_gmtoff or 0)}
-        offset["language"] = str(settings.language)
-        return {"name": name, **offset} if name else offset
-
-    def granted(request: web.Request, pid: str) -> dict:
-        """A key of its own for a part that knocked with the master or a machine key.
-
-        Never for a window: it already holds its key in a cookie, and a new
-        one would replace it and send the page back to pairing."""
-        who = request.get("part") or request.get("window")
-        if who is not None and not who.startswith("machine@"):
-            return {}
-        return {"token": auth.issue(part_tokens, pid)}
-
-    def machine_may_claim(who: str, pid: str, channel: str, forms: list) -> bool:
-        """A machine gets only the pids it claimed and never a part someone
-        already has. Hands are per pid: many machines may each bring their
-        own of one kind.
-
-        A manifest is a folder the person put there by hand; it is not a
-        claim, so an away entry whose host is this machine may still be
-        claimed. An approved or pending local part may not."""
-        name = who.split("@", 1)[1]
-        if pid.split("@", 1)[-1] != name:
-            return False
-        entry = registry.known.get(pid)
-        if entry is not None:
-            claimed = entry.get("machine")
-            if claimed is not None and claimed != who:
-                return False
-            if claimed is None and entry.get("state") != "away":
-                return False
-        if "executor" in forms:
-            return True
-        owner = registry.one_on(channel)
-        if owner is not None:
-            owner_pid, owner_entry = owner
-            if owner_pid != pid and (owner_entry.get("state") == "approved"
-                                     or owner_entry.get("machine") != who):
-                return False
-        if registry.executor_on(channel):
-            holder = registry.known.get(pid)
-            if holder is None or holder.get("channel") != channel:
-                return False
-        return True
-
-    def gives_voice(channel: str, forms: list, window: bool) -> None:
-        """A part that speaks gets a mouth of its own on the brain: without
-        one its replies fell to the first output there was (the page). A
-        window is the page itself and has one."""
-        if (not window and "output" in forms and channel not in core.outputs
-                and not registry.executor_on(channel)):
-            core.add_output(VoiceOut(core, channel))
-
-    async def machine_report(request: web.Request) -> web.Response:
-        """A keeper says what its machine has; the answer is what to run.
-
-        A machine's own key says which machine it is. The brain's own keeper
-        has the master key and no machine name of its own, so it says the
-        name in the body — it is the owner on the loopback, and a window is
-        not a machine.
-        """
-        data = await body(request)
-        given = str(request.get("part") or "")
-        if given and not given.startswith("machine@"):
-            raise web.HTTPForbidden(text="not a machine")
-        if not given:
-            if request.get("window"):
-                raise web.HTTPForbidden(text="a window is not a machine")
-            name = re.sub(r"[^A-Za-z0-9._-]", "", str(data.get("name") or ""))[:40]
-            if not name:
-                raise web.HTTPBadRequest(text="a machine needs a name")
-            given = f"machine@{name}"
-        return web.json_response(machines.report(given, data, time.time()))
-
-    async def machines_list(request: web.Request) -> web.Response:
-        return web.json_response({"machines": machines_view()})
-
-    async def machine_part(request: web.Request) -> web.Response:
-        """The person's switch: what this machine should run from now on."""
-        name = request.match_info["name"]
-        part = request.match_info["part"]
-        data = await body(request)
-        on = data.get("on")
-        if not isinstance(on, bool):
-            raise web.HTTPBadRequest(text="on is true or false")
-        if not machines.desire(f"machine@{name}", part, on):
-            raise web.HTTPBadRequest(text="not a part name")
-        return web.json_response({"machines": machines_view()})
-
-    async def machine_restart(request: web.Request) -> web.Response:
-        """One part starts again: a word to the keeper, not a new state."""
-        name = request.match_info["name"]
-        part = request.match_info["part"]
-        if not machines.restart(f"machine@{name}", part):
-            raise web.HTTPBadRequest(text="not a part name")
-        return web.json_response({"ok": True})
-
-    async def machine_rename(request: web.Request) -> web.Response:
-        """A name for the page; the key stays, so no part is re-keyed."""
-        data = await body(request)
-        name = request.match_info["name"]
-        if not machines.rename(f"machine@{name}", str(data.get("alias") or "")):
-            raise web.HTTPNotFound(text="no such machine")
-        return web.json_response({"machines": machines_view()})
-
-    async def machine_forget(request: web.Request) -> web.Response:
-        """Revoke the machine: its key, its parts' keys, and the card.
-
-        The keeper on that machine is not reached — the brain cannot knock.
-        It learns when its next report is refused and parks the parts.
-        """
-        name = request.match_info["name"]
-        pid = f"machine@{name}"
-        # A part that knocked under this machine's host name before it had a
-        # machine of its own (a container's first start) is this machine's
-        # too: forgetting the machine forgets it.
-        for part_pid in [one for one, entry in registry.known.items()
-                         if entry.get("machine") == pid
-                         or (not one.startswith("window@")
-                             and one.split("@", 1)[-1] == name)]:
-            registry.forget(part_pid)
-            auth.revoke(part_tokens, part_pid)
-            lent.forget(part_pid)
-        auth.revoke(part_tokens, pid)
-        machines.forget(pid)
-        return web.json_response({"machines": machines_view()})
-
-    async def register(request: web.Request) -> web.Response:
-        """A part knocks; the person decides whether to trust it.
-
-        The request waits for that answer: a part not trusted is not used, and
-        a part nobody answered leaves rather than lurk."""
-        data = await body(request)
-        channel = str(data.get("channel") or "").strip()
-        if not channel:
-            raise web.HTTPBadRequest(text="a part needs a channel")
-        who = request.get("part") or request.get("window")
-        window = who is not None and who.startswith("window@")
-        if not window:
-            version = data.get("v")
-            if version is None:
-                return web.json_response({"approved": False, "why": (
-                    "the part speaks no protocol version")})
-            if version != PROTOCOL:
-                # Said, not half understood: a part of another wire leaves with
-                # the reason instead of talking past the brain.
-                return web.json_response({"approved": False, "why": (
-                    f"the brain speaks protocol v{PROTOCOL}, the part v{version}")})
-        # A browser cannot name its machine; a window is called what it was
-        # paired as, never after the brain's host.
-        host = str(data.get("host") or (who.split("@", 1)[1] if window
-                                        else settings.host))
-        pid = who if window else str(data.get("key") or f"{channel}@{host}")
-        machine = who if str(who or "").startswith("machine@") else None
-        # A part back on its own key after the brain restarted is still its
-        # machine's: forgetting that made the machine's next knock look like
-        # taking a name (2 November: every part fell at once on an update).
-        if machine is None and who == pid and not window:
-            mine = f"machine@{pid.split('@', 1)[-1]}"
-            machine = mine if auth.known(part_tokens, mine) else None
-        if who is not None and who != pid and not machine:
-            raise web.HTTPForbidden(text="not your name")
-        forms = list(data.get("forms") or [])
-        if machine is not None and not machine_may_claim(machine, pid, channel, forms):
-            raise web.HTTPForbidden(text="not your name")
-        hears = "all" if data.get("hears") == "all" else "own"
-        # The part's own version: shown on its card, never a reason to trust.
-        part_version = str(data["version"]) if data.get("version") else None
-        try:
-            started = float(data["started"]) if data.get("started") else None
-        except (TypeError, ValueError):
-            started = None
-        about = str(data.get("about") or "")
-        approves = data.get("approves") is True
-        # What the part can do, in its own words.
-        offered = skills.checked(data.get("skills"))
-        named_as = str(data.get("name") or "")[:32]
-        shape = {"channel": channel, "forms": sorted(str(f) for f in forms),
-                 "hears": hears, "approves": approves}
-        ui = list(data.get("ui") or []) or list(
-            (bodies.get(pid) or {}).get("ui") or [])
-        # A part whose skills or shape are not those it was let in with is
-        # asked about again: a new switch or a wider ear is a new trust.
-        if ((pid in registry.trusted() and trust.same(pid, offered, shape))
-                or str(who or "").startswith(("window@", "machine@"))):
-            if machine is not None:
-                # A paired machine vouches for its parts once: the part comes
-                # back with a key of its own, and after the brain restarts it
-                # must not wait for a yes it was never asked for (24 October:
-                # the sources stood pending after every brain restart).
-                registry.remember(pid)
-                trust.keep(pid, offered, shape)
-            gives_voice(channel, forms, window)
-            registry.attach(pid, channel, forms, about, host, "approved", ui, hears,
-                            version=part_version, started=started,
-                            approves=approves, skills=offered, name=named_as,
-                            machine=machine)
-            return web.json_response({"approved": True, "pid": pid, **named(),
-                                      **granted(request, pid)})
-        gives_voice(channel, forms, window)
-        registry.attach(pid, channel, forms, about, host, "pending", ui, hears,
-                        version=part_version, started=started,
-                            approves=approves, skills=offered, name=named_as,
-                            machine=machine)
-        # A part waiting for a new yes does not keep the key from the old one.
-        auth.revoke(part_tokens, pid)
-        decided = await registry.answer(pid)
-        if decided == "expired":
-            auth.revoke(part_tokens, pid)
-            return web.json_response({"approved": False, "why": "nobody answered"})
-        if decided != "approved":
-            auth.revoke(part_tokens, pid)
-            return web.json_response({"approved": False, "why": decided})
-        trust.keep(pid, offered, shape)
-        registry.attach(pid, channel, forms, about, host, "approved", ui, hears,
-                        version=part_version, started=started,
-                            approves=approves, skills=offered, name=named_as,
-                            machine=machine)
-        # Its old key went with the old yes; the new yes comes with a new one.
-        return web.json_response({"approved": True, "pid": pid, **named(),
-                                  "token": auth.issue(part_tokens, pid)})
-
-    async def approve(request: web.Request) -> web.Response:
-        return _decide(request, "approved")
-
-    async def reject(request: web.Request) -> web.Response:
-        return _decide(request, "rejected")
-
-    lent = Grants(Path(settings.part_tokens_file).with_name("key_grants.json"))
-
-    async def key_ask(request: web.Request) -> web.Response:
-        """A part asks for a key: for the code that said yes, or it waits."""
-        pid = request.get("part")
-        if pid is None or pid.startswith("machine@"):
-            raise web.HTTPForbidden(text="only a part borrows a key")
-        data = await body(request)
-        name = str(data.get("key") or "")
-        if name not in keys.NAMES:
-            raise web.HTTPBadRequest(text="no such key")
-        code = str(data.get("fingerprint") or "")[:64]
-        if not lent.allowed(pid, name, code):
-            lent.ask(pid, name, code, str(data.get("version") or "")[:32])
-            return web.json_response({"waiting": True})
-        value = keys.get(name)
-        logger.info("key %s lent to %s", name, pid)
-        return web.json_response({"value": value} if value else {"missing": True})
-
-    async def key_asked(request: web.Request) -> web.Response:
-        return web.json_response(sorted(
-            lent.waiting.values(), key=lambda asked: (asked["pid"], asked["key"])))
-
-    async def key_answer(request: web.Request) -> web.Response:
-        """The person's word; a host answers all that machine has asked."""
-        data = await body(request)
-        allow = data.get("allow") is True
-        host = str(data.get("host") or "")
-        chosen = [k for k in lent.waiting if host and k[0].split("@", 1)[-1] == host]
-        if not host:
-            chosen = [(str(data.get("pid") or ""), str(data.get("key") or ""))]
-        told = [lent.answer(pid, key, allow) for pid, key in chosen]
-        for (pid, key), done in zip(chosen, told):
-            if done:
-                logger.info("key %s for %s: %s", key, pid, "yes" if allow else "no")
-        return web.json_response({"answered": sum(told)})
-
-    async def forget(request: web.Request) -> web.Response:
-        """The person takes a part out of the registry and out of trust.
-
-        The brain cannot kill a process it does not own, and does not
-        pretend to: the part keeps running, but is no longer known — the
-        next knock is a question again."""
-        pid = request.match_info["id"]
-        entry = registry.forget(pid)
-        if entry is None:
-            raise web.HTTPNotFound(text="no such part")
-        auth.revoke(part_tokens, pid)
-        lent.forget(pid)
-        return web.json_response({"ok": True})
-
-    def _decide(request: web.Request, state: str) -> web.Response:
-        pid = request.match_info["id"]
-        if not registry.decide(pid, state):
-            raise web.HTTPNotFound(text="no such part is waiting")
-        if state != "approved":
-            auth.revoke(part_tokens, pid)
-        return web.json_response({"ok": True})
 
     async def input_event(request: web.Request) -> web.Response:
         """A body's side: what it heard, and what it did with it."""
@@ -1383,81 +957,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
                       for t in reversed(recent)],
         })
 
-    async def skills_list(request: web.Request) -> web.Response:
-        return web.json_response(registry.skilled())
-
-    async def skill_call(request: web.Request) -> web.Response:
-        """One skill of one part, called; waits for the part's answer."""
-        data = await body(request)
-        pid, name = str(data.get("part", "")), str(data.get("name", ""))
-        args = data.get("args") if isinstance(data.get("args"), dict) else {}
-        if registry.skill(pid, name) is None:
-            raise web.HTTPNotFound(text="no such skill")
-        return web.json_response(await seen.call(pid, name, args))
-
-    async def skill_answer(request: web.Request) -> web.Response:
-        data = await body(request)
-        pid = request.get("part") or str(data.get("part", ""))
-        if not calls.answer(int(request.match_info["id"]), pid,
-                            data.get("ok") is not False, data.get("result")):
-            raise web.HTTPNotFound(text="no such call")
-        return web.json_response({"ok": True})
-
-    async def skill_report(request: web.Request) -> web.Response:
-        data = await body(request)
-        pid = str(request.get("part") or data.get("part") or "")
-        raw_job = data.get("job")
-        job_id = int(raw_job) if raw_job is not None else None
-        task_id = core.report_skill_task(
-            pid, job_id, str(data.get("request") or ""),
-            str(data.get("status") or "running"),
-            str(data.get("result") or ""), str(data.get("step") or ""),
-            str(data.get("run") or ""), str(data.get("plan") or ""),
-        )
-        return web.json_response({"ok": True, "job": task_id})
-
-    async def skill_show(request: web.Request) -> web.Response:
-        data = await body(request)
-        try:
-            shown = timeline.from_part(data)
-        except ValueError as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from None
-        return web.json_response(shown)
-
-    async def skill_permit(request: web.Request) -> web.Response:
-        data = await body(request)
-        pid = str(request.get("part") or data.get("part") or "")
-        job_id = int(data.get("job") or 0)
-        what = str(data.get("what") or "")
-        kind = str(data.get("kind") or "change")
-        scope = str(data.get("scope") or "once")
-        scope = scope if scope in SCOPES else "once"
-        tier = tier_for(kind, str(data.get("tier") or ""))
-        detail = ask_detail(tier, what, str(data.get("detail") or "")[:4000])
-        allow, by, why = await core.ask_skill_permission(
-            pid, job_id, what, kind, detail, scope=scope, tier=tier,
-        )
-        return web.json_response({
-            "allow": bool(allow), "by": by, "why": why,
-            "tier": tier, "detail": detail, "scope": scope,
-        })
-
-    async def skill_ask(request: web.Request) -> web.Response:
-        data = await body(request)
-        pid = str(request.get("part") or data.get("part") or "")
-        job_id = int(data.get("job") or 0)
-        answer_text = await core.ask_skill_question(
-            pid, job_id, str(data.get("question") or ""),
-        )
-        return web.json_response({"answer": answer_text})
-
     async def stop(request: web.Request) -> web.Response:
         return web.json_response({"tasks_stopped": await core.halt()})
-
-    async def machine(request: web.Request) -> web.Response:
-        from heare.api import system
-
-        return web.json_response(await asyncio.to_thread(system.read))
 
     # -- tasks ------------------------------------------------------------
 
@@ -1494,74 +995,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         return web.json_response(
             {"answered": core.permit(int(request.match_info["id"]), allow, scope)}
         )
-
-    # -- settings and keys ------------------------------------------------
-
-    async def get_settings(request: web.Request) -> web.Response:
-        return web.json_response(settings.view())
-
-    async def set_settings(request: web.Request) -> web.Response:
-        try:
-            for name, value in (await body(request)).items():
-                settings.set(name, value)
-        except ValueError as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from None
-        return web.json_response(settings.view())
-
-    async def models(request: web.Request) -> web.Response:
-        """The models a provider offers, live when there is a key.
-
-        The live list is a convenience, not a dependency: no key, a bad
-        key or a dead endpoint all fall back to the whitelist. The key
-        itself never leaves this process.
-        """
-        name = request.query.get("provider", "").strip().lower()
-        config = PROVIDERS.get(name)
-        if config is None:
-            raise web.HTTPBadRequest(text="unknown provider")
-        key = await asyncio.to_thread(keys.get, config.api_key_env)
-        source = "whitelist"
-        found = list(config.model_whitelist)
-        if key:
-            try:
-                found = await list_models(config, key)
-                source = "live"
-            except Exception:  # noqa: BLE001 — the whitelist is the fallback
-                found = list(config.model_whitelist)
-        return web.json_response({
-            "provider": config.key,
-            "models": found,
-            "source": source,
-            "default": config.default_model,
-        })
-
-    async def get_keys(request: web.Request) -> web.Response:
-        """Where each key comes from. Never what it is."""
-        return web.json_response(await asyncio.to_thread(keys.view))
-
-    async def set_key(request: web.Request) -> web.Response:
-        data = await body(request)
-        name, value = str(data.get("name", "")), str(data.get("value", "")).strip()
-        if name not in keys.NAMES or not value:
-            raise web.HTTPBadRequest(text="not a key this assistant uses")
-        if not value.isascii() or any(c.isspace() for c in value):
-            raise web.HTTPBadRequest(text="this does not look like a key: latin letters and digits only")
-        ok, why = await check_key(name, value)
-        if not ok:
-            raise web.HTTPBadRequest(text=why)
-        await asyncio.to_thread(keys.store, name, value)
-        core.state.emit("key", name=name)
-        return web.json_response({"saved": name, "why": why})
-
-    async def adopt_key(request: web.Request) -> web.Response:
-        """Copy a key the environment already holds into the store."""
-        name = str((await body(request)).get("name", ""))
-        if name not in keys.NAMES:
-            raise web.HTTPBadRequest(text="not a key this assistant uses")
-        if not await asyncio.to_thread(keys.adopt, name):
-            raise web.HTTPBadRequest(text="no such key in the environment")
-        core.state.emit("key", name=name)
-        return web.json_response({"saved": name})
 
     # -- memory -----------------------------------------------------------
 
@@ -1648,6 +1081,36 @@ def build(core: Core, settings: Any, vitals: Any = None,
         read_body=body,
         handed=handed,
     )
+    register_local_skill_routes(
+        app,
+        skills_dir=skills_dir,
+        read_body=body,
+    )
+    register_part_routes(
+        app,
+        core=core,
+        settings=settings,
+        vitals=vitals,
+        registry=registry,
+        calls=calls,
+        seen=seen,
+        timeline=timeline,
+        part_tokens=part_tokens,
+        skills_dir=skills_dir,
+        voice_out=VoiceOut,
+        read_body=body,
+    )
+    register_settings_routes(
+        app,
+        core=core,
+        settings=settings,
+        part_tokens=part_tokens,
+        session_cookie=SESSION,
+        read_body=body,
+        check_key_fn=check_key,
+        list_models_fn=list_models,
+        notify_mod=notify,
+    )
     async def web_check(request: web.Request) -> web.Response:
         raw = str(request.query.get("url") or "").strip()
         if not re.match(r"^https?://", raw, re.IGNORECASE):
@@ -1663,39 +1126,17 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.get("/ui/{name:[a-z0-9_-]+\\.js}", ui_js),
         web.get("/features-ui/{name:[a-z0-9_-]+\\.(?:js|css)}", feature_ui_asset),
         web.get("/fonts/{name:[a-z-]+}.woff2", font),
-        web.post("/api/pair", pair),
-        web.post("/api/pair-code", pair_code),
-        web.post("/api/code-request", code_request),
         web.post("/api/message", message),
         web.get("/health", health),
-        web.post("/api/parts", register),
-        web.post("/api/machine/mine/report", machine_report),
-        web.get("/api/machines", machines_list),
-        web.put("/api/machines/{name}", machine_rename),
-        web.post("/api/machines/{name}/forget", machine_forget),
-        web.post("/api/machines/{name}/parts/{part}", machine_part),
-        web.post("/api/machines/{name}/parts/{part}/restart", machine_restart),
-        web.post("/api/bodies", register),  # the old name, still a part's knock
-        web.post("/api/bodies/{id}/approve", approve),
-        web.post("/api/bodies/{id}/reject", reject),
-        web.post("/api/bodies/{id}/forget", forget),
         web.post("/api/input", input_event),
         web.post("/api/input/said_over", said_over),
         web.get("/api/events", events),
         web.get("/api/state", state),
         web.get("/api/history", history),
-        web.get("/api/system", machine),
         web.get("/api/controls", controls),
         web.post("/api/controls", control),
-        web.get("/api/skills", skills_list),
         web.get("/api/prompt", system_prompt),
         web.get("/api/context", context),
-        web.post("/api/skills/call", skill_call),
-        web.post("/api/skills/report", skill_report),
-        web.post("/api/skills/show", skill_show),
-        web.post("/api/skills/permit", skill_permit),
-        web.post("/api/skills/ask", skill_ask),
-        web.post("/api/skills/{id:\\d+}", skill_answer),
         web.post("/api/stop", stop),
         web.get("/api/tasks", tasks),
         web.post("/api/tasks/{id:\\d+}/stop", stop_task),
@@ -1703,15 +1144,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.post("/api/tasks/{id:\\d+}/interrupt", interrupt_task),
         web.post("/api/permission/{id:\\d+}", permit),
         web.post("/api/answer/{id:\\d+}", answer),
-        web.get("/api/settings", get_settings),
-        web.post("/api/settings", set_settings),
-        web.get("/api/models", models),
-        web.get("/api/keys", get_keys),
-        web.post("/api/keys", set_key),
-        web.post("/api/keys/adopt", adopt_key),
-        web.post("/api/keys/ask", key_ask),
-        web.get("/api/keys/asked", key_asked),
-        web.post("/api/keys/answer", key_answer),
     ])
     return app
 

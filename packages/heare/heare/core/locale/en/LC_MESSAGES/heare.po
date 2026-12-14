@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 17:14+0200\n"
+"POT-Creation-Date: 2026-12-14 23:54+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -667,9 +667,6 @@ msgstr ""
 msgid "Search"
 msgstr ""
 
-msgid "Hearing"
-msgstr ""
-
 msgid "Profile"
 msgstr ""
 
@@ -677,6 +674,9 @@ msgid "Sources"
 msgstr ""
 
 msgid "Backups"
+msgstr ""
+
+msgid "Skills"
 msgstr ""
 
 msgid "what to recall?"
@@ -978,10 +978,10 @@ msgstr ""
 msgid "Open in new tab"
 msgstr ""
 
-msgid "Photo"
+msgid "full width"
 msgstr ""
 
-msgid "full width"
+msgid "Photo"
 msgstr ""
 
 msgid "a little game"
@@ -1061,6 +1061,9 @@ msgid "looking at a part"
 msgstr ""
 
 msgid "scheduling a wakeup"
+msgstr ""
+
+msgid "Teach a new local skill from this conversation"
 msgstr ""
 
 msgid "system"
@@ -1603,67 +1606,6 @@ msgstr ""
 msgid "Try again"
 msgstr ""
 
-msgid "to the assistant"
-msgstr ""
-
-msgid "background"
-msgstr ""
-
-msgid "listen"
-msgstr ""
-
-msgid "dropped as made up"
-msgstr ""
-
-msgid "nothing recognised"
-msgstr ""
-
-msgid "It was me"
-msgstr ""
-
-msgid "Right"
-msgstr ""
-
-msgid "said to the assistant, and recognised so"
-msgstr ""
-
-msgid "Correct"
-msgstr ""
-
-msgid "what was really said"
-msgstr ""
-
-msgid "what you really said"
-msgstr ""
-
-msgid "write what was said"
-msgstr ""
-
-msgid "Background"
-msgstr ""
-
-msgid "not to the assistant: TV, other people, silence"
-msgstr ""
-
-msgid "reading the recordings…"
-msgstr ""
-
-msgid "What I heard"
-msgstr ""
-
-#, python-brace-format
-msgid "marked {done} of {all}"
-msgstr ""
-
-msgid "Listen and mark: «Right» — said to me and heard so; «Correct» — what it really was; «Background» — not to me. The marks stay with the recording, so I can learn what to listen for."
-msgstr ""
-
-msgid "no recordings yet — they appear as soon as I hear something."
-msgstr ""
-
-msgid "could not read the recordings."
-msgstr ""
-
 msgid "damaged"
 msgstr ""
 
@@ -1764,6 +1706,39 @@ msgstr ""
 msgid "the search failed"
 msgstr ""
 
+msgid "locked"
+msgstr ""
+
+msgid "Preview"
+msgstr ""
+
+msgid "Unlock"
+msgstr ""
+
+msgid "Lock"
+msgstr ""
+
+msgid "could not update skill"
+msgstr ""
+
+msgid "Remove"
+msgstr ""
+
+msgid "Remove for sure?"
+msgstr ""
+
+msgid "could not remove skill"
+msgstr ""
+
+msgid "reading the skills…"
+msgstr ""
+
+msgid "no local skills yet — use /learn in chat to teach one."
+msgstr ""
+
+msgid "could not read the skills."
+msgstr ""
+
 msgid "Notes Claude Code keeps about you and your projects."
 msgstr ""
 
@@ -1845,12 +1820,6 @@ msgstr ""
 
 msgid "saved"
 msgstr ""
-
-#, python-brace-format
-msgid "{n} piece"
-msgid_plural "{n} pieces"
-msgstr[0] ""
-msgstr[1] ""
 
 #, python-brace-format
 msgid "{n} fact"
@@ -3828,4 +3797,72 @@ msgstr ""
 
 #~ msgid "That page is too big to show."
 #~ msgstr ""
+
+#~ msgid "Hearing"
+#~ msgstr ""
+
+#~ msgid "to the assistant"
+#~ msgstr ""
+
+#~ msgid "background"
+#~ msgstr ""
+
+#~ msgid "listen"
+#~ msgstr ""
+
+#~ msgid "dropped as made up"
+#~ msgstr ""
+
+#~ msgid "nothing recognised"
+#~ msgstr ""
+
+#~ msgid "It was me"
+#~ msgstr ""
+
+#~ msgid "Right"
+#~ msgstr ""
+
+#~ msgid "said to the assistant, and recognised so"
+#~ msgstr ""
+
+#~ msgid "Correct"
+#~ msgstr ""
+
+#~ msgid "what was really said"
+#~ msgstr ""
+
+#~ msgid "what you really said"
+#~ msgstr ""
+
+#~ msgid "write what was said"
+#~ msgstr ""
+
+#~ msgid "Background"
+#~ msgstr ""
+
+#~ msgid "not to the assistant: TV, other people, silence"
+#~ msgstr ""
+
+#~ msgid "reading the recordings…"
+#~ msgstr ""
+
+#~ msgid "What I heard"
+#~ msgstr ""
+
+#~ msgid "marked {done} of {all}"
+#~ msgstr ""
+
+#~ msgid "Listen and mark: «Right» — said to me and heard so; «Correct» — what it really was; «Background» — not to me. The marks stay with the recording, so I can learn what to listen for."
+#~ msgstr ""
+
+#~ msgid "no recordings yet — they appear as soon as I hear something."
+#~ msgstr ""
+
+#~ msgid "could not read the recordings."
+#~ msgstr ""
+
+#~ msgid "{n} piece"
+#~ msgid_plural "{n} pieces"
+#~ msgstr[0] ""
+#~ msgstr[1] ""
 

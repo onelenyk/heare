@@ -13,7 +13,7 @@ let mind = null, mindOpen = false, mindTimer = null, mindSeq = 0;
 let mindTab = "facts", mindJournalSeq = 0, mindSearchSeq = 0;
 const mindDirty = {user: false, threads: false, goals: false};
 const MIND_PROFILE = ["user", "threads", "goals"];
-const MIND_TABS = ["facts", "reminders", "journal", "search", "profile", "sources", "backups"];
+const MIND_TABS = ["facts", "reminders", "journal", "search", "profile", "sources", "backups", "skills"];
 const MIND_SOURCE = {
   legacy: tr("from the old memory"),
   consolidated: tr("from words"),
@@ -414,6 +414,72 @@ export function mindShow(tab) {
   if (tab === "journal") mindJournalLoad();
   if (tab === "backups") backupsLoad();
   if (tab === "sources") sourcesLoad();
+  if (tab === "skills") skillsLoad();
+}
+let skillsSeq = 0;
+function skillCard(s) {
+  const card = el("div", "mind-item skill-card");
+  const top = el("div", "mind-item-top");
+  const label = s.category ? `${s.category}/${s.name}` : s.name;
+  top.append(el("span", "mind-item-title", label));
+  if (s.locked) top.append(el("span", "mind-item-kind skill-locked", tr("locked")));
+  card.append(top);
+  if (s.description) card.append(el("p", "mind-item-text", s.description));
+  if (s.body) {
+    const det = el("details", "skill-preview");
+    det.append(el("summary", "", tr("Preview")), el("pre", "skill-body", s.body));
+    card.append(det);
+  }
+  const actions = el("div", "mind-actions");
+  const err = el("span", "mind-err");
+  const lockBtn = el("button", "mini", s.locked ? tr("Unlock") : tr("Lock"));
+  lockBtn.type = "button";
+  lockBtn.onclick = () => {
+    lockBtn.disabled = true;
+    err.textContent = "";
+    api(`skills/${encodeURIComponent(s.name)}/lock`, {
+      method: "POST",
+      body: {locked: !s.locked, category: s.category || ""},
+    }).then(() => skillsLoad()).catch(() => {
+      lockBtn.disabled = false;
+      err.textContent = tr("could not update skill");
+    });
+  };
+  const remBtn = el("button", "mini danger", tr("Remove"));
+  remBtn.type = "button";
+  const qs = s.category ? `?category=${encodeURIComponent(s.category)}` : "";
+  twice(remBtn, tr("Remove for sure?"), () => {
+    remBtn.disabled = true;
+    err.textContent = "";
+    api(`skills/${encodeURIComponent(s.name)}${qs}`, {method: "DELETE"})
+      .then(() => skillsLoad())
+      .catch(() => {
+        remBtn.disabled = false;
+        err.textContent = tr("could not remove skill");
+      });
+  });
+  actions.append(lockBtn, remBtn, err);
+  card.append(actions);
+  return card;
+}
+function skillsLoad() {
+  if (!mindOpen) return;
+  const seq = ++skillsSeq;
+  const box = $("mind-panel-skills");
+  if (!box.childElementCount) box.replaceChildren(el("p", "mind-empty", tr("reading the skills…")));
+  api("skills").then(d => {
+    if (seq !== skillsSeq || mindTab !== "skills") return;
+    const items = Array.isArray(d && d.skills) ? d.skills : [];
+    box.replaceChildren(mindSec(tr("Skills"), items.length));
+    if (!items.length) {
+      box.append(el("p", "mind-empty", tr("no local skills yet — use /learn in chat to teach one.")));
+      return;
+    }
+    for (const s of items) box.append(skillCard(s));
+  }).catch(() => {
+    if (seq !== skillsSeq || mindTab !== "skills") return;
+    box.replaceChildren(mindSec(tr("Skills")), el("p", "mind-err", tr("could not read the skills.")));
+  });
 }
 const sourceNotes = {};
 const sourceRunning = {};

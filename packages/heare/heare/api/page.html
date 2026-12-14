@@ -87,6 +87,7 @@
           <canvas class="voice-canvas" id="voice-canvas"></canvas>
           <div class="voice-last" id="voice-last"></div>
         </div>
+        <div class="slash-menu" id="slash-menu" role="listbox" hidden></div>
         <div class="composer-bar" id="composer-bar">
           <div id="chips"></div>
           <form id="say">
@@ -168,6 +169,7 @@
         <button type="button" class="mind-tab" id="mind-tab-profile" role="tab" aria-selected="false" aria-controls="mind-panel-profile" tabindex="-1" data-t>Profile</button>
         <button type="button" class="mind-tab" id="mind-tab-sources" role="tab" aria-selected="false" aria-controls="mind-panel-sources" tabindex="-1" data-t>Sources</button>
         <button type="button" class="mind-tab" id="mind-tab-backups" role="tab" aria-selected="false" aria-controls="mind-panel-backups" tabindex="-1" data-t>Backups</button>
+        <button type="button" class="mind-tab" id="mind-tab-skills" role="tab" aria-selected="false" aria-controls="mind-panel-skills" tabindex="-1" data-t>Skills</button>
       </div>
       <div class="mind-panel" id="mind-panel-facts" role="tabpanel" aria-labelledby="mind-tab-facts"></div>
       <div class="mind-panel" id="mind-panel-reminders" role="tabpanel" aria-labelledby="mind-tab-reminders" hidden></div>
@@ -214,6 +216,7 @@
         <div id="backup-list"></div>
         <p class="mind-empty backup-folder" id="backup-folder"></p>
       </div>
+      <div class="mind-panel" id="mind-panel-skills" role="tabpanel" aria-labelledby="mind-tab-skills" hidden></div>
     </div>
 
     <!-- Tab: Details (Context) -->
