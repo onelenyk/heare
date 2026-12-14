@@ -9,14 +9,21 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable
 
 import httpx
 
 from heare.core.forms import Tools
+from heare.reactive.agent.background_review import BackgroundReviewCoordinator
 from heare.reactive.agent.llm import provider_chain
 from heare.reactive.agent.loop import AgentLoop
+from heare.reactive.agent.review_signals import (
+    background_review_enabled as is_background_review_enabled,
+    memory_review_due,
+    skill_review_due,
+)
 from heare.reactive.agent.ttsr import DEFAULT_RULES, StreamGuard, StreamRule
 
 logger = logging.getLogger("heare.reactive.agent")
@@ -36,6 +43,11 @@ class Chat:
         on_verb_result: Callable[[str, dict[str, Any], bool, float, str, str], None] | None = None,
         approval_gate: Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str]]] | None = None,
         stream_rules: tuple[StreamRule, ...] = DEFAULT_RULES,
+        memory_nudge_interval: int = 10,
+        skill_nudge_interval: int = 10,
+        skip_background_review: bool = False,
+        background_review_enabled: bool = True,
+        review_context_factory: Callable[[], AbstractContextManager[Any]] | None = None,
     ) -> None:
         """provider: pin this place to one provider; None follows settings."""
         self._settings = settings
@@ -47,6 +59,14 @@ class Chat:
         self._stream_rules = tuple(stream_rules)
         self._pending_interrupt: dict[str, Any] | None = None
         self._last_channel: str = ""
+        self._turns_since_memory: int = 0
+        self._iters_since_skill: int = 0
+        self.memory_nudge_interval: int = memory_nudge_interval
+        self.skill_nudge_interval: int = skill_nudge_interval
+        self.skip_background_review: bool = skip_background_review
+        self.background_review_enabled: bool = background_review_enabled
+        self.review_context_factory = review_context_factory
+        self._review_coordinator = BackgroundReviewCoordinator()
         tokens = int(getattr(settings, "context_tokens", 0) or 0)
         self._runtime = AgentLoop(
             settings,
@@ -101,8 +121,44 @@ class Chat:
         """Bind a ``Tools`` catalog so ``Toolbox`` tools run inside ``AgentLoop``."""
         self._runtime._tools = tools
 
+    @property
+    def valid_tool_names(self) -> set[str]:
+        """Names of tools currently exposed by the attached ``Toolbox``."""
+        tools_ref = getattr(self, "_tools", None) or getattr(self._runtime, "_tools", None)
+        if tools_ref is not None and hasattr(tools_ref, "verbs"):
+            return set(tools_ref.verbs())
+        return set()
+
+    def _on_llm_iteration(self) -> None:
+        self._iters_since_skill += 1
+
+    def _on_skill_write(self) -> None:
+        self._iters_since_skill = 0
+
+    def _spawn_background_review(
+        self,
+        *,
+        messages_snapshot: list[dict[str, Any]],
+        review_memory: bool = False,
+        review_skills: bool = False,
+        focus: str | None = None,
+    ) -> asyncio.Task[None] | None:
+        tools_ref = getattr(self, "_tools", None) or getattr(self._runtime, "_tools", None)
+        return self._review_coordinator.spawn(
+            settings=self._settings,
+            messages_snapshot=messages_snapshot,
+            tools=tools_ref,
+            review_memory=review_memory,
+            review_skills=review_skills,
+            focus=focus,
+            provider=self._provider,
+            session_id=self._session_id,
+            review_context_factory=self.review_context_factory,
+        )
+
     async def aclose(self) -> None:
-        """Release any paused loop state."""
+        """Release any paused loop state and cancel any active background review."""
+        await self._review_coordinator.cancel(reason="session closed")
         self._runtime._paused.clear()
 
     async def structured(self, messages: list[dict], schema: type[Any]) -> Any:
@@ -148,6 +204,10 @@ class Chat:
         """
         effective_messages = list(messages)
         self._last_channel = "voice" if is_urgent_voice else channel
+        live_review_turn = not is_background and not self.skip_background_review
+        if live_review_turn:
+            await self._review_coordinator.cancel()
+            self._turns_since_memory += 1
         effective_verbs = list(verbs or [])
         tools_ref = getattr(self, "_tools", None) or getattr(self._runtime, "_tools", None)
         if (
@@ -196,6 +256,8 @@ class Chat:
                         is_background=is_background,
                         guard=guard,
                         ttsr_retried=ttsr_retried,
+                        on_iteration=self._on_llm_iteration if not is_background else None,
+                        on_skill_write=self._on_skill_write if not is_background else None,
                     ):
                         kind = ev.get("type")
                         if kind == "_ttsr_retry":
@@ -230,6 +292,19 @@ class Chat:
                         ]
                         continue
                     self._provider = provider_name
+                    if live_review_turn and self._pending_interrupt is None:
+                        mem_due = memory_review_due(self)
+                        sk_due = skill_review_due(self)
+                        if mem_due:
+                            self._turns_since_memory = 0
+                        if sk_due:
+                            self._iters_since_skill = 0
+                        if (mem_due or sk_due) and is_background_review_enabled(self):
+                            self._spawn_background_review(
+                                messages_snapshot=effective_messages,
+                                review_memory=mem_due,
+                                review_skills=sk_due,
+                            )
                     return
                 except (httpx.TransportError, httpx.HTTPStatusError) as exc:
                     if started:

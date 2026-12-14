@@ -811,20 +811,11 @@ class Core:
     def _verbs(self) -> dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]]:
         """What the model may call. A verb that cannot do anything here is
         not offered: a tool the model can see is a promise."""
-        verbs = dict(self._tools.verbs()) if self._tools is not None else {}
-        # What an output lets the model write on directly (a canvas).
-        for output in self.outputs.values():
-            for schema, run in getattr(output, "verbs", lambda: ())():
-                verbs[schema["function"]["name"]] = (schema, run)
-        return verbs
+        return dict(self._tools.verbs()) if self._tools is not None else {}
 
     def _acknowledging(self) -> set[str]:
         """Verbs whose answer is only «done»: said when nothing else was."""
-        names = set(self._tools.acknowledging()) if self._tools is not None else set()
-        for output in self.outputs.values():
-            for schema, _run in getattr(output, "verbs", lambda: ())():
-                names.add(schema["function"]["name"])
-        return names
+        return set(self._tools.acknowledging()) if self._tools is not None else set()
 
     def _schemas(self) -> list[dict]:
         return [schema for schema, _ in self._verbs().values()]

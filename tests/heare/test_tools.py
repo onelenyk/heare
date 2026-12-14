@@ -37,7 +37,7 @@ def test_recall_is_offered_only_with_memory():
 
 
 def test_acknowledging_names_the_verbs_that_only_acknowledge():
-    assert _toolbox().acknowledging() == {"schedule_wakeup", "merge_plans"}
+    assert _toolbox().acknowledging() == {"schedule_wakeup", "merge_plans", "show"}
 
 
 def test_acknowledging_verbs_do_not_require_consent_gate():

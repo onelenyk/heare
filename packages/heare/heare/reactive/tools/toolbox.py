@@ -71,6 +71,7 @@ class Toolbox:
         record_said: Callable[[str, str], Awaitable[None]] | None = None,
         speak_aloud: Callable[[str], Awaitable[str]] | None = None,
         delegate_task: Callable[..., Awaitable[str]] | None = None,
+        show: Callable[[dict[str, Any]], Awaitable[str]] | None = None,
     ) -> None:
         self._bodies = bodies
         self._memory_tool = (
@@ -90,12 +91,14 @@ class Toolbox:
             record_said=record_said,
             speak_aloud=speak_aloud,
             delegate_task=delegate_task,
+            show=show,
         )
         self._body_effects: dict[str, str] = {}
         self._body_tiers: dict[str, str] = {}
         self._body_approvals: dict[str, str] = {}
+        self._whitelist: frozenset[str] | None = None
 
-    def view(self) -> Toolbox:
+    def view(self, whitelist: frozenset[str] | None = None) -> Toolbox:
         """Return a lightweight bound view with isolated per-turn and body metadata."""
         clone = object.__new__(Toolbox)
         clone._bodies = self._bodies
@@ -104,6 +107,13 @@ class Toolbox:
         clone._body_effects = dict(self._body_effects)
         clone._body_tiers = dict(self._body_tiers)
         clone._body_approvals = dict(self._body_approvals)
+        if whitelist is not None:
+            wl = frozenset(whitelist)
+            clone._whitelist = (
+                self._whitelist & wl if self._whitelist is not None else wl
+            )
+        else:
+            clone._whitelist = self._whitelist
         return clone
 
     def reset_turn(self) -> None:
@@ -188,7 +198,7 @@ class Toolbox:
         if toolset and toolset != "all":
             allowed = self.allowed_names(toolset)
             if allowed is not None:
-                return {
+                verbs = {
                     k: v
                     for k, v in verbs.items()
                     if k in allowed
@@ -203,7 +213,19 @@ class Toolbox:
                         )
                     )
                 }
+        if self._whitelist is not None:
+            verbs = {k: v for k, v in verbs.items() if k in self._whitelist}
         return verbs
+
+    async def call(self, name: str, arguments: dict[str, Any] | None = None) -> str:
+        """Invoke a tool by name, respecting this view's whitelist."""
+        if self._whitelist is not None and name not in self._whitelist:
+            return f"Tool '{name}' is not allowed in this view."
+        entry = self.verbs().get(name)
+        if entry is None:
+            return f"Unknown tool: {name}"
+        _schema, handler = entry
+        return str(await handler(arguments if isinstance(arguments, dict) else {}))
 
     def requires_approval(self, name: str) -> bool:
         """Whether a tool needs approval before running (acknowledging or a write/exec body skill)."""

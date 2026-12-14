@@ -132,3 +132,60 @@ async def test_announce_delegate_strips_markdown_for_tts(tmp_path):
         assert queued.text == spoken
     finally:
         subject.memory.close()
+
+
+async def test_slash_skill_expands_into_user_turn(tmp_path):
+    settings = _settings(tmp_path)
+    subject = brain.Brain(settings)
+    try:
+        skill_file = subject._skills_dir / "deploy" / "SKILL.md"
+        skill_file.parent.mkdir(parents=True, exist_ok=True)
+        skill_file.write_text(
+            "---\nname: deploy\ndescription: Ship a build\n---\n\nRun `make check` first.\n",
+            encoding="utf-8",
+        )
+
+        subject.core.hear(Message(text="/deploy staging", channel="page"))
+        msg = subject.core._person.get_nowait()
+        assert "[skill: deploy]" in msg.text
+        assert "Run `make check` first." in msg.text
+        assert msg.text.endswith("staging")
+
+        subject.core.hear(Message(text="/unknown arg", channel="page"))
+        unknown = subject.core._person.get_nowait()
+        assert unknown.text == "/unknown arg"
+    finally:
+        subject.memory.close()
+
+
+async def test_slash_learn_expands_into_skill_distillation_prompt(tmp_path):
+    settings = _settings(tmp_path)
+    subject = brain.Brain(settings)
+    try:
+        subject.core.hear(Message(text="/learn docker build", channel="page"))
+        msg = subject.core._person.get_nowait()
+        assert "[slash command /learn]" in msg.text
+        assert "docker build" in msg.text
+        assert "skills" in msg.text
+    finally:
+        subject.memory.close()
+
+
+async def test_brain_prompt_renders_skills_index_up_to_1500_chars(tmp_path):
+    settings = _settings(tmp_path)
+    subject = brain.Brain(settings)
+    try:
+        for idx in range(10):
+            skill_file = subject._skills_dir / f"skill-{idx:02d}" / "SKILL.md"
+            skill_file.parent.mkdir(parents=True, exist_ok=True)
+            skill_file.write_text(
+                f"---\nname: skill-{idx:02d}\ndescription: {'x' * 60}\n---\n\nBody {idx}\n",
+                encoding="utf-8",
+            )
+        prompt = await subject.core.system()
+        assert "[local skills]" in prompt
+        # 10 entries * ~70 chars is ~700 chars — well above the old 256-char cap.
+        assert "skill-00:" in prompt
+        assert "skill-09:" in prompt
+    finally:
+        subject.memory.close()

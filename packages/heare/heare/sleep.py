@@ -297,7 +297,7 @@ async def reflect_once(
             profile_applied += 1
 
     skills_applied = 0
-    existing = {s.name for s in skills_tool.list_skills(skills_dir)}
+    existing = {s["name"] for s in skills_tool.list_skills(skills_dir)}
     for sk in out.skills[:3]:
         action = "update" if sk.name.strip().lower() in existing else "create"
         res = json.loads(

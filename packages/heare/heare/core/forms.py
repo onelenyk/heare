@@ -160,9 +160,6 @@ class Surface(Protocol):
     short sentence to say, used only when the model drew without a word.
     """
 
-    def verbs(self) -> list[tuple[dict, object]]:
-        """``(schema, async run(arguments) -> str)`` for each verb."""
-
     def context(self) -> str:
         """What is on the surface now, short enough for every prompt."""
 

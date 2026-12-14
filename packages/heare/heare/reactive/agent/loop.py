@@ -405,6 +405,8 @@ class AgentLoop:
         acted: bool = False,
         work: bool = False,
         force_answer: bool = False,
+        on_iteration: Callable[[], None] | None = None,
+        on_skill_write: Callable[[], None] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         started_stream = False
         saw_tools = False
@@ -413,6 +415,8 @@ class AgentLoop:
         failed_tools = _failed_tool_names(wire_messages)
         spent = 0.0
         while True:
+            if on_iteration is not None:
+                on_iteration()
             if self._max_cost and spent >= self._max_cost:
                 yield {"type": "delta",
                        "text": "Stopped: the cost cap for this run was reached."}
@@ -563,6 +567,7 @@ class AgentLoop:
                 verbs_map=verbs_map,
                 declined_ids=declined_ids,
                 session_id=session_id,
+                on_skill_write=on_skill_write,
             )
             acted = acted or step_acted
             failed_tools.extend(name for name in step_failed if name not in failed_tools)
@@ -652,6 +657,7 @@ class AgentLoop:
         verbs_map: dict[str, tuple[dict, Callable[[dict], Awaitable[str]]]],
         declined_ids: dict[str, str],
         session_id: str,
+        on_skill_write: Callable[[], None] | None = None,
     ) -> tuple[list[dict[str, Any]], bool, bool, list[str]]:
         recent = _recent_tool_calls(wire_messages)
         acknowledging = self._tools.acknowledging() if self._tools is not None else set()
@@ -728,6 +734,14 @@ class AgentLoop:
                 self._on_verb_result(name, args, failed is None,
                                      round((time.monotonic() - started) * 1000.0, 1),
                                      public_result(args, result), call_id)
+            if (
+                failed is None
+                and on_skill_write is not None
+                and name == "skills"
+                and str(args.get("action") or "").strip().lower()
+                in {"create", "patch", "update", "write_file"}
+            ):
+                on_skill_write()
             return idx, {
                 "role": "tool",
                 "tool_call_id": call_id,
@@ -771,6 +785,8 @@ class AgentLoop:
         is_background: bool = False,
         guard: StreamGuard | None = None,
         ttsr_retried: bool = False,
+        on_iteration: Callable[[], None] | None = None,
+        on_skill_write: Callable[[], None] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         # A paused approval is not stale merely because another turn started:
         # the person may still answer it, and dropping it here made the later
@@ -801,6 +817,8 @@ class AgentLoop:
             pinned_invariants=pinned_invariants,
             guard=guard,
             ttsr_retried=ttsr_retried,
+            on_iteration=on_iteration,
+            on_skill_write=on_skill_write,
         ):
             yield ev
 

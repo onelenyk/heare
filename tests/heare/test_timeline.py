@@ -36,7 +36,7 @@ def test_show_puts_a_card_and_the_context_names_it(tmp_path):
     sessions = Sessions(tmp_path / "s")
     session = sessions.new()
     timeline = Timeline(sessions)
-    said = asyncio.run(timeline._show({
+    said = asyncio.run(timeline.show({
         "html": "<table><tr><td>a</td></tr></table>", "say": "Ось таблиця."}))
     rows = sessions.read(session)
     assert said == "Ось таблиця."
@@ -51,7 +51,7 @@ def test_show_keeps_the_script_so_the_page_can_run_the_app(tmp_path):
     sessions = Sessions(tmp_path / "s")
     session = sessions.new()
     timeline = Timeline(sessions)
-    said = asyncio.run(timeline._show({
+    said = asyncio.run(timeline.show({
         "html": '<h3>Mini app</h3><style>#x{animation:pulse 1s infinite}</style>'
                 '<script>document.getElementById("x").textContent = "ran"</script>',
         "say": "Ось застосунок."}))
@@ -61,15 +61,19 @@ def test_show_keeps_the_script_so_the_page_can_run_the_app(tmp_path):
     assert row["artifact"]["live"] is True
 
 
-def test_verbs_exposes_only_unified_show(tmp_path):
+def test_toolbox_exposes_unified_show(tmp_path):
+    from heare.core.state import State
+    from heare.reactive.tools.toolbox import Toolbox
+
     sessions = Sessions(tmp_path / "s")
     sessions.new()
     timeline = Timeline(sessions)
-    verbs = timeline.verbs()
-    assert len(verbs) == 1
-    schema, fn = verbs[0]
+    toolbox = Toolbox(memory=None, state=State(), show=timeline.show)
+    verbs = toolbox.verbs()
+    assert "show" in verbs
+    schema, _fn = verbs["show"]
     assert schema["function"]["name"] == "show"
-    assert fn == timeline._show
+    assert "show" in toolbox.acknowledging()
     props = schema["function"]["parameters"]["properties"]
     for key in ("say", "html", "code", "lang", "file", "url", "embed", "kind", "title", "width", "label"):
         assert key in props
@@ -82,13 +86,13 @@ def test_show_code_diff_and_python(tmp_path):
     session = sessions.new()
     timeline = Timeline(sessions)
 
-    said_diff = asyncio.run(timeline._show({
+    said_diff = asyncio.run(timeline.show({
         "code": "--- a/app.py\n+++ b/app.py\n-old\n+new\n",
         "lang": "diff",
         "title": "app.py diff",
         "say": "Ось див.",
     }))
-    said_py = asyncio.run(timeline._show({
+    said_py = asyncio.run(timeline.show({
         "code": "def hello():\n    return 'hi'\n",
         "lang": "python",
         "say": "Ось код.",
@@ -118,12 +122,12 @@ def test_show_url_link_and_embed_web(tmp_path):
     session = sessions.new()
     timeline = Timeline(sessions)
 
-    err = asyncio.run(timeline._show({"url": "javascript:x", "say": "x"}))
+    err = asyncio.run(timeline.show({"url": "javascript:x", "say": "x"}))
     assert err
     assert sessions.read(session) == []
 
-    said_link = asyncio.run(timeline._show({"url": "https://example.com/a", "say": "Лінк."}))
-    said_web = asyncio.run(timeline._show({
+    said_link = asyncio.run(timeline.show({"url": "https://example.com/a", "say": "Лінк."}))
+    said_web = asyncio.run(timeline.show({
         "url": "https://example.com/app", "embed": True, "title": "Example", "say": "Веб.",
     }))
     rows = sessions.read(session)
@@ -151,11 +155,11 @@ def test_show_file_session_id_and_local_files(tmp_path):
     # 1. Session file_id
     raw_audio = b"ID3" + b"\x00" * 8
     stored = sessions.store(session, "voice.mp3", raw_audio)
-    said_audio = asyncio.run(timeline._show({"file": stored["id"], "say": "Аудіо."}))
+    said_audio = asyncio.run(timeline.show({"file": stored["id"], "say": "Аудіо."}))
     assert said_audio == "Аудіо."
 
     # Missing session file_id
-    missing = asyncio.run(timeline._show({"file": "0" * 32, "kind": "image", "say": "x"}))
+    missing = asyncio.run(timeline.show({"file": "0" * 32, "kind": "image", "say": "x"}))
     assert missing
 
     # 2. Local .html outside heare-work
@@ -167,20 +171,20 @@ def test_show_file_session_id_and_local_files(tmp_path):
         "<script>document.getElementById('x').textContent='ran'</script></body></html>",
         encoding="utf-8",
     )
-    said_html = asyncio.run(timeline._show({"file": str(html_file), "say": "Ось."}))
+    said_html = asyncio.run(timeline.show({"file": str(html_file), "say": "Ось."}))
     assert said_html == "Ось."
 
     # 3. Local .py -> code
     py_file = tmp_path / "script.py"
     py_file.write_text("print('hello')\n", encoding="utf-8")
-    said_py = asyncio.run(timeline._show({"file": str(py_file), "say": "Скрипт."}))
+    said_py = asyncio.run(timeline.show({"file": str(py_file), "say": "Скрипт."}))
     assert said_py == "Скрипт."
 
     # 4. Local .png -> image stored in session
     png_file = tmp_path / "pic.png"
     raw_png = b"\x89PNG\r\n\x1a\n" + b"x" * 8
     png_file.write_bytes(raw_png)
-    said_png = asyncio.run(timeline._show({"file": str(png_file), "say": "Картинка."}))
+    said_png = asyncio.run(timeline.show({"file": str(png_file), "say": "Картинка."}))
     assert said_png == "Картинка."
 
     rows = sessions.read(session)
@@ -214,9 +218,9 @@ def test_show_file_refuses_restricted_paths(tmp_path, monkeypatch):
     session = sessions.new()
     timeline = Timeline(sessions)
 
-    res1 = asyncio.run(timeline._show({"file": "~/.ssh/id_rsa", "say": "x"}))
-    res2 = asyncio.run(timeline._show({"file": str(env_file), "say": "x"}))
-    res3 = asyncio.run(timeline._show({"file": ".env", "say": "x"}))
+    res1 = asyncio.run(timeline.show({"file": "~/.ssh/id_rsa", "say": "x"}))
+    res2 = asyncio.run(timeline.show({"file": str(env_file), "say": "x"}))
+    res3 = asyncio.run(timeline.show({"file": ".env", "say": "x"}))
     assert res1 == res2 == res3
     assert res1 in ("That file cannot be shown.", "Цей файл не можна показати.")
     assert sessions.read(session) == []
@@ -356,9 +360,9 @@ def test_show_file_handles_uploaded_session_text_code_and_html_and_enforces_cap(
     py_up = sessions.store(session, "app.py", b"x = 1\n")
     txt_up = sessions.store(session, "notes.txt", b"hello world\n")
 
-    assert asyncio.run(timeline._show({"file": html_up["id"], "say": "HTML."})) == "HTML."
-    assert asyncio.run(timeline._show({"file": py_up["id"], "say": "PY."})) == "PY."
-    assert asyncio.run(timeline._show({"file": txt_up["id"], "say": "TXT."})) == "TXT."
+    assert asyncio.run(timeline.show({"file": html_up["id"], "say": "HTML."})) == "HTML."
+    assert asyncio.run(timeline.show({"file": py_up["id"], "say": "PY."})) == "PY."
+    assert asyncio.run(timeline.show({"file": txt_up["id"], "say": "TXT."})) == "TXT."
 
     rows = sessions.read(session)
     assert len(rows) == 3
@@ -369,6 +373,6 @@ def test_show_file_handles_uploaded_session_text_code_and_html_and_enforces_cap(
     monkeypatch.setattr(tl, "MAX_HTML_BYTES", 10)
     big_html = tmp_path / "big.html"
     big_html.write_text("<p>" + "a" * 50 + "</p>", encoding="utf-8")
-    err = asyncio.run(timeline._show({"file": str(big_html), "say": "Big."}))
+    err = asyncio.run(timeline.show({"file": str(big_html), "say": "Big."}))
     assert "too large" in err.lower()
     assert len(sessions.read(session)) == 3

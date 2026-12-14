@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import inspect
 import logging
 import re
 import sys
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -120,6 +122,43 @@ def model_info(settings: Settings) -> dict:
     }
 
 
+_SKILL_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+def _strip_frontmatter(raw: str) -> str:
+    text = raw.lstrip("\ufeff")
+    if not text.startswith("---\n"):
+        return text.strip()
+    end = text.find("\n---\n", 4)
+    if end == -1:
+        return text.strip()
+    return text[end + 5 :].strip()
+
+
+def _read_skill_body(root: Path, cmd: str) -> tuple[str, str] | None:
+    if not root.is_dir():
+        return None
+    parts = [p.strip().lower() for p in cmd.split("/")]
+    if len(parts) == 1 and _SKILL_SLUG_RE.match(parts[0]):
+        slug = parts[0]
+        direct = root / slug / "SKILL.md"
+        candidates = [direct] if direct.is_file() else sorted(root.glob(f"*/{slug}/SKILL.md"))
+        label = slug
+    elif len(parts) == 2 and all(_SKILL_SLUG_RE.match(p) for p in parts):
+        candidates = [root / parts[0] / parts[1] / "SKILL.md"]
+        label = f"{parts[0]}/{parts[1]}"
+    else:
+        return None
+    for candidate in candidates:
+        if candidate.is_file():
+            try:
+                body = _strip_frontmatter(candidate.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError):
+                return None
+            return (label, body) if body else None
+    return None
+
+
 class Brain:
     """Everything that thinks, and runs on its own."""
 
@@ -155,6 +194,35 @@ class Brain:
 
         self.features = build_features(self)
         self._runner: Any = None
+
+    def _expand_slash_command(self, message: Message) -> Message:
+        """Expand ``/learn`` or ``/<skill-name>`` slash commands into prompt instructions."""
+        stripped = (message.text or "").lstrip()
+        if not message.person or not stripped.startswith("/"):
+            return message
+        parts = stripped[1:].split(None, 1)
+        if not parts:
+            return message
+        cmd = parts[0].strip()
+        args = parts[1].strip() if len(parts) > 1 else ""
+        if cmd.lower() == "learn":
+            focus = f" about: {args}" if args else " from this conversation"
+            expanded = (
+                "[slash command /learn]\n"
+                f"Review the recent workflow, error recoveries, or corrections{focus}, "
+                "and save or patch a reusable local skill via the `skills` tool "
+                "(preferring `patch` if a matching skill already exists). "
+                "Briefly confirm what you saved or updated."
+            )
+            return replace(message, text=expanded)
+        found = _read_skill_body(self._skills_dir, cmd)
+        if found is None:
+            return message
+        label, body = found
+        expanded = f"[skill: {label}]\n{body}\n[/skill]"
+        if args:
+            expanded += f"\n\n{args}"
+        return replace(message, text=expanded)
 
     async def _stop_runs(self) -> int:
         """«Стоп» reaches delegated tasks."""
@@ -193,6 +261,7 @@ class Brain:
         from heare.api.pins import PinStore
         from heare.reactive.agent.chat import Chat
         from heare.reactive.agent.judge import Judge
+        from heare.reactive.tools import skills as skills_tool
         from heare.reactive.tools.skills import render_index
 
         async def _approval_gate(name: str, args: dict[str, Any]) -> tuple[bool, str]:
@@ -212,16 +281,22 @@ class Brain:
                     tier=tier, name=name, detail=detail)
             return await core.ask_action(name, detail, tier)
 
-        self._chat = Chat(
-            self.settings,
-            checkpoint_db=Path(self.settings.memory_dir) / "graph_checkpoints.sqlite",
-            on_verb=lambda name, args, call_id: self.core.state.emit(
+        chat_kwargs: dict[str, Any] = {
+            "checkpoint_db": Path(self.settings.memory_dir) / "graph_checkpoints.sqlite",
+            "on_verb": lambda name, args, call_id: self.core.state.emit(
                 "verb", name=name, arguments=args, id=call_id),
-            on_verb_result=lambda name, args, ok, ms, result, call_id: self.core.state.emit(
+            "on_verb_result": lambda name, args, ok, ms, result, call_id: self.core.state.emit(
                 "verb_result", name=name, arguments=args, ok=ok, ms=ms, result=result,
                 id=call_id),
-            approval_gate=_approval_gate,
-        )
+            "approval_gate": _approval_gate,
+        }
+        review_ctx = getattr(skills_tool, "background_review_context", None)
+        if (
+            review_ctx is not None
+            and "review_context_factory" in inspect.signature(Chat.__init__).parameters
+        ):
+            chat_kwargs["review_context_factory"] = review_ctx
+        self._chat = Chat(self.settings, **chat_kwargs)
 
         async def _build_prompt() -> str:
             base = await persona.prompt(
@@ -233,7 +308,7 @@ class Brain:
                 ),
             )
             extras: list[str] = []
-            index = render_index(self._skills_dir, max_chars=256)
+            index = render_index(self._skills_dir, max_chars=1500)
             if index:
                 extras.append(f"[local skills]\n{index}\n[/local skills]")
             inner = self.engine.consume_inner_note()
@@ -251,6 +326,12 @@ class Brain:
             names=names, judge=lambda: persona.JUDGE,
             words=lambda: for_language(self.settings.language),
         )
+        orig_hear = self.core.hear
+
+        def _hear(message: Message) -> None:
+            orig_hear(self._expand_slash_command(message))
+
+        setattr(self.core, "hear", _hear)
         self.core.stop_runs = self._stop_runs
         self.pins = PinStore(
             Path(self.settings.memory_dir) / "sessions" / "pins.json",
@@ -337,6 +418,12 @@ class Brain:
             await _record_said(text, "voice")
             return "Spoken aloud (web)."
 
+        async def _show_on_page(arguments: dict[str, Any]) -> str:
+            page = self.core.outputs.get("page")
+            if page is None or not hasattr(page, "show"):
+                return "The page is not connected now."
+            return await page.show(arguments)
+
         toolbox = Toolbox(
             memory=self.core.memory, state=self.core.state,
             reminders=self.intents,
@@ -349,6 +436,7 @@ class Brain:
             record_said=_record_said,
             speak_aloud=_speak_aloud,
             delegate_task=self._delegate_task,
+            show=_show_on_page,
         )
         self._toolbox = toolbox
 
