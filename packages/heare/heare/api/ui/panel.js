@@ -483,7 +483,7 @@ new ResizeObserver(() => parent.postMessage({heare: "size", h: document.document
 <\/script>`;
 // The frame's body carries the widget's id, so a rule written for
 // `#blk-clock .big` reaches the inside of a live widget too.
-const framed = (html, id) => `<!doctype html><meta charset="utf-8"><style>:root{color-scheme:dark;${vars()}} *{box-sizing:border-box} html,body{margin:0;background:transparent;color:var(--ink);font:14px/1.55 var(--sans);overflow:hidden} ${SHEET}</style>${BRIDGE}<body class="w" id="blk-${id}">${html}`;
+export const framed = (html, id) => `<!doctype html><meta charset="utf-8"><style>:root{color-scheme:dark;${vars()}} *{box-sizing:border-box} html,body{margin:0;background:transparent;color:var(--ink);font:14px/1.55 var(--sans);overflow:hidden} ${SHEET}</style>${BRIDGE}<body class="w" id="blk-${id}">${html}`;
 
 // The page is a body too: it knocks so the person sees it among the parts,
 // and knocks again whenever its stream reconnects (a brain restarted).
@@ -496,7 +496,7 @@ export const knock = () => api("bodies", {method: "POST", body: {
     kind: "state", channel: "web", values: {aloud}}})).catch(() => {});
 if (!DEMO) knock();
 addEventListener("message", ev => {
-  const m = ev.data, frame = [...document.querySelectorAll("#flow iframe, #pinpreview iframe, #sheet iframe, #livefull iframe")].find(f => f.contentWindow === ev.source);
+  const m = ev.data, frame = [...document.querySelectorAll("#feed iframe, #flow iframe, #pinpreview iframe, #sheet iframe, #livefull iframe")].find(f => f.contentWindow === ev.source);
   if (!m || !m.heare || !frame) return;
   if (m.heare === "size") {
     if (frame.id !== "livefull-frame") frame.style.height = Math.min(Math.max(m.h, 40), 900) + "px";

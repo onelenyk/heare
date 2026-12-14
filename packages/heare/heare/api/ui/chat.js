@@ -1,5 +1,6 @@
 import { $, LOCALE, api, el, toast, tr } from "./core.js";
 import { renderMarkdown } from "./markdown.js";
+import { framed } from "./panel.js";
 
 let deps = {
   getSession: () => "",
