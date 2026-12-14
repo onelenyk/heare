@@ -14,7 +14,6 @@ from typing import Any
 
 from heare.core.forms import Memory
 from heare.core.state import State
-from heare.reactive.tools.ports import Plans, Reminders
 
 
 @dataclass
@@ -23,9 +22,7 @@ class ToolContext:
 
     memory: Memory | None
     state: State
-    reminders: Reminders | None
     now: Callable[[], float]
-    plans: Plans | None
     pins: Any | None
     memory_tool: Any | None
     skills_dir: Path | None

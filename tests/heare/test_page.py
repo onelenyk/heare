@@ -254,7 +254,7 @@ def test_what_waits_is_a_card_at_the_foot_of_the_feed():
     """A leave, a question, a running hand and a held thought are cards in
     the feed, not a hidden pult: the person can answer where they read."""
     assert 'id="hold"' in PAGE
-    for name in ("permissionCard", "questionCard", "taskCard", "intentCard", "renderHold"):
+    for name in ("permissionCard", "questionCard", "taskCard", "renderHold"):
         assert f"function {name}(" in SCRIPT
     assert 'hold.replaceChildren(...parts);' in SCRIPT
     assert 'if (hold && hold.parentNode === $("flow")) $("flow").insertBefore(node, hold);' in SCRIPT
@@ -262,7 +262,7 @@ def test_what_waits_is_a_card_at_the_foot_of_the_feed():
 
 
 def test_a_running_task_shows_its_run_plan_and_a_way_to_steer_it():
-    card = SCRIPT.split("function taskCard(t)")[1].split("function intentCard")[0]
+    card = SCRIPT.split("function taskCard(t)")[1].split("function renderHold")[0]
     assert "t.run_id" in card and 'tr("run {id}"' in card
     assert "t.plan" in card and 'el("details"' in card and 'tr("plan")' in card
     assert "tasks/${t.id}/steer" in card and "body: {text}" in card

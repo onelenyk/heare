@@ -622,14 +622,19 @@ def test_inner_note_routes_to_dynamic_tail():
 
 @pytest.mark.asyncio
 async def test_chat_structured_validates_pydantic_schema(monkeypatch):
-    from heare.proactive.gate import LoopVerdictSchema
+    from pydantic import BaseModel
+
+    class _VerdictSchema(BaseModel):
+        verdict: str
+        kind: str
+        text: str
 
     async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
         yield {"type": "delta", "text": '```json\n{"verdict": "SIGNAL", "kind": "context", "text": "Ready"}\n```'}
 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
     chat = Chat(_FakeSettings())
-    res = await chat.structured([{"role": "user", "content": "check"}], LoopVerdictSchema)
+    res = await chat.structured([{"role": "user", "content": "check"}], _VerdictSchema)
     assert res.verdict == "SIGNAL" and res.kind == "context" and res.text == "Ready"
 
 

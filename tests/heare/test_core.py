@@ -8,7 +8,6 @@ that has the form.
 from __future__ import annotations
 
 import asyncio
-import time
 
 import pytest
 
@@ -166,20 +165,16 @@ async def test_a_silent_lookup_does_not_claim_to_speak():
 
 async def test_stop_while_speaking_skips_the_pending_lookup():
     room = await open_room(slow=0.08)
-    held = room.extra["intents"].hold(
-        "подзвонити мамі", "reminder", 3, not_before=time.time() + 600,
-    )
     room.model.will_say(Says(
         text="Зараз подивлюся, що там було.",
-        calls=(("schedule_wakeup", {"action": "cancel", "id": held.id}),),
+        calls=(("recall", {"query": "мама"}),),
     ))
-    room.says("Скасуй нагадування")
+    room.says("Що я казав про маму?")
     await room.until(lambda: room.page.speaking)
     room.page.stop()
     await room.settled()
 
     assert len(room.model.asked) == 1
-    assert held.status != "dropped"
     assert room.page.outcomes[-1] == "stopped"
     await room.close()
 

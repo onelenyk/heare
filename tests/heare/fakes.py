@@ -213,14 +213,8 @@ class Room:
 
 
 async def open_room(*, memory: bool = True, slow: float = 0.0, **core_kw) -> Room:
-    import tempfile
-    from pathlib import Path
-
-    from heare.proactive import Engine, Intents
-
     model, line, page = Script(), Line(), Page(slow=slow)
     notebook = Notebook()
-    intents = Intents(Path(tempfile.mkdtemp()) / "intents.json")
     core = Core(model, memory=notebook if memory else None,
                 names=frozenset({"дока"}), words=uk, **core_kw)
     core.add_input(line)
@@ -228,15 +222,8 @@ async def open_room(*, memory: bool = True, slow: float = 0.0, **core_kw) -> Roo
     from heare.reactive.tools import Toolbox
     core.attach_tools(Toolbox(
         memory=notebook if memory else None, state=core.state,
-        reminders=intents,
     ))
     room = Room(core, model, line, page, notebook)
-    room.extra["intents"] = intents    # Delivery is the engine's now: a scenario that expects a result to come
-    # back needs the engine running, exactly as the app runs it.
-    motor = Engine(intents, state=core.state, speak=core.hear, gap=0.0,
-                   quiet=("00:00", "00:00"), daily_limit=99)
-    room.extra["engine"] = motor
     room._run = asyncio.create_task(core.run())
-    room._motor = asyncio.create_task(motor.run())
     await asyncio.sleep(0.01)
     return room

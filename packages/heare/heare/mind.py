@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import re
-import time
 from datetime import datetime
 from collections import Counter
 from collections.abc import Callable
@@ -18,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from heare.config import Settings
-from heare.proactive import Intent, Intents
+from heare.jobs import Job, JobScheduler, JobStore
 from heare.memory import importing
 from heare.memory.sources import all_sources
 from heare.memory.contracts import PENDING, Fact, FactStore
@@ -71,15 +70,16 @@ def _fact_view(fact: Fact) -> dict[str, Any]:
     }
 
 
-def _reminder_view(intent: Intent) -> dict[str, Any]:
+def _reminder_view(job: Job) -> dict[str, Any]:
     return {
-        "id": intent.id,
-        "what": intent.what,
-        "about": intent.about,
-        "not_before": intent.not_before,
-        "until": intent.until,
-        "made": intent.made,
-        "weight": intent.weight,
+        "id": job.id,
+        "what": job.name or job.prompt,
+        "prompt": job.prompt,
+        "schedule": job.schedule,
+        "not_before": job.next_run_at,
+        "last_run_at": job.last_run_at,
+        "enabled": job.enabled,
+        "deliver": job.deliver,
     }
 
 
@@ -135,23 +135,28 @@ def _event_view(event: dict) -> dict[str, Any]:
 class Mind:
     """What the page may know and change about the owner's memory."""
 
-    def __init__(self, facts: FactStore, intents: Intents,
+    def __init__(self, facts: FactStore, jobs: JobStore | JobScheduler | None,
                  settings: Settings, *, journal: Journal | None = None,
                  memory: Book | None = None) -> None:
         self._facts = facts
-        self._intents = intents
+        self._jobs = jobs
         self._settings = settings
         self._journal = journal
         self._memory = memory
         self._imports: dict[str, asyncio.Task[None]] = {}
         self._progress: dict[str, dict[str, int]] = {}
 
+    def _job_store(self) -> JobStore | None:
+        if self._jobs is None:
+            return None
+        return getattr(self._jobs, "store", self._jobs)
+
     def snapshot(self) -> dict[str, Any]:
-        now = time.time()
         pending = [f for f in self._facts.current(include_pending=True)
                    if f.status == PENDING]
         confirmed = self._facts.current()
-        held = self._intents.reminders(now)
+        store = self._job_store()
+        held = [j for j in store.list() if j.enabled] if store is not None else []
         root = Path(self._settings.memory_dir)
         last = last_reviewed(root)
         return {
@@ -256,8 +261,11 @@ class Mind:
     def reject(self, fact_id: int) -> bool:
         return bool(self._facts.reject(fact_id))
 
-    def cancel(self, intent_id: int) -> bool:
-        return bool(self._intents.cancel(intent_id))
+    def cancel(self, job_id: str | int) -> bool:
+        store = self._job_store()
+        if store is None:
+            return False
+        return bool(store.remove(str(job_id)))
 
     def save_profile(self, key: object, text: object) -> None:
         """Write one block, or raise ValueError for something the page sent."""

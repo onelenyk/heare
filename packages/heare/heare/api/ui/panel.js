@@ -37,7 +37,6 @@ export const refresh = () => api("state").then(s => {
   deps.drawTopbar();
   tasks(s.tasks, s.permission, s.question, s.approval);
   deps.parts(s.bodies);
-  heldNow();
   deps.mindSummary();
 });
 
@@ -295,10 +294,10 @@ export function noteTask(e) {
   entry.steps = entry.steps.slice(-3);
 }
 
-let held = [], holding = {live: [], permission: null, question: null, approval: null};
+let holding = {live: [], permission: null, question: null, approval: null};
 let askSeen = "";
 const holdShow = () => {
-  const waiting = (holding.permission ? 1 : 0) + (holding.question ? 1 : 0) + (holding.approval ? 1 : 0) + held.length;
+  const waiting = (holding.permission ? 1 : 0) + (holding.question ? 1 : 0) + (holding.approval ? 1 : 0);
   const need = $("mneed");
   need.hidden = !waiting;
   need.textContent = waiting > 9 ? "9+" : String(waiting);
@@ -438,22 +437,6 @@ function taskCard(t) {
   }
   return card;
 }
-function intentCard(i) {
-  const words = {soma: tr("unfinished"), reminder: tr("a reminder"), task_done: tr("done"), task_failed: tr("failed")};
-  const card = el("div", "task hold-card");
-  const line = el("div", "taskline");
-  const dots = "●".repeat(i.weight) + "○".repeat(Math.max(0, 3 - i.weight));
-  line.append(el("i", "sdot"), el("b", "", i.what), el("span", "", [words[i.why] || "", dots].filter(Boolean).join(" · ")));
-  card.append(line);
-  const acts = el("div", "acts");
-  const now = el("button", "mini yes", tr("say now")), no = el("button", "mini", tr("not now"));
-  now.type = "button"; no.type = "button";
-  now.onclick = () => api(`intents/${i.id}/now`, {method: "POST"}).then(heldNow);
-  no.onclick = () => api(`intents/${i.id}/drop`, {method: "POST"}).then(heldNow);
-  acts.append(now, no);
-  card.append(acts);
-  return card;
-}
 function renderHold(jump = false) {
   const hold = $("hold");
   if (!hold) return;
@@ -465,16 +448,11 @@ function renderHold(jump = false) {
   if (holding.approval) parts.push(approvalCard(holding.approval));
   if (holding.question) parts.push(questionCard(holding.question));
   for (const t of holding.live || []) parts.push(taskCard(t));
-  for (const i of held) parts.push(intentCard(i));
   hold.replaceChildren(...parts);
   hold.hidden = !parts.length;
   holdShow();
   if (jump) deps.feedToEnd(true);
 }
-export function drawIntents() { renderHold(); }
-const heldNow = () => api("intents")
-  .then(r => { held = r.intents || []; renderHold(); })
-  .catch(() => {});
 
 export function tasks(list, permission, question, approval = null) {
   const live = list.filter(t => t.status === "running" || Date.now() / 1000 - (t.ended || 0) < 180);

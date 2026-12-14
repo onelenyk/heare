@@ -39,7 +39,6 @@ def register_mind_routes(
     settings: Any,
     mind: Any,
     features: Any,
-    engine: Any,
     updates: Updates,
     home: Path,
     screens: Path,
@@ -47,7 +46,7 @@ def register_mind_routes(
     read_body: Callable[[web.Request], Awaitable[dict]],
     handed: Callable[[str], web.Response],
 ) -> None:
-    """Attach mind, memory, features, intents, backups, update, and screen routes."""
+    """Attach mind, memory, features, backups, update, and screen routes."""
 
     async def memory(request: web.Request) -> web.Response:
         query = request.query.get("q", "").strip()
@@ -133,41 +132,10 @@ def register_mind_routes(
         return web.json_response({"ok": True})
 
     async def cancel_reminder(request: web.Request) -> web.Response:
-        intent_id = int(request.match_info["id"])
-        if not await asyncio.to_thread(hand().cancel, intent_id):
+        job_id = request.match_info["id"]
+        if not await asyncio.to_thread(hand().cancel, job_id):
             raise web.HTTPNotFound(text="no such reminder")
-        core.state.emit("mind", what="reminder", action="cancelled", id=intent_id)
-        return web.json_response({"ok": True})
-
-    async def intents_held(request: web.Request) -> web.Response:
-        if engine is None:
-            return web.json_response({"intents": []})
-        return web.json_response(
-            {
-                "intents": [
-                    {
-                        "id": intent.id,
-                        "what": intent.what,
-                        "why": intent.why,
-                        "weight": intent.weight,
-                        "made": intent.made,
-                        "not_before": intent.not_before,
-                    }
-                    for intent in engine.held()
-                ]
-            }
-        )
-
-    async def intent_say(request: web.Request) -> web.Response:
-        intent_id = int(request.match_info["id"])
-        if engine is None or not engine.say_now(intent_id):
-            raise web.HTTPNotFound(text="no such intent")
-        return web.json_response({"ok": True})
-
-    async def intent_drop(request: web.Request) -> web.Response:
-        intent_id = int(request.match_info["id"])
-        if engine is None or not engine.drop(intent_id):
-            raise web.HTTPNotFound(text="no such intent")
+        core.state.emit("mind", what="reminder", action="cancelled", id=job_id)
         return web.json_response({"ok": True})
 
     async def save_profile(request: web.Request) -> web.Response:
@@ -420,10 +388,7 @@ def register_mind_routes(
             web.post("/api/mind/sources/{name}/import", source_import),
             web.post("/api/mind/sources/{name}/undo", source_undo),
             web.post("/api/mind/facts/{id:\\d+}/reject", reject_fact),
-            web.post("/api/mind/reminders/{id:\\d+}/cancel", cancel_reminder),
-            web.get("/api/intents", intents_held),
-            web.post("/api/intents/{id:\\d+}/now", intent_say),
-            web.post("/api/intents/{id:\\d+}/drop", intent_drop),
+            web.post("/api/mind/reminders/{id:[a-zA-Z0-9_-]+}/cancel", cancel_reminder),
             web.put("/api/mind/profile", save_profile),
             web.get("/api/screens", list_screens),
             web.put("/api/screens/{name}", save_screen),

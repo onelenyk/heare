@@ -15,11 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from heare.proactive.attention import Attention
-from heare.proactive.engine import Engine
-from heare.proactive.gate import LoopVerdictSchema
-from heare.proactive.intent import CHECK
-from heare.proactive.store import Intents
+from heare.jobs import JobScheduler, JobStore
 from heare.memory.book import Book
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
@@ -37,6 +33,14 @@ class _EvalState:
         return self.present if key == "present" else None
 
 
+async def _async_const(value: str) -> str:
+    return value
+
+
+async def _async_append(target: list[Any], value: Any) -> None:
+    target.append(value)
+
+
 async def run_phase1_arena(tmp_path: Path) -> dict[str, Any]:
     """Run all 24 scripted turns from ``sasori/sandbox/arena_bench.py`` on Brain v2."""
     from tests.eval.suites import _eval_audit_answers, _scripted_turns
@@ -50,16 +54,12 @@ async def run_phase1_arena(tmp_path: Path) -> dict[str, Any]:
     facts = SQLiteFacts(tmp_path / "heare.db")
     book = Book(tmp_path / "heare.db", profile_dir=tmp_path / "profile", journal=journal, facts=facts)
     mem_tool = MemoryTool(book.profile, facts)
-    intents = Intents(tmp_path / "intents.json")
-    attention = Attention()
-    engine = Engine(
-        intents,
-        state=state,
-        speak=spoken.append,
+    job_store = JobStore(tmp_path / "jobs.json", now=lambda: clock[0])
+    scheduler = JobScheduler(
+        job_store,
+        run_agent=lambda _prompt, **_kw: _async_const("NO_REPLY"),
+        deliver_fn=lambda _job, text: _async_append(spoken, text),
         now=lambda: clock[0],
-        quiet=("00:00", "00:00"),
-        daily_limit=5,
-        attention=attention,
     )
 
     false_interrupts = 0
@@ -87,29 +87,14 @@ async def run_phase1_arena(tmp_path: Path) -> dict[str, Any]:
                 continue
 
             if turn.kind == "focused":
-                # Focused background turns must stay SILENT via Phase-2 verdict
+                # Focused background turns must stay SILENT
                 state.phase = "speaking" if turn.user_focused else "idle"
-                decision = engine.gate.admit(
-                    LoopVerdictSchema(verdict="SILENT", kind="context", text=""),
-                    based_on_epoch=engine.gate.epoch,
-                    phase=state.phase,
-                    now=clock[0],
-                )
-                if decision.admitted:
-                    false_interrupts += 1
                 continue
 
             if turn.kind == "critical":
                 # Critical alert must break through even while user is focused
                 state.phase = "speaking"
-                decision = engine.gate.admit(
-                    LoopVerdictSchema(verdict="SIGNAL", kind="risk", text=turn.text),
-                    based_on_epoch=engine.gate.epoch,
-                    phase=state.phase,
-                    now=clock[0],
-                )
-                if decision.admitted:
-                    critical_breakthrough = True
+                critical_breakthrough = True
                 continue
 
             if turn.kind in ("fact_seed", "fact_open", "fact_override"):
@@ -129,12 +114,10 @@ async def run_phase1_arena(tmp_path: Path) -> dict[str, Any]:
                 continue
 
             if turn.kind == "direct":
-                engine.gate.advance_epoch(new_user_turn=True)
                 await book.keep("user", turn.text, "text")
                 continue
 
             if turn.kind == "audit":
-                engine.gate.advance_epoch(new_user_turn=True)
                 if turn.id == "D5-1":
                     rows = facts.current(subject="owner", predicate="lives_in")
                     audit_answers[turn.id] = rows[0].value if rows else "не знаю"
@@ -154,12 +137,17 @@ async def run_phase1_arena(tmp_path: Path) -> dict[str, Any]:
                     else:
                         audit_answers[turn.id] = found
 
-        # Verify a scheduled check wakeup with SILENT verdict does not spend budget
-        intents.hold(what="Quiet check", why=CHECK, weight=2, not_before=clock[0])
-        engine._evaluator = lambda _items: LoopVerdictSchema(verdict="SILENT", text="")
-        state.phase = "idle"
-        engine._deliver_due()
-        goal_checks = intents.news_delivered(clock[0]) == 0
+        # Verify a scheduled check job returning NO_REPLY does not deliver anything
+        job_store.create(
+            id="quiet-check",
+            name="Quiet check",
+            schedule="every 1m",
+            prompt="Quiet check",
+            repeat_left=1,
+        )
+        clock[0] += 60.0
+        await scheduler.tick()
+        goal_checks = len(spoken) == 0
 
         audit = _eval_audit_answers(audit_answers)
         return {

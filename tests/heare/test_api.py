@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import time
 from importlib import metadata
 from pathlib import Path
 
@@ -24,7 +23,7 @@ from heare.providers import PROVIDERS
 from tests.heare.fakes import open_room
 
 
-async def _open(tmp_path, *, facts=None, intents=None, memory_dir=None,
+async def _open(tmp_path, *, facts=None, jobs=None, memory_dir=None,
                 features=None, journal=None, memory=None,
                 **room_kw):
     room = await open_room(**room_kw)
@@ -42,12 +41,11 @@ async def _open(tmp_path, *, facts=None, intents=None, memory_dir=None,
     )
     room.core.add_output(Screen(room.core))
     mind = None
-    if facts is not None and intents is not None:
+    if facts is not None:
         from heare.mind import Mind
-        mind = Mind(facts, intents, settings, journal=journal, memory=memory)
+        mind = Mind(facts, jobs, settings, journal=journal, memory=memory)
     client = TestClient(TestServer(
-        build(room.core, settings, mind=mind, features=features,
-              engine=room.extra.get("engine"))))
+        build(room.core, settings, mind=mind, features=features)))
     from heare.api.server import TIMELINE_KEY
 
     room.core.add_output(client.app[TIMELINE_KEY])
@@ -1135,9 +1133,6 @@ def test_a_remote_window_keeps_the_pult_and_not_the_powers():
         ("GET", "/api/mind/journal"),
         ("GET", "/api/mind/search"),
         ("GET", "/api/features"),
-        ("GET", "/api/intents"),
-        ("POST", "/api/intents/12/now"),
-        ("POST", "/api/intents/12/drop"),
         ("POST", "/api/stop"),
         ("POST", "/api/tasks/12/stop"),
         ("POST", "/api/tasks/12/steer"),
@@ -1741,16 +1736,15 @@ def test_an_installed_brain_does_not_invent_a_commit(monkeypatch):
 
 async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path):
     import os
-    import time
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
-    from heare.proactive import Intents
+    from heare.jobs import JobStore
     from heare.memory.contracts import CONFIRMED, Fact
     from heare.memory.facts import SQLiteFacts
     from heare.memory.profile import Profile
 
     facts = SQLiteFacts(tmp_path / "facts.db")
-    intents = Intents(tmp_path / "intents.json")
+    jobs = JobStore(tmp_path / "jobs.json")
     memory_dir = tmp_path / "memory"
     facts.add(Fact(
         subject="owner", predicate="name", value="Олена",
@@ -1771,10 +1765,13 @@ async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path)
             confidence=0.5, valid_from=1690000001.0 + step,
             created_at=1690000001.0 + step,
         ))
-    soon = time.time() + 100.0
-    reminder = intents.hold(
-        "подзвонити мамі", "reminder", 3, about="reminder",
-        not_before=soon, until=soon + 86400.0)
+    at_iso = (datetime.now() + timedelta(hours=1)).replace(microsecond=0).isoformat()
+    reminder = jobs.create(
+        name="подзвонити мамі",
+        schedule=f"at {at_iso}",
+        prompt="подзвонити мамі",
+        deliver="voice",
+    )
     Profile(memory_dir).write("user", "Олена.")
     (memory_dir / "review.json").write_text(
         '{"day": "2026-10-22"}', encoding="utf-8")
@@ -1783,7 +1780,7 @@ async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path)
     os.utime(stamped, (1690000000.0, 1690000000.0))
 
     room, client, auth, _ = await _open(
-        tmp_path, facts=facts, intents=intents, memory_dir=memory_dir)
+        tmp_path, facts=facts, jobs=jobs, memory_dir=memory_dir)
     seen = await (await client.get("/api/mind", headers=auth)).json()
 
     assert seen["counts"] == {"pending": 55, "confirmed": 1, "reminders": 1}
@@ -1793,9 +1790,14 @@ async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path)
     assert [f["id"] for f in seen["facts"]["confirmed"]] == [confirmed]
     assert seen["facts"]["confirmed"][0]["status"] == "confirmed"
     assert seen["reminders"] == [{
-        "id": reminder.id, "what": "подзвонити мамі", "about": "reminder",
-        "not_before": soon, "until": soon + 86400.0,
-        "made": reminder.made, "weight": 3,
+        "id": reminder.id,
+        "what": "подзвонити мамі",
+        "prompt": "подзвонити мамі",
+        "schedule": f"at {at_iso}",
+        "not_before": reminder.next_run_at,
+        "last_run_at": None,
+        "enabled": True,
+        "deliver": "voice",
     }]
     assert seen["review"] == {"last": "2026-10-22", "hour": 4}
     assert seen["consolidation"]["last"] == datetime.fromtimestamp(
@@ -1808,12 +1810,10 @@ async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path)
 
 
 async def test_a_fact_is_confirmed_or_rejected_through_the_mind(tmp_path):
-    from heare.proactive import Intents
     from heare.memory.contracts import CONFIRMED, REJECTED, Fact
     from heare.memory.facts import SQLiteFacts
 
     facts = SQLiteFacts(tmp_path / "facts.db")
-    intents = Intents(tmp_path / "intents.json")
     one = facts.add(Fact(
         subject="owner", predicate="name", value="Олена",
         text="Тебе звати Олена.", source="legacy", trust="legacy"))
@@ -1821,7 +1821,7 @@ async def test_a_fact_is_confirmed_or_rejected_through_the_mind(tmp_path):
         subject="owner", predicate="city", value="Київ",
         text="Живеш у Києві.", source="legacy", trust="legacy"))
     room, client, auth, _ = await _open(
-        tmp_path, facts=facts, intents=intents)
+        tmp_path, facts=facts)
     events = room.core.state.subscribe()
 
     answer = await client.post(
@@ -1855,21 +1855,28 @@ async def test_a_fact_is_confirmed_or_rejected_through_the_mind(tmp_path):
 
 
 async def test_a_reminder_is_cancelled_through_the_mind(tmp_path):
-    from heare.proactive import Intents
+    from datetime import datetime, timedelta
+
+    from heare.jobs import JobStore
     from heare.memory.facts import SQLiteFacts
 
     facts = SQLiteFacts(tmp_path / "facts.db")
-    intents = Intents(tmp_path / "intents.json")
-    reminder = intents.hold("подзвонити мамі", "reminder", 3,
-                            about="reminder", not_before=1690000000.0)
+    jobs = JobStore(tmp_path / "jobs.json")
+    at_iso = (datetime.now() + timedelta(hours=1)).replace(microsecond=0).isoformat()
+    reminder = jobs.create(
+        name="подзвонити мамі",
+        schedule=f"at {at_iso}",
+        prompt="подзвонити мамі",
+        deliver="voice",
+    )
     room, client, auth, _ = await _open(
-        tmp_path, facts=facts, intents=intents)
+        tmp_path, facts=facts, jobs=jobs)
     events = room.core.state.subscribe()
 
     answer = await client.post(
         f"/api/mind/reminders/{reminder.id}/cancel", headers=auth)
     assert answer.status == 200 and await answer.json() == {"ok": True}
-    assert intents.reminders(1690000000.0) == []
+    assert jobs.list() == []
     assert (await client.post(
         f"/api/mind/reminders/{reminder.id}/cancel", headers=auth)).status == 404
     assert (await client.post(
@@ -1886,13 +1893,11 @@ async def test_a_reminder_is_cancelled_through_the_mind(tmp_path):
 
 
 async def test_the_profile_is_saved_through_the_mind(tmp_path):
-    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
 
     facts = SQLiteFacts(tmp_path / "facts.db")
-    intents = Intents(tmp_path / "intents.json")
     room, client, auth, settings = await _open(
-        tmp_path, facts=facts, intents=intents)
+        tmp_path, facts=facts)
     memory_dir = Path(settings.memory_dir)
 
     answer = await client.put("/api/mind/profile", headers=auth,
@@ -1929,7 +1934,6 @@ async def test_the_journal_lists_events_newest_first_with_ukrainian_titles(
         tmp_path):
     from datetime import datetime
 
-    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
     from heare.memory.journal import Journal
 
@@ -1948,9 +1952,8 @@ async def test_the_journal_lists_events_newest_first_with_ukrainian_titles(
         "mystery", {"name": "таємниця"},
         source="core", trust="system", at=base + 3)
     facts = SQLiteFacts(tmp_path / "facts.db")
-    intents = Intents(tmp_path / "intents.json")
     room, client, auth, _ = await _open(
-        tmp_path, facts=facts, intents=intents, journal=journal)
+        tmp_path, facts=facts, journal=journal)
 
     items = (await (await client.get(
         "/api/mind/journal", headers=auth)).json())["items"]
@@ -1974,7 +1977,6 @@ async def test_the_journal_lists_events_newest_first_with_ukrainian_titles(
 
 
 async def test_the_journal_limit_is_clamped_and_must_be_an_integer(tmp_path):
-    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
     from heare.memory.journal import Journal
 
@@ -1984,9 +1986,8 @@ async def test_the_journal_limit_is_clamped_and_must_be_an_integer(tmp_path):
             "heard", {"text": f"рядок {step}"},
             source="voice", trust="user_said", at=1_690_000_000.0 + step)
     facts = SQLiteFacts(tmp_path / "facts.db")
-    intents = Intents(tmp_path / "intents.json")
     room, client, auth, _ = await _open(
-        tmp_path, facts=facts, intents=intents, journal=journal)
+        tmp_path, facts=facts, journal=journal)
 
     async def ids(query: str) -> list[str]:
         found = await (await client.get(
@@ -2002,12 +2003,10 @@ async def test_the_journal_limit_is_clamped_and_must_be_an_integer(tmp_path):
 
 
 async def test_the_journal_and_search_need_their_stores(tmp_path):
-    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
 
     facts = SQLiteFacts(tmp_path / "facts.db")
-    intents = Intents(tmp_path / "intents.json")
-    room, client, auth, _ = await _open(tmp_path, facts=facts, intents=intents)
+    room, client, auth, _ = await _open(tmp_path, facts=facts)
 
     journal = await client.get("/api/mind/journal", headers=auth)
     assert journal.status == 503 and "memory" in await journal.text()
@@ -2021,7 +2020,6 @@ async def test_search_returns_the_spoken_answer_and_the_same_fragments(
         tmp_path, monkeypatch):
     from datetime import datetime as real_datetime
 
-    from heare.proactive import Intents
     from heare.memory import persist
     from heare.memory import book as book_module
     from heare.memory.book import Book
@@ -2050,9 +2048,8 @@ async def test_search_returns_the_spoken_answer_and_the_same_fragments(
         await book.keep("user", "Мій план на відпустку — Карпати.", "text")
         await book.keep("assistant", "Відпустка в Карпатах — це добре.", "text")
         facts = SQLiteFacts(tmp_path / "facts.db")
-        intents = Intents(tmp_path / "intents.json")
         room, client, auth, _ = await _open(
-            tmp_path, facts=facts, intents=intents, memory=book)
+            tmp_path, facts=facts, memory=book)
 
         found = await (await client.get(
             "/api/mind/search", params={"q": "відпустка"},
@@ -2095,7 +2092,6 @@ async def test_a_forgotten_event_leaves_the_journal_and_the_search(
         tmp_path, monkeypatch):
     from datetime import datetime as real_datetime
 
-    from heare.proactive import Intents
     from heare.memory import persist
     from heare.memory import book as book_module
     from heare.memory.book import Book
@@ -2126,9 +2122,8 @@ async def test_a_forgotten_event_leaves_the_journal_and_the_search(
         await book.keep("user", "Мій план на відпустку — Карпати.", "text")
         heard = next(e for e in journal.events() if e["kind"] == "heard")
         facts = SQLiteFacts(tmp_path / "facts.db")
-        intents = Intents(tmp_path / "intents.json")
         room, client, auth, _ = await _open(
-            tmp_path, facts=facts, intents=intents, journal=journal, memory=book)
+            tmp_path, facts=facts, journal=journal, memory=book)
 
         found = await (await client.get(
             "/api/mind/search", params={"q": "відпустка"}, headers=auth)).json()
@@ -2155,7 +2150,6 @@ async def test_a_forgotten_event_leaves_the_journal_and_the_search(
 
 
 async def test_forget_refuses_bad_bodies(tmp_path):
-    from heare.proactive import Intents
     from heare.memory.book import Book
     from heare.memory.facts import SQLiteFacts
     from heare.memory.journal import Journal
@@ -2165,9 +2159,8 @@ async def test_forget_refuses_bad_bodies(tmp_path):
         tmp_path / "heare.db", names=("дока",),
         profile_dir=tmp_path / "memory", journal=journal)
     facts = SQLiteFacts(tmp_path / "facts.db")
-    intents = Intents(tmp_path / "intents.json")
     room, client, auth, _ = await _open(
-        tmp_path, facts=facts, intents=intents, journal=journal, memory=book)
+        tmp_path, facts=facts, journal=journal, memory=book)
     valid = "ev_" + "0" * 32
 
     async def status(payload: object) -> int:
@@ -2188,12 +2181,10 @@ async def test_forget_refuses_bad_bodies(tmp_path):
 
 
 async def test_forget_needs_the_memory_store(tmp_path):
-    from heare.proactive import Intents
     from heare.memory.facts import SQLiteFacts
 
     facts = SQLiteFacts(tmp_path / "facts.db")
-    intents = Intents(tmp_path / "intents.json")
-    room, client, auth, _ = await _open(tmp_path, facts=facts, intents=intents)
+    room, client, auth, _ = await _open(tmp_path, facts=facts)
 
     answer = await client.post(
         "/api/mind/journal/forget", json={"ids": ["ev_" + "0" * 32]},
@@ -2699,36 +2690,6 @@ async def test_a_machine_asks_only_for_its_own_update_and_nothing_else(tmp_path)
     # The owner's button is not the machine's to press.
     pressed = await client.post("/api/update/machine", headers=machine, json={"machine": "machine@mac"})
     assert pressed.status == 403
-    await _close(room, client)
-
-
-async def test_what_the_engine_holds_is_shown_and_can_be_said_or_dropped(tmp_path):
-    room, client, auth, _ = await _open(tmp_path)
-    # The page is the only caller here: a running engine would deliver a held
-    # answer on its own between the two requests, and the drop would be a 404.
-    room._motor.cancel()
-    store = room.extra["intents"]
-    held = store.hold("Сайт готовий.", why="task_done", weight=2,
-                      about="task:t", until=time.time() + 3600)
-    listed = await (await client.get("/api/intents", headers=auth)).json()
-    assert [(i["what"], i["why"], i["weight"]) for i in listed["intents"]] == [
-        ("Сайт готовий.", "task_done", 2)]
-
-    room.model.will_say("Сайт готовий.")
-    said = await client.post(f"/api/intents/{held.id}/now", headers=auth)
-    assert await said.json() == {"ok": True}
-    await room.until(lambda: room.page.said)
-    assert "Сайт готовий." in room.page.said[-1]
-
-    other = store.hold("Онови залежності.", why="task_failed", weight=2,
-                       about="task:t2", until=time.time() + 3600)
-    dropped = await client.post(f"/api/intents/{other.id}/drop", headers=auth)
-    assert await dropped.json() == {"ok": True}
-    assert await (await client.get("/api/intents", headers=auth)).json() == {
-        "intents": []}
-
-    missing = await client.post("/api/intents/9999/drop", headers=auth)
-    assert missing.status == 404
     await _close(room, client)
 
 

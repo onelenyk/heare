@@ -129,9 +129,6 @@ REMOTE_WINDOW_ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/mind/journal$")),
     ("GET", re.compile(r"^/api/mind/search$")),
     ("GET", re.compile(r"^/api/features$")),
-    ("GET", re.compile(r"^/api/intents$")),
-    ("POST", re.compile(r"^/api/intents/\d+/now$")),
-    ("POST", re.compile(r"^/api/intents/\d+/drop$")),
     ("POST", re.compile(r"^/api/stop$")),
     ("POST", re.compile(r"^/api/tasks/\d+/stop$")),
     ("POST", re.compile(r"^/api/tasks/\d+/steer$")),
@@ -470,7 +467,7 @@ async def _probe_embed(url: str) -> tuple[bool, str]:
 
 def build(core: Core, settings: Any, vitals: Any = None,
           *, mind: Any = None,
-          features: Any = None, engine: Any = None,
+          features: Any = None,
           show_bodies: Callable[[Seen], None] | None = None,
           pins: PinStore | None = None) -> web.Application:
     """vitals: () -> dict of what the app knows and the core does not —
@@ -1073,7 +1070,6 @@ def build(core: Core, settings: Any, vitals: Any = None,
         settings=settings,
         mind=mind,
         features=features,
-        engine=engine,
         updates=updates,
         home=home,
         screens=screens,
@@ -1176,7 +1172,7 @@ def _status_view(event: Event) -> dict:
 
 async def serve(core: Core, settings: Any, vitals: Any = None,
                 *, mind: Any = None,
-                features: Any = None, engine: Any = None,
+                features: Any = None,
                 show_bodies: Callable[[Seen], None] | None = None,
                 pins: PinStore | None = None) -> web.AppRunner:
     """Start the API, on this machine only unless ``api_host`` says else.
@@ -1189,7 +1185,7 @@ async def serve(core: Core, settings: Any, vitals: Any = None,
     core.add_output(VoiceOut(core))
     app = build(core, settings, vitals,
                 mind=mind,
-                features=features, engine=engine,
+                features=features,
                 show_bodies=show_bodies, pins=pins)
     core.add_output(app[TIMELINE_KEY])
     runner = web.AppRunner(app)

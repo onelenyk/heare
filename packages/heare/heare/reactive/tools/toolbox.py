@@ -21,7 +21,7 @@ from typing import Any
 from heare.core.forms import Memory
 from heare.core.state import State
 from heare.reactive.tools import memory as memory_tool
-from heare.reactive.tools.ports import Bodies, Plans, Reminders
+from heare.reactive.tools.ports import Bodies
 from heare.reactive.tools.spec import ToolContext, ToolSpec
 
 _SKIP_MODULES = frozenset({"__init__", "ports", "spec", "toolbox"})
@@ -50,7 +50,7 @@ TOOLSETS: dict[str, frozenset[str]] = {
 TOOLSETS["work"] = (
     TOOLSETS.get("work", frozenset())
     | TOOLSETS.get("research", frozenset())
-    | frozenset({"plans", "merge_plans", "memory"})
+    | frozenset({"memory"})
 )
 
 
@@ -60,10 +60,8 @@ class Toolbox:
         *,
         memory: Memory | None,
         state: State,
-        reminders: Reminders | None = None,
         now: Callable[[], float] = time.time,
         bodies: Callable[[], Bodies | None] = lambda: None,
-        plans: Plans | None = None,
         pins: object | None = None,
         profile: Any | None = None,
         facts: Any | None = None,
@@ -83,9 +81,7 @@ class Toolbox:
         self._ctx = ToolContext(
             memory=memory,
             state=state,
-            reminders=reminders,
             now=now,
-            plans=plans,
             pins=pins,
             memory_tool=self._memory_tool,
             skills_dir=Path(skills_dir) if skills_dir is not None else None,

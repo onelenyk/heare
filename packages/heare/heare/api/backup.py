@@ -86,10 +86,9 @@ def _counts(home: Path, database: Path | None, files: list[str]) -> dict:
             facts = 0
     reminders = 0
     try:
-        intents = json.loads((home / "memory" / "reminders.json").read_text(encoding="utf-8"))
-        # Only what still waits to be said; a delivered one is history.
-        reminders = sum(1 for i in intents
-                        if i.get("why") == "reminder" and i.get("status") == "held")
+        jobs = json.loads((home / "jobs.json").read_text(encoding="utf-8"))
+        # Only what still waits to run; disabled or completed jobs are history.
+        reminders = sum(1 for j in jobs if j.get("enabled", True))
     except (OSError, ValueError, TypeError, AttributeError):
         reminders = 0
     return {

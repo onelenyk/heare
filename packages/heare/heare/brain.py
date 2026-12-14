@@ -33,7 +33,6 @@ from heare.api import pair as codes
 from heare.config import HOME, Settings
 from heare.core import Core, Message
 from heare.jobs import Job, JobScheduler, JobStore
-from heare.proactive import Engine, Intents
 from heare.features import build_features
 from heare.reactive.agent.language import for_language
 from heare.mind import Mind
@@ -170,14 +169,14 @@ class Brain:
         names = persona.names(self.settings.identity_file)
         self.journal = Journal(self.settings.events_dir)
         self.facts = SQLiteFacts(self.settings.db_path)
-        self.intents = Intents(self.settings.intents_path)
+        self._job_store = JobStore(Path(self.settings.memory_dir).parent / "jobs.json")
         self.memory = Book(
             self.settings.db_path, names=sorted(names),
             profile_dir=self.settings.memory_dir, journal=self.journal,
             facts=self.facts,
         )
         self.mind = Mind(
-            self.facts, self.intents, self.settings,
+            self.facts, self._job_store, self.settings,
             journal=self.journal, memory=self.memory,
         )
         # What is said to the person follows the language chosen on the page.
@@ -187,7 +186,6 @@ class Brain:
         self._skills_dir = Path(self.settings.memory_dir).parent / "skills"
 
         self._build_reactive_loop(names)
-        self._build_proactive_loop()
         self._attach_reactive_tools()
 
         self.features = build_features(self)
@@ -300,7 +298,6 @@ class Brain:
             base = await persona.prompt(
                 self.core.state.around, self.bodies.parts() if self.bodies else None,
                 identity=self.settings.identity_file,
-                mood=lambda: self.engine.mood(),
                 hands=bool(
                     self.core.state.tasks or (self.bodies and self.bodies.skilled())
                 ),
@@ -309,9 +306,6 @@ class Brain:
             index = render_index(self._skills_dir, max_chars=1500)
             if index:
                 extras.append(f"[local skills]\n{index}\n[/local skills]")
-            inner = self.engine.consume_inner_note()
-            if inner:
-                extras.append(inner)
             if extras:
                 return f"{base}\n\n" + "\n\n".join(extras)
             return base
@@ -334,32 +328,6 @@ class Brain:
         self.pins = PinStore(
             Path(self.settings.memory_dir) / "sessions" / "pins.json",
             self.core.state.emit,
-        )
-
-    def _build_proactive_loop(self) -> None:
-        """Loop 2 (background): attention, critic, and proactive engine."""
-        from heare.proactive.critic import Critic
-        from heare.proactive.gate import LoopVerdictSchema
-
-        async def _critic_structured(
-            system_prompt: str, user_prompt: str, schema: type[LoopVerdictSchema]
-        ) -> LoopVerdictSchema:
-            return await self._chat.structured(
-                [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                schema,
-            )
-
-        self.critic = Critic(structured_call=_critic_structured)
-        self.engine = Engine(
-            self.intents, state=self.core.state, speak=self.core.hear,
-            quiet=(self.settings.quiet_from, self.settings.quiet_to),
-            daily_limit=int(self.settings.unsolicited_per_day),
-            attention_path=self.settings.intents_path.with_name("attention.json"),
-            open_loop=lambda text: for_language(self.settings.language).open_loop(text),
-            evaluator=self.critic.evaluate,
         )
 
     def _attach_reactive_tools(self) -> None:
@@ -445,7 +413,6 @@ class Brain:
                 )
             )
 
-        self._job_store = JobStore(Path(self.settings.memory_dir).parent / "jobs.json")
         if self._job_store.get("daily-review") is None:
             self._job_store.create(
                 id="daily-review",
@@ -469,10 +436,8 @@ class Brain:
 
         toolbox = Toolbox(
             memory=self.core.memory, state=self.core.state,
-            reminders=self.intents,
             bodies=lambda: self.bodies,
             pins=self.pins,
-            plans=self.engine,
             profile=self.memory.profile,
             facts=self.facts,
             skills_dir=self._skills_dir,
@@ -532,7 +497,6 @@ class Brain:
         self._runner = await serve(
             self.core, self.settings, lambda: model_info(self.settings),
             mind=self.mind, features=self.features,
-            engine=self.engine,
             show_bodies=lambda skilled: setattr(self, "bodies", skilled),
             pins=self.pins,
         )
@@ -540,7 +504,7 @@ class Brain:
         self.jobs.start()
         try:
             await asyncio.gather(
-                self.core.run(), self.engine.run(), self.journal.run(self.core.state),
+                self.core.run(), self.journal.run(self.core.state),
             )
         finally:
             await self.jobs.stop()

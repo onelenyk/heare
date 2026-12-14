@@ -141,7 +141,7 @@ async def test_the_brain_gate_asks_with_detail_and_remembers_the_scope(tmp_path)
         # A non-restricted read is free: the loop never calls the gate.
         loop = subject._chat._runtime
         assert loop._needs_approval("mcp__native_hands__read_file") is False
-        assert loop._needs_approval("schedule_wakeup") is False
+        assert loop._needs_approval("cron") is False
         assert loop._needs_approval("mcp__native_hands__run") is True
 
         # The whole command reaches the secret test and the grant key, not 120 chars.

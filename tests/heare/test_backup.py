@@ -27,9 +27,8 @@ def _home(root):
     (memory / "profile" / "user.md").write_text("Назар", encoding="utf-8")
     (memory / "heard" / "20261025-120000-000-00.wav").write_bytes(b"RIFF" + b"\0" * 100)
     (memory / "heard" / "20261025-120000-000-00.json").write_text("{}", encoding="utf-8")
-    (memory / "reminders.json").write_text(json.dumps([
-        {"why": "reminder", "status": "held"}, {"why": "reminder", "status": "delivered"},
-        {"why": "task_done", "status": "held"}]), encoding="utf-8")
+    (home / "jobs.json").write_text(json.dumps([
+        {"id": "j1", "enabled": True}, {"id": "j2", "enabled": False}]), encoding="utf-8")
     (settings / "config.toml").write_text('llm_provider = "deepseek"\n', encoding="utf-8")
     (machine / "api_token").write_text("секрет", encoding="utf-8")
     (home / "cache" / "x.pyc").write_bytes(b"x")
@@ -52,7 +51,7 @@ def test_a_backup_holds_memory_and_settings_and_nothing_of_the_machine(tmp_path)
     assert path.stat().st_mode & 0o777 == 0o600
     names = _names(path)
     assert {"manifest.json", "memory/heare.db", "memory/journal/2026-10-25.jsonl",
-            "memory/profile/user.md", "memory/reminders.json",
+            "memory/profile/user.md",
             "memory/heard/20261025-120000-000-00.wav", "settings/config.toml"} <= names
     assert not any(n.startswith(("machine/", "cache/", "logs/")) for n in names)
     assert "memory/user.md" not in names  # the link, not a second copy

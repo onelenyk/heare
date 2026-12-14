@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
-import time
-from datetime import datetime, timedelta
-
 import pytest
 
 from heare.core.state import State
-from heare.proactive.store import Intents
-from heare.reactive.tools import REMIND_GRACE_S, Toolbox
+from heare.jobs import JobStore
+from heare.reactive.tools import Toolbox
 from tests.heare.fakes import Notebook
 
 
@@ -18,15 +14,13 @@ def _toolbox(
     *,
     memory: Notebook | None = None,
     state: State | None = None,
-    reminders: Intents | None = None,
-    plans=None,
+    jobs: JobStore | None = None,
     now=lambda: 100.0,
 ) -> Toolbox:
     return Toolbox(
         memory=memory,
         state=state or State(),
-        reminders=reminders,
-        plans=plans,
+        jobs=jobs,
         now=now,
     )
 
@@ -37,34 +31,30 @@ def test_recall_is_offered_only_with_memory():
 
 
 def test_acknowledging_names_the_verbs_that_only_acknowledge():
-    assert _toolbox().acknowledging() == {"schedule_wakeup", "merge_plans", "show"}
+    assert _toolbox().acknowledging() == {"show"}
 
 
 def test_acknowledging_verbs_do_not_require_consent_gate():
     box = _toolbox()
-    assert box.gate_required("schedule_wakeup") is False
-    assert box.gate_required("merge_plans") is False
+    assert box.gate_required("cron") is False
+    assert box.gate_required("show") is False
 
 
 def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
-    notes = Intents(tmp_path / "intents.json")
-    box = _toolbox(memory=Notebook(), reminders=notes)
+    store = JobStore(tmp_path / "jobs.json")
+    box = _toolbox(memory=Notebook(), jobs=store)
     assert box.read_only("session_search") is True
-    assert box.read_only("plans") is True
-    assert box.read_only("merge_plans") is False
-    assert box.read_only("schedule_wakeup") is False
+    assert box.read_only("cron") is False
 
     assert box.lookup("session_search") is True
     assert box.lookup("web_search") is True
-    assert box.lookup("schedule_wakeup") is True
-    assert box.lookup("plans") is True
-    assert box.lookup("merge_plans") is True
+    assert box.lookup("cron") is True
 
 
-def test_remind_is_offered_only_with_intents(tmp_path):
-    assert "schedule_wakeup" not in _toolbox().verbs()
-    notes = Intents(tmp_path / "intents.json")
-    assert "schedule_wakeup" in _toolbox(reminders=notes).verbs()
+def test_cron_is_offered_only_with_jobs(tmp_path):
+    assert "cron" not in _toolbox().verbs()
+    store = JobStore(tmp_path / "jobs.json")
+    assert "cron" in _toolbox(jobs=store).verbs()
 
 
 async def test_recall_returns_the_memorys_answer():
@@ -76,111 +66,6 @@ async def test_recall_returns_the_memorys_answer():
 
     assert spoken == "Ти казав про це вчора."
     assert notebook.recalled == [("файл", "вчора")]
-
-
-async def test_schedule_wakeup_stores_a_one_off_due_later(tmp_path):
-    notes = Intents(tmp_path / "intents.json")
-    box = _toolbox(reminders=notes, now=lambda: 100.0)
-    run_wakeup = box.verbs()["schedule_wakeup"][1]
-
-    spoken = await run_wakeup(
-        {"action": "create", "mode": "remind", "text": "подзвонити мамі", "in_seconds": 600}
-    )
-
-    assert spoken.startswith("Scheduled remind wakeup #")
-    [held] = notes.alive(now=700.0)
-    assert held.why == "reminder"
-    assert held.not_before == 700.0
-    assert held.until == 700.0 + REMIND_GRACE_S
-
-
-async def test_schedule_wakeup_uses_an_absolute_time_with_an_offset(tmp_path):
-    notes = Intents(tmp_path / "intents.json")
-    at = "2026-10-23T15:00:00+03:00"
-    due = datetime.fromisoformat(at).timestamp()
-    box = _toolbox(reminders=notes, now=lambda: due - 600)
-
-    spoken = await box.verbs()["schedule_wakeup"][1](
-        {"action": "create", "mode": "remind", "text": "подзвонити мамі", "at": at}
-    )
-
-    assert spoken.startswith("Scheduled remind wakeup #")
-    [held] = notes.alive(now=due)
-    assert held.not_before == due
-    assert held.until == due + REMIND_GRACE_S
-
-
-async def test_schedule_wakeup_reads_a_naive_time_as_local(tmp_path):
-    notes = Intents(tmp_path / "intents.json")
-    now = time.time()
-    at = (datetime.now() + timedelta(hours=1)).replace(
-        microsecond=0
-    ).isoformat(timespec="seconds")
-    parsed = datetime.fromisoformat(at)
-    expected = time.mktime(parsed.timetuple()) + parsed.microsecond / 1_000_000
-    box = _toolbox(reminders=notes, now=lambda: now)
-
-    spoken = await box.verbs()["schedule_wakeup"][1](
-        {"action": "create", "mode": "remind", "text": "подзвонити мамі", "at": at}
-    )
-
-    assert spoken.startswith("Scheduled remind wakeup #")
-    [held] = notes.reminders(now=now)
-    assert held.not_before == expected
-    assert held.not_before > now
-
-
-async def test_schedule_wakeup_prefers_at_over_in_seconds(tmp_path):
-    notes = Intents(tmp_path / "intents.json")
-    at = "2026-12-01T09:00:00+02:00"
-    due = datetime.fromisoformat(at).timestamp()
-    box = _toolbox(reminders=notes, now=lambda: due - 60)
-
-    spoken = await box.verbs()["schedule_wakeup"][1](
-        {"action": "create", "mode": "remind", "text": "подзвонити мамі", "at": at, "in_seconds": 600}
-    )
-
-    assert spoken.startswith("Scheduled remind wakeup #")
-    [held] = notes.alive(now=due)
-    assert held.not_before == due
-
-
-async def test_schedule_wakeup_list_and_cancel(tmp_path):
-    notes = Intents(tmp_path / "intents.json")
-    box = _toolbox(reminders=notes, now=lambda: 100.0)
-    run_wakeup = box.verbs()["schedule_wakeup"][1]
-    assert await run_wakeup({"action": "list"}) == "No scheduled wakeups."
-
-    held = notes.hold("подзвонити мамі", "reminder", 3, not_before=700.0)
-    listed = await run_wakeup({"action": "list"})
-    assert f"{held.id}. [remind] подзвонити мамі — in 10 min" in listed
-
-    assert await run_wakeup({"action": "cancel", "id": held.id}) == f"Cancelled wakeup #{held.id}."
-    assert notes.reminders(now=100.0) == []
-    assert await run_wakeup({"action": "cancel", "id": held.id}) == f"Wakeup #{held.id} not found."
-    assert await run_wakeup({"action": "cancel"}) == "Provide numeric 'id' to cancel."
-
-
-@pytest.mark.parametrize(
-    ("arguments", "fragment"),
-    [
-        ({"action": "create", "text": "", "in_seconds": 600}, "Missing 'text'"),
-        ({"action": "create", "text": "подзвонити", "in_seconds": "soon"}, "Invalid or missing wakeup time"),
-        ({"action": "create", "text": "подзвонити"}, "Invalid or missing wakeup time"),
-        ({"action": "create", "text": "подзвонити", "at": "завтра"}, "Invalid or missing wakeup time"),
-        ({"action": "create", "text": "подзвонити", "at": "2020-01-01T00:00:00+00:00"}, "in the past"),
-        ({"action": "create", "text": "подзвонити", "at": "2030-01-01T00:00:00+00:00"}, "too far ahead"),
-        ({"action": "create", "text": "подзвонити", "in_seconds": 0}, "in the past"),
-        ({"action": "create", "text": "подзвонити", "in_seconds": -5}, "in the past"),
-        ({"action": "create", "text": "подзвонити", "in_seconds": 30 * 24 * 3600 + 1}, "too far ahead"),
-    ],
-)
-async def test_a_bad_wakeup_stores_nothing(tmp_path, arguments, fragment):
-    notes = Intents(tmp_path / "intents.json")
-    box = _toolbox(reminders=notes, now=lambda: 1_600_000_000.0)
-
-    assert fragment in await box.verbs()["schedule_wakeup"][1](arguments)
-    assert notes.alive(now=10**12) == []
 
 
 class _Bodies:
@@ -206,36 +91,6 @@ _KITCHEN = {"kitchen@mac": {"name": "кухня", "skills": [
 
 def _with(bodies) -> Toolbox:
     return Toolbox(memory=None, state=State(), bodies=lambda: bodies)
-
-
-class FakePlans:
-    def __init__(self) -> None:
-        self.merged: tuple[str, str] | None = None
-
-    def plans(self) -> list[dict]:
-        return [{"id": "plan:a", "label": "податки", "pressing": 0.6, "said": 0}]
-
-    def merge_plans(self, keep: str, drop: str, label: str = "") -> bool:
-        self.merged = (keep, drop)
-        self.label = label
-        return True
-
-
-def test_plans_and_merge_are_offered_with_attention():
-    plans = FakePlans()
-    box = _toolbox(plans=plans)
-    verbs = box.verbs()
-    assert "plans" in verbs
-    assert "merge_plans" in verbs
-
-    listed = asyncio.run(verbs["plans"][1]({}))
-    assert "plan:a" in listed and "податки" in listed
-
-    answer = asyncio.run(verbs["merge_plans"][1](
-        {"keep": "plan:a", "drop": "plan:b", "label": "податки"}))
-    assert answer
-    assert plans.merged == ("plan:a", "plan:b")
-    assert plans.label == "податки"
 
 
 async def test_a_part_that_advertises_stop_is_asked_to_stop():
@@ -338,9 +193,6 @@ async def test_gate_required_follows_body_approval_and_builtin_acknowledgement()
     assert box.tier(write) == "write"
     assert box.tier(peek) == "read"
     assert box.tier(sneaky) == "write"
-
-    # Acknowledging is not consent: a plan merge is bookkeeping, not a card.
-    assert _toolbox(plans=FakePlans()).gate_required("merge_plans") is False
 
 
 async def test_native_hands_run_direct_skill_blocks_banned_and_runs_safe(tmp_path):
@@ -512,9 +364,8 @@ def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
     box = Toolbox(
         memory=Notebook(),
         state=State(),
-        reminders=Intents(tmp_path / "intents.json"),
+        jobs=JobStore(tmp_path / "jobs.json"),
         bodies=lambda: bodies,
-        plans=FakePlans(),
         profile=Profile(tmp_path / "profile"),
         facts=SQLiteFacts(tmp_path / "heare.db"),
         skills_dir=tmp_path / "skills",
@@ -546,9 +397,7 @@ def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
     assert {
         "speak",
         "memory",
-        "plans",
-        "merge_plans",
-        "schedule_wakeup",
+        "cron",
         "session_search",
         "skills",
         "web_search",
@@ -567,8 +416,6 @@ def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
     work = set(box.verbs(toolset="work"))
     assert {
         "memory",
-        "plans",
-        "merge_plans",
         "session_search",
         "web_search",
         "web_fetch",

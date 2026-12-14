@@ -1,9 +1,9 @@
-"""Reminders, end to end: the real stores, engine and core; fake parts.
+"""Reminders, end to end: the real stores, scheduler and core; fake parts.
 
 Everything below the model is the production stack over a temporary
-root — ``Book``, ``Journal``, ``Intents``, ``Toolbox``, ``Engine`` and
-``Core`` — with only the model and the parts standing in. The engine is
-not left running: each delivery is a ``note`` the test makes itself, so
+root — ``Book``, ``Journal``, ``JobStore``, ``Toolbox``, ``JobScheduler`` and
+``Core`` — with only the model and the parts standing in. The scheduler is
+not left running: each delivery is a ``tick`` the test makes itself, so
 the scenario never waits on a tick and never touches the clock's zone.
 """
 
@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from heare.core import Core, Event, Message
-from heare.proactive import Engine, Intents
+from heare.core import Core, Message
+from heare.jobs import Job, JobScheduler, JobStore
 from heare.reactive.agent.language import uk
 from heare.memory.book import Book
 from heare.memory.journal import Journal
@@ -31,8 +31,8 @@ class Rig:
     model: Script
     journal: Journal
     book: Book
-    intents: Intents
-    engine: Engine
+    store: JobStore
+    scheduler: JobScheduler
     core: Core
     page: Page
     clock: dict[str, float]
@@ -52,8 +52,8 @@ class Rig:
         await self.settled(timeout)
 
     async def deliver(self, timeout: float = 3.0) -> None:
-        """Hand the engine the idle phase, as its own reader would."""
-        self.engine.note(Event("phase", {"phase": "idle"}, self.clock["t"]))
+        """Run due scheduled jobs, as the background loop would."""
+        await self.scheduler.tick()
         await self.settled(timeout)
 
     async def close(self) -> None:
@@ -68,7 +68,7 @@ def build_rig(root: Path) -> Rig:
     clock = {"t": NOON}
     journal = Journal(root / "events")
     book = Book(root / "heare.db", profile_dir=root / "memory", journal=journal)
-    intents = Intents(root / "intents.json")
+    store = JobStore(root / "jobs.json", now=lambda: clock["t"])
     model = Script()
 
     class _FakeSettings:
@@ -77,9 +77,14 @@ def build_rig(root: Path) -> Rig:
         deepseek_model = "deepseek-chat"
         deepseek_base_url = "https://api.deepseek.com/v1"
 
+    async def deliver_job(job: Job, text: str) -> None:
+        channel = "voice" if job.deliver == "voice" else "loops"
+        core.hear(Message(text=text, channel=channel, person=False, verbatim=True))
+
+    scheduler = JobScheduler(store, deliver_fn=deliver_job, now=lambda: clock["t"])
     toolbox = Toolbox(
         memory=book, state=None,  # bound below
-        reminders=intents, now=lambda: clock["t"],
+        jobs=scheduler, now=lambda: clock["t"],
     )
     chat = Chat(_FakeSettings(), tools=toolbox)
 
@@ -94,12 +99,8 @@ def build_rig(root: Path) -> Rig:
     core.add_input(line)
     core.add_output(page)
     core.attach_tools(toolbox)
-    engine = Engine(
-        intents, state=core.state, speak=core.hear, now=lambda: clock["t"],
-        quiet=("00:00", "00:00"), daily_limit=99,
-    )
     task = asyncio.create_task(core.run())
-    return Rig(model, journal, book, intents, engine, core, page, clock, task)
+    return Rig(model, journal, book, store, scheduler, core, page, clock, task)
 
 
 async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path, monkeypatch):
@@ -111,24 +112,32 @@ async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path, monkey
 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
     try:
-        # 1. The model calls schedule_wakeup; the toolbox holds it through Intents.
+        # 1. The model calls cron; the toolbox holds it through JobStore.
         rig.model.will_say(
             Says(text="", calls=(
-                ("schedule_wakeup", {"action": "create", "mode": "remind", "text": "подзвонити мамі", "in_seconds": 600}),
+                ("cron", {
+                    "action": "create",
+                    "name": "подзвонити мамі",
+                    "schedule": "every 10m",
+                    "prompt": "Нагадування: подзвонити мамі",
+                    "no_agent": True,
+                    "deliver": "voice",
+                    "repeat_left": 1,
+                }),
             )),
             Says("Гаразд."),
         )
         await rig.say("Нагадай через 10 хвилин подзвонити мамі")
 
         assert rig.page.said[-1].strip() == "Гаразд."
-        [reminder] = rig.intents.reminders(rig.clock["t"])
-        assert reminder.what == "подзвонити мамі"
-        assert reminder.not_before == rig.clock["t"] + 600
+        [reminder] = rig.store.list()
+        assert reminder.name == "подзвонити мамі"
+        assert reminder.next_run_at == rig.clock["t"] + 600
 
-        # 2. schedule_wakeup(list) is a lookup: the core runs it and asks again
+        # 2. cron(list) is a lookup: the core runs it and asks again
         #    with the tool turn in front of the model, all in one say.
         rig.model.will_say(
-            Says(calls=(("schedule_wakeup", {"action": "list"}),)),
+            Says(calls=(("cron", {"action": "list"}),)),
             Says("У тебе одне нагадування."),
         )
         await rig.say("Що ти тримаєш у голові?")
@@ -137,40 +146,48 @@ async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path, monkey
         follow_up = rig.model.asked[-1]
         tool = next(m for m in follow_up if m["role"] == "tool")
         assert "подзвонити мамі" in tool["content"]
-        assert str(reminder.id) in tool["content"]
+        assert reminder.id in tool["content"]
         assert rig.page.said[-1].strip() == "У тебе одне нагадування."
 
-        # 3. Cancelling changes something locally; its answer is fed back.
+        # 3. Removing changes something locally; its answer is fed back.
         rig.model.will_say(
             Says(calls=(
-                ("schedule_wakeup", {"action": "cancel", "id": reminder.id}),
+                ("cron", {"action": "remove", "id": reminder.id}),
             )),
             Says("Скасував."),
         )
         await rig.say("Скасуй це нагадування")
 
         assert rig.page.said[-1].strip() == "Скасував."
-        assert rig.intents.reminders(rig.clock["t"]) == []
+        assert rig.store.list() == []
 
         # 4. A second reminder, this time due in five minutes.
         rig.model.will_say(
             Says(text="", calls=(
-                ("schedule_wakeup", {"action": "create", "mode": "remind", "text": "випити води", "in_seconds": 300}),
+                ("cron", {
+                    "action": "create",
+                    "name": "випити води",
+                    "schedule": "every 5m",
+                    "prompt": "Нагадування: випити води",
+                    "no_agent": True,
+                    "deliver": "voice",
+                    "repeat_left": 1,
+                }),
             )),
             Says("Гаразд."),
         )
         await rig.say("Нагадай через 5 хвилин випити води")
 
-        [water] = rig.intents.reminders(rig.clock["t"])
-        assert water.what == "випити води"
+        [water] = rig.store.list()
+        assert water.name == "випити води"
 
-        # 5. Let five minutes pass and hand the engine an idle phase: it
+        # 5. Let five minutes pass and tick the scheduler: it
         #    speaks the reminder verbatim and the journal keeps those words.
         rig.clock["t"] += 300
         await rig.deliver()
 
         assert rig.page.said[-1].strip() == "Нагадування: випити води"
-        assert rig.intents.reminders(rig.clock["t"]) == []
+        assert water.enabled is False
         assert rig.journal.tail_messages()[-1]["content"] == (
             "Нагадування: випити води"
         )

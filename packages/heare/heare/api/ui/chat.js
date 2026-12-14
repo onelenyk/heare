@@ -694,7 +694,7 @@ const LOOK = {
   web_search: tr("searching the web"),
   web_fetch: tr("reading a web page"),
   read_body: tr("looking at a part"),
-  schedule_wakeup: tr("scheduling a wakeup"),
+  cron: tr("managing scheduled jobs"),
 };
 const quoted = text => {
   const t = String(text ?? "").trim();
