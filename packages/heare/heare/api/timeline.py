@@ -1,7 +1,7 @@
 """The page as a feed of messages.
 
 A message is a session turn (``sessions.py``) and the Surface the model
-draws on (``show``, ``show_link``, ``show_media``, ``show_page``).
+draws on (``show``).
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import AsyncIterator
 from urllib.parse import urlparse
 
+from heare.core.forms import restricted
 from heare.core.i18n import _
 
 logger = logging.getLogger("heare.api.timeline")
@@ -42,10 +43,23 @@ _CSS_URL = re.compile(r"\burl\s*\([^)]*\)", re.IGNORECASE)
 
 # What a hand may put before the person, and how much of it: the kinds the
 # page draws, the card's own length, and a file kept beside the session.
-PART_KINDS = ("html", "link", "image", "audio", "video")
+PART_KINDS = ("html", "code", "link", "web", "image", "audio", "video")
 PART_HTML = 200_000
 PART_BYTES = 4_000_000
 PART_NAME = 120
+PAGE_CHARS = PART_HTML
+
+_MEDIA_EXTS: dict[str, str] = {
+    ".png": "image", ".jpg": "image", ".jpeg": "image",
+    ".webp": "image", ".gif": "image", ".svg": "image",
+    ".mp3": "audio", ".wav": "audio", ".m4a": "audio", ".ogg": "audio",
+    ".mp4": "video", ".webm": "video", ".mov": "video",
+}
+_MEDIA_MIMES: dict[str, str] = {
+    ".webp": "image/webp", ".svg": "image/svg+xml",
+    ".m4a": "audio/mp4", ".ogg": "audio/ogg",
+    ".webm": "video/webm", ".mov": "video/quicktime",
+}
 
 
 def _drop_url(attribute: re.Match[str]) -> str:
@@ -110,6 +124,17 @@ def _part_bytes(body: dict) -> tuple[bytes, str]:
     return raw, name or "file"
 
 
+def _infer_media_kind(kind_hint: str, mime: str, stored_kind: str, name: str) -> str | None:
+    if kind_hint in ("image", "audio", "video"):
+        return kind_hint
+    prefix = mime.split("/", 1)[0].lower() if "/" in mime else ""
+    if prefix in ("image", "audio", "video"):
+        return prefix
+    if stored_kind in ("image", "audio", "video"):
+        return stored_kind
+    return _MEDIA_EXTS.get(Path(name).suffix.lower())
+
+
 def _verb(name: str, description: str, properties: dict, required: list[str]) -> dict:
     return {"type": "function", "function": {
         "name": name, "description": description,
@@ -120,69 +145,45 @@ _SHOW = _verb(
     "show",
     "Put a card in the chat — the heare page in the browser. Use it by "
     "yourself, without being asked, when something is better seen than heard "
-    "(a list, steps, a table, numbers, code) or the person wants something to "
-    "keep an eye on. Not for small talk or a one-line answer. The gist goes in "
-    "`say`, the detail in the card. A fragment, not a whole document; start "
-    "with <h3>title</h3>. Helpers: class=\"big\", \"muted\", \"row\", "
-    "\"meter\" with style=\"--v:0.42\", \"pill\". A live card carries "
-    "one <script> and may bring its own <style>: it runs in a sealed frame "
-    "of its own — canvas, requestAnimationFrame, CSS animation and fetch of "
-    "public services work, and heare.get('system'|'state'|'tasks') reads "
-    "this machine. Without a script a <style> is dropped. To show a page or "
-    "a mini app, pass its HTML and JS in `html`.",
+    "(a list, steps, a table, numbers, code, a diff, a file, a link or media) "
+    "or the person wants something to keep an eye on. Not for small talk or a "
+    "one-line answer. The gist goes in `say`, the detail in the card. Pass one "
+    "of `html`, `code`, `url`, or `file`: "
+    "(1) `html`: a fragment (not a whole document; start with <h3>title</h3>; "
+    "helpers: class=\"big\", \"muted\", \"row\", \"meter\" with "
+    "style=\"--v:0.42\", \"pill\"), or a live card with one <script> and "
+    "optional <style> running in a sealed frame (canvas, requestAnimationFrame, "
+    "CSS animation, public fetch, and heare.get('system'|'state'|'tasks')); "
+    "without a script <style> is dropped. "
+    "(2) `code`: source code, JSON, or a git diff in a code card (set `lang`). "
+    "(3) `url`: an http:// or https:// link card, or an interactive embedded "
+    "mini-browser card when `embed` is true. "
+    "(4) `file`: a session file id or a local file path (.html app, code/text, "
+    "or image/audio/video).",
     {
-        "html": {"type": "string", "description": "The card's HTML."},
-        "title": {"type": "string", "description": "A short title for the card and the dock."},
         "say": {"type": "string", "description": "One short sentence to say aloud."},
+        "html": {"type": "string", "description": "HTML fragment or live <script>/<style> app."},
+        "code": {"type": "string", "description": "Source code, JSON, or git diff to display in a code card."},
+        "lang": {"type": "string", "description": "Optional language or format for `code`, e.g. python, js, diff, json."},
+        "file": {"type": "string", "description": "Session file id or local path to an .html, code/text, or media file."},
+        "url": {"type": "string", "description": "An http:// or https:// URL."},
+        "embed": {"type": "boolean", "default": False,
+                  "description": "When true with `url`, embed as an interactive mini-browser card (web); otherwise a compact link card."},
+        "kind": {"type": "string", "enum": ["html", "web", "link", "code", "image", "audio", "video"],
+                 "description": "Optional explicit card kind hint."},
+        "title": {"type": "string", "description": "Optional short title for the card and the dock."},
         "width": {"type": "string", "enum": ["s", "w"],
-                  "description": "s: the reading column (default); w: the whole panel."},
-        "label": {"type": "string", "description": "Optional short kind, e.g. table, weather, game."},
+                  "description": "s: the reading column; w: the whole panel."},
+        "label": {"type": "string", "description": "Optional short badge, e.g. table, weather, game, app."},
     },
-    ["html", "say"],
+    ["say"],
 )
-_SHOW_LINK = _verb(
-    "show_link",
-    "Show a web link as a card in the chat. Only http:// or https:// links.",
-    {"url": {"type": "string"}, "title": {"type": "string"},
-     "say": {"type": "string", "description": "One short sentence to say aloud."}},
-    ["url", "say"],
-)
-_SHOW_MEDIA = _verb(
-    "show_media",
-    "Show a file that is in this conversation as a card: an image, an audio "
-    "recording or a video.",
-    {"file": {"type": "string", "description": "The file id from this conversation."},
-     "kind": {"type": "string", "enum": ["image", "audio", "video"]},
-     "title": {"type": "string"},
-     "say": {"type": "string", "description": "One short sentence to say aloud."}},
-    ["file", "kind", "say"],
-)
-
-
-_SHOW_PAGE = _verb(
-    "show_page",
-    "Show a page the hands built on this Mac, in the chat. `file` is an "
-    ".html under ~/heare-work — a relative path there, or an absolute one "
-    "inside it. The page runs in the same sealed frame as a live card: its "
-    "CSS, images and script work; it cannot reach memory, keys or the "
-    "conversation. Use it after the hands have written the page.",
-    {"file": {"type": "string",
-              "description": "An .html under ~/heare-work, e.g. 'my-app/index.html'."},
-     "title": {"type": "string", "description": "A short title for the card and the dock."},
-     "say": {"type": "string", "description": "One short sentence to say aloud."},
-     "width": {"type": "string", "enum": ["s", "w"],
-               "description": "s: the reading column; w: the whole panel (default)."}},
-    ["file", "say"],
-)
-# The hands write here; nothing else is reachable through show_page.
-PAGE_ROOT = "heare-work"
-PAGE_CHARS = 200_000
 
 
 class Timeline:
     """The page's feed.
 
-    It is a Surface (for ``show*``) and an Output (the page is
+    It is a Surface (for ``show``) and an Output (the page is
     a channel, but Screen still speaks the replies; ``say`` here is quiet)."""
 
     name = "page"
@@ -227,30 +228,84 @@ class Timeline:
             if len(html) > PART_HTML:
                 raise ValueError("the card is too long")
             label = str(body.get("label") or "").strip()[:40] or _label(html)
-            message = self._sessions.add(
-                session, "assistant", say or _text(html)[:400], kind="html",
-                html=html, width=width,
-                artifact={"label": label, "title": title or _title(html) or label,
-                          "live": bool(_LIVE.search(html))})
+            message = self._add_html(session, html, say=say, title=title,
+                                     width=width, label=label)
             return self._shown(message)
-        if kind == "link":
+        if kind == "code":
+            code = str(body.get("code") or "")
+            if not code.strip():
+                raise ValueError("nothing to show")
+            if len(code) > PART_HTML:
+                raise ValueError("the card is too long")
+            lang = str(body.get("lang") or "").strip()[:40]
+            label = str(body.get("label") or "").strip()[:40]
+            eff_width = "s" if str(body.get("width") or "") == "s" else "w"
+            message = self._add_code(session, code, say=say, title=title,
+                                     lang=lang, width=eff_width, label=label)
+            return self._shown(message)
+        if kind in ("link", "web"):
             url = str(body.get("url") or "").strip()
             if not re.match(r"^https?://", url, re.IGNORECASE):
                 raise ValueError("only http and https links")
-            message = self._sessions.add(
-                session, "assistant", say or title or url, kind="link", width="s",
-                artifact={"url": url, "title": title or url,
-                          "host": urlparse(url).netloc})
+            label = str(body.get("label") or "").strip()[:40]
+            eff_width = "s" if str(body.get("width") or "") == "s" else "w"
+            message = self._add_url(session, url, embed=(kind == "web"),
+                                    say=say, title=title, width=eff_width, label=label)
             return self._shown(message)
         raw, name = _part_bytes(body)
         meta = self._sessions.store(session, name, raw)
-        message = self._sessions.add(
-            session, "assistant", say or title or meta["name"], kind=kind,
-            width="s" if kind == "audio" else "w",
-            artifact={"file": meta["id"], "name": meta["name"],
-                      "mime": mimetypes.guess_type(name)[0] or "",
-                      "title": title or meta["name"]})
+        message = self._add_media(session, kind, meta["id"], meta["name"],
+                                  mime=mimetypes.guess_type(name)[0] or "",
+                                  say=say, title=title,
+                                  width="s" if kind == "audio" else "w")
         return self._shown(message)
+
+    def _add_html(self, session: str, html: str, *, say: str = "", title: str = "",
+                  width: str = "", label: str = "") -> dict:
+        eff_label = label or _label(html)
+        eff_title = title or _title(html) or eff_label
+        eff_width = width if width in ("s", "w") else (
+            "w" if eff_label in ("table", "weather", "game") else "s")
+        return self._sessions.add(
+            session, "assistant", say or _text(html)[:400], kind="html",
+            html=html, width=eff_width,
+            artifact={"label": eff_label, "title": eff_title,
+                      "live": bool(_LIVE.search(html))})
+
+    def _add_code(self, session: str, code: str, *, say: str = "", title: str = "",
+                  lang: str = "", width: str = "", label: str = "") -> dict:
+        clipped = code[:PAGE_CHARS]
+        eff_label = label or lang or "code"
+        eff_title = title or lang or "code"
+        eff_width = width if width in ("s", "w") else "w"
+        return self._sessions.add(
+            session, "assistant", say or eff_title, kind="code", width=eff_width,
+            artifact={"label": eff_label, "title": eff_title,
+                      "lang": lang, "code": clipped})
+
+    def _add_url(self, session: str, url: str, *, embed: bool = False,
+                 say: str = "", title: str = "", width: str = "", label: str = "") -> dict:
+        host = urlparse(url).netloc
+        if embed:
+            eff_title = title or host or url
+            eff_width = width if width in ("s", "w") else "w"
+            return self._sessions.add(
+                session, "assistant", say or eff_title, kind="web", width=eff_width,
+                artifact={"url": url, "title": eff_title, "host": host,
+                          "label": label or "web"})
+        eff_title = title or url
+        eff_width = width if width in ("s", "w") else "s"
+        return self._sessions.add(
+            session, "assistant", say or eff_title, kind="link", width=eff_width,
+            artifact={"url": url, "title": eff_title, "host": host})
+
+    def _add_media(self, session: str, kind: str, file_id: str, name: str, *,
+                   mime: str = "", say: str = "", title: str = "", width: str = "") -> dict:
+        eff_title = title or name
+        eff_width = width if width in ("s", "w") else ("s" if kind == "audio" else "w")
+        return self._sessions.add(
+            session, "assistant", say or eff_title, kind=kind, width=eff_width,
+            artifact={"file": file_id, "name": name, "mime": mime, "title": eff_title})
 
     @staticmethod
     def _shown(message: dict) -> dict:
@@ -275,82 +330,118 @@ class Timeline:
                 + "\n".join(lines))[:900]
 
     def verbs(self) -> list[tuple[dict, object]]:
-        return [(_SHOW, self._show), (_SHOW_LINK, self._show_link),
-                (_SHOW_MEDIA, self._show_media), (_SHOW_PAGE, self._show_page)]
+        return [(_SHOW, self._show)]
 
     async def _show(self, arguments: dict) -> str:
-        html = clean(str(arguments.get("html", "")))
-        if not html.strip():
-            return _("Nothing to show.")
-        say = str(arguments.get("say", "")).strip()
-        label = str(arguments.get("label", "")).strip() or _label(html)
-        title = str(arguments.get("title", "")).strip() or _title(html) or label
-        width = str(arguments.get("width", "")).strip()
-        if width not in ("s", "w"):
-            width = "w" if label in ("table", "weather", "game") else "s"
-        self._sessions.add(self._sessions.active, "assistant", say or _text(html)[:400],
-                           kind="html", html=html, width=width,
-                           artifact={"label": label, "title": title,
-                                     "live": bool(_LIVE.search(html))})
-        return say or _("It is on the page.")
+        say = str(arguments.get("say") or "").strip()
+        title = str(arguments.get("title") or "").strip()
+        label = str(arguments.get("label") or "").strip()
+        width = str(arguments.get("width") or "").strip()
+        kind_hint = str(arguments.get("kind") or "").strip()
+        session = self._sessions.active
 
-    async def _show_link(self, arguments: dict) -> str:
-        url = str(arguments.get("url", "")).strip()
-        if not re.match(r"^https?://", url, re.IGNORECASE):
-            return _("That link cannot be shown.")
-        title = str(arguments.get("title", "")).strip() or url
-        say = str(arguments.get("say", "")).strip()
-        self._sessions.add(self._sessions.active, "assistant", say or title,
-                           kind="link", width="s",
-                           artifact={"url": url, "title": title,
-                                     "host": urlparse(url).netloc})
-        return say or _("It is on the page.")
+        html_arg = str(arguments.get("html") or "")
+        if html_arg.strip():
+            html = clean(html_arg)
+            if not html.strip():
+                return _("Nothing to show.")
+            self._add_html(session, html[:PAGE_CHARS], say=say, title=title,
+                           width=width, label=label)
+            return say or _("It is on the page.")
 
-    async def _show_media(self, arguments: dict) -> str:
-        file_id = str(arguments.get("file", ""))
-        kind = str(arguments.get("kind", "")).strip()
-        found = self._sessions.stored(self._sessions.active, file_id)
-        if found is None or kind not in ("image", "audio", "video"):
-            return _("That file is not in this conversation.")
-        meta, _path = found
-        title = str(arguments.get("title", "")).strip() or meta["name"]
-        say = str(arguments.get("say", "")).strip()
-        self._sessions.add(self._sessions.active, "assistant", say or title,
-                           kind=kind, width="s" if kind == "audio" else "w",
-                           artifact={"file": file_id, "name": meta["name"],
-                                     "mime": meta.get("mime", ""), "title": title})
-        return say or _("It is on the page.")
+        code_arg = str(arguments.get("code") or "")
+        if code_arg.strip():
+            lang = str(arguments.get("lang") or "").strip()
+            self._add_code(session, code_arg, say=say, title=title,
+                           lang=lang, width=width, label=label)
+            return say or _("It is on the page.")
 
-    async def _show_page(self, arguments: dict) -> str:
-        root = (Path.home() / PAGE_ROOT).resolve()
-        raw = str(arguments.get("file", "")).strip()
-        if not raw:
-            return _("Which page?")
+        url_arg = str(arguments.get("url") or "").strip()
+        if url_arg:
+            if not re.match(r"^https?://", url_arg, re.IGNORECASE):
+                return _("That link cannot be shown.")
+            embed = bool(arguments.get("embed")) or kind_hint == "web"
+            self._add_url(session, url_arg, embed=embed, say=say,
+                          title=title, width=width, label=label)
+            return say or _("It is on the page.")
+
+        file_arg = str(arguments.get("file") or "").strip()
+        if file_arg:
+            return self._show_file(
+                session, file_arg, say=say, title=title, width=width,
+                label=label, kind_hint=kind_hint,
+                lang=str(arguments.get("lang") or "").strip(),
+            )
+
+        return _("Nothing to show.")
+
+    def _show_file(self, session: str, file_arg: str, *, say: str, title: str,
+                   width: str, label: str, kind_hint: str, lang: str) -> str:
+        found = self._sessions.stored(session, file_arg)
+        if found is not None:
+            meta, _path = found
+            mime = str(meta.get("mime") or mimetypes.guess_type(meta["name"])[0] or "")
+            media_kind = _infer_media_kind(kind_hint, mime, meta.get("kind", ""), meta["name"])
+            if media_kind is None:
+                return _("That file cannot be shown.")
+            self._add_media(session, media_kind, file_arg, meta["name"],
+                            mime=mime, say=say, title=title, width=width)
+            return say or _("It is on the page.")
+
+        if restricted(file_arg):
+            return _("That file cannot be shown.")
         try:
-            path = Path(raw).expanduser()
-            path = (path if path.is_absolute() else root / path).resolve()
-            path.relative_to(root)
-        except (OSError, ValueError):
-            return _("That page is not under ~/heare-work.")
-        if not path.is_file():
-            return _("I cannot find that page.")
-        if path.suffix.lower() not in (".html", ".htm"):
-            return _("Only an HTML page can be shown.")
-        try:
-            html = path.read_text(encoding="utf-8", errors="replace")
+            path = Path(file_arg).expanduser().resolve()
         except OSError:
-            return _("I cannot read that page.")
-        if not html.strip():
-            return _("The page is empty.")
-        if len(html) > PAGE_CHARS:
-            return _("That page is too big to show.")
-        say = str(arguments.get("say", "")).strip()
-        title = str(arguments.get("title", "")).strip() or path.stem
-        width = str(arguments.get("width", "")).strip()
-        return await self._show({
-            "html": html, "say": say or title, "title": title,
-            "width": width if width in ("s", "w") else "w", "label": "app",
-        })
+            return _("That file cannot be shown.")
+        if restricted(str(path)):
+            return _("That file cannot be shown.")
+        if not path.is_file():
+            return _("That file is not in this conversation.")
+
+        suffix = path.suffix.lower()
+        if suffix in (".html", ".htm"):
+            try:
+                raw_html = path.read_text(encoding="utf-8", errors="replace")[:PAGE_CHARS]
+            except OSError:
+                return _("That file cannot be shown.")
+            html = clean(raw_html)
+            if not html.strip():
+                return _("Nothing to show.")
+            self._add_html(session, html, say=say, title=title or path.stem,
+                           width=width if width in ("s", "w") else "w",
+                           label=label or "app")
+            return say or _("It is on the page.")
+
+        media_kind = _MEDIA_EXTS.get(suffix)
+        if media_kind is not None:
+            try:
+                with path.open("rb") as handle:
+                    raw = handle.read(PART_BYTES + 1)
+            except OSError:
+                return _("That file cannot be shown.")
+            if not raw or len(raw) > PART_BYTES:
+                return _("That file cannot be shown.")
+            meta = self._sessions.store(session, path.name, raw)
+            mime = mimetypes.guess_type(path.name)[0] or _MEDIA_MIMES.get(suffix, "")
+            self._add_media(session, media_kind, meta["id"], meta["name"],
+                            mime=mime, say=say, title=title, width=width)
+            return say or _("It is on the page.")
+
+        try:
+            with path.open("rb") as handle:
+                raw_bytes = handle.read(PAGE_CHARS * 4)
+        except OSError:
+            return _("That file cannot be shown.")
+        if b"\x00" in raw_bytes:
+            return _("That file cannot be shown.")
+        code_text = raw_bytes.decode("utf-8", errors="replace")[:PAGE_CHARS]
+        if not code_text.strip():
+            return _("Nothing to show.")
+        eff_lang = lang or suffix.lstrip(".")
+        self._add_code(session, code_text, say=say, title=title or path.name,
+                       lang=eff_lang, width=width, label=label)
+        return say or _("It is on the page.")
 
     async def say(self, pieces: AsyncIterator[str]) -> str:
         async for piece in pieces:

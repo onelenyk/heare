@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 14:08+0200\n"
+"POT-Creation-Date: 2026-12-14 16:52+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -862,28 +862,10 @@ msgstr ""
 msgid "That link cannot be shown."
 msgstr ""
 
+msgid "That file cannot be shown."
+msgstr ""
+
 msgid "That file is not in this conversation."
-msgstr ""
-
-msgid "Which page?"
-msgstr ""
-
-msgid "That page is not under ~/heare-work."
-msgstr ""
-
-msgid "I cannot find that page."
-msgstr ""
-
-msgid "Only an HTML page can be shown."
-msgstr ""
-
-msgid "I cannot read that page."
-msgstr ""
-
-msgid "The page is empty."
-msgstr ""
-
-msgid "That page is too big to show."
 msgstr ""
 
 msgid "could not ask about a new version"
@@ -987,6 +969,9 @@ msgstr ""
 msgid "Link"
 msgstr ""
 
+msgid "full screen"
+msgstr ""
+
 msgid "Photo"
 msgstr ""
 
@@ -1012,9 +997,6 @@ msgid "Allow"
 msgstr ""
 
 msgid "Not now"
-msgstr ""
-
-msgid "full screen"
 msgstr ""
 
 msgid "Pin"
@@ -2209,6 +2191,9 @@ msgid "Message"
 msgstr ""
 
 msgid "could not pin"
+msgstr ""
+
+msgid "Web"
 msgstr ""
 
 msgid "Pinned"
@@ -3815,5 +3800,26 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "merge"
+#~ msgstr ""
+
+#~ msgid "Which page?"
+#~ msgstr ""
+
+#~ msgid "That page is not under ~/heare-work."
+#~ msgstr ""
+
+#~ msgid "I cannot find that page."
+#~ msgstr ""
+
+#~ msgid "Only an HTML page can be shown."
+#~ msgstr ""
+
+#~ msgid "I cannot read that page."
+#~ msgstr ""
+
+#~ msgid "The page is empty."
+#~ msgstr ""
+
+#~ msgid "That page is too big to show."
 #~ msgstr ""
 

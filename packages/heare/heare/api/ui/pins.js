@@ -51,6 +51,8 @@ export const PIN_TICO = {
   game: `<svg class="tico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3 21 8v8l-9 5-9-5V8Z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>`,
   text: `<svg class="tico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14M5 10h14M5 14h9M5 18h6"/></svg>`,
 };
+PIN_TICO.web = PIN_TICO.link;
+PIN_TICO.code = PIN_TICO.text;
 function pinImage(p) {
   if (p.kind !== "image" && !(p.artifact && /^image\//.test(String(p.artifact.mime || "")))) return "";
   if (p.src) return p.src;
@@ -176,7 +178,8 @@ export async function loadPins() {
 const KIND_LABEL = {
   weather: () => tr("Weather"), table: () => tr("Table"), game: () => tr("3D"),
   image: () => tr("Photo"), audio: () => tr("Audio"), video: () => tr("Video"),
-  link: () => tr("Link"), html: () => tr("Card"), card: () => tr("Card"),
+  link: () => tr("Link"), web: () => tr("Web"), code: () => tr("Code"),
+  html: () => tr("Card"), card: () => tr("Card"),
 };
 const kindLabel = kind => (KIND_LABEL[kind] ? KIND_LABEL[kind]() : tr("Message"));
 export function previewShow(p, chip) {

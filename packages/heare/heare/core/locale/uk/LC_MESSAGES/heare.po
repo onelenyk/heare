@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 14:08+0200\n"
+"POT-Creation-Date: 2026-12-14 16:52+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -862,29 +862,11 @@ msgstr "Це вже на сторінці."
 msgid "That link cannot be shown."
 msgstr "Це посилання не можна показати."
 
+msgid "That file cannot be shown."
+msgstr "Цей файл не можна показати."
+
 msgid "That file is not in this conversation."
 msgstr "Цього файлу немає в цій розмові."
-
-msgid "Which page?"
-msgstr "Яку сторінку?"
-
-msgid "That page is not under ~/heare-work."
-msgstr "Ця сторінка не в ~/heare-work."
-
-msgid "I cannot find that page."
-msgstr "Не знайшов такої сторінки."
-
-msgid "Only an HTML page can be shown."
-msgstr "Показати можна лише HTML-сторінку."
-
-msgid "I cannot read that page."
-msgstr "Не можу прочитати цю сторінку."
-
-msgid "The page is empty."
-msgstr "Сторінка порожня."
-
-msgid "That page is too big to show."
-msgstr "Ця сторінка завелика, щоб її показати."
 
 msgid "could not ask about a new version"
 msgstr "не вдалося спитати про нову версію"
@@ -987,6 +969,9 @@ msgstr "Відео"
 msgid "Link"
 msgstr "Посилання"
 
+msgid "full screen"
+msgstr "на весь екран"
+
 msgid "Photo"
 msgstr "Фото"
 
@@ -1013,9 +998,6 @@ msgstr "Дозволити"
 
 msgid "Not now"
 msgstr "Не зараз"
-
-msgid "full screen"
-msgstr "на весь екран"
 
 msgid "Pin"
 msgstr "Закріпити"
@@ -2219,6 +2201,9 @@ msgstr "Повідомлення"
 
 msgid "could not pin"
 msgstr "не вдалося закріпити"
+
+msgid "Web"
+msgstr "Веб"
 
 msgid "Pinned"
 msgstr "Закріплене"
@@ -3819,4 +3804,25 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 
 #~ msgid "merge"
 #~ msgstr "злиття"
+
+#~ msgid "Which page?"
+#~ msgstr "Яку сторінку?"
+
+#~ msgid "That page is not under ~/heare-work."
+#~ msgstr "Ця сторінка не в ~/heare-work."
+
+#~ msgid "I cannot find that page."
+#~ msgstr "Не знайшов такої сторінки."
+
+#~ msgid "Only an HTML page can be shown."
+#~ msgstr "Показати можна лише HTML-сторінку."
+
+#~ msgid "I cannot read that page."
+#~ msgstr "Не можу прочитати цю сторінку."
+
+#~ msgid "The page is empty."
+#~ msgstr "Сторінка порожня."
+
+#~ msgid "That page is too big to show."
+#~ msgstr "Ця сторінка завелика, щоб її показати."
 

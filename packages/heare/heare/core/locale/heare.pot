@@ -846,28 +846,10 @@ msgstr ""
 msgid "That link cannot be shown."
 msgstr ""
 
+msgid "That file cannot be shown."
+msgstr ""
+
 msgid "That file is not in this conversation."
-msgstr ""
-
-msgid "Which page?"
-msgstr ""
-
-msgid "That page is not under ~/heare-work."
-msgstr ""
-
-msgid "I cannot find that page."
-msgstr ""
-
-msgid "Only an HTML page can be shown."
-msgstr ""
-
-msgid "I cannot read that page."
-msgstr ""
-
-msgid "The page is empty."
-msgstr ""
-
-msgid "That page is too big to show."
 msgstr ""
 
 msgid "could not ask about a new version"
@@ -971,6 +953,9 @@ msgstr ""
 msgid "Link"
 msgstr ""
 
+msgid "full screen"
+msgstr ""
+
 msgid "Photo"
 msgstr ""
 
@@ -996,9 +981,6 @@ msgid "Allow"
 msgstr ""
 
 msgid "Not now"
-msgstr ""
-
-msgid "full screen"
 msgstr ""
 
 msgid "Pin"
@@ -2193,6 +2175,9 @@ msgid "Message"
 msgstr ""
 
 msgid "could not pin"
+msgstr ""
+
+msgid "Web"
 msgstr ""
 
 msgid "Pinned"

@@ -412,7 +412,7 @@ body.compact-work .worklog-body { gap:2px; }
 @keyframes flash { 0% { background-color:rgba(157,124,255,.16); } 100% { background-color:transparent; } }
 .msg .artifact, .msg .ask { margin-top:8px; }
 .msg .artifact + .artifact { margin-top:8px; }
-.widebtn { width:20px; height:20px; flex:none; display:grid; place-content:center; border:0; border-radius:5px; background:transparent; color:var(--soft); font-size:12px; padding:0; }
+.widebtn { width:20px; height:20px; flex:none; display:grid; place-content:center; border:0; border-radius:5px; background:transparent; color:var(--soft); font-size:12px; padding:0; text-decoration:none; }
 .widebtn:hover { color:var(--accent); background:var(--card-2); }
 .msg.wide { width:calc(100% + var(--wing-l, 0px) + var(--wing, 0px)); max-width:none; margin-left:calc(-1 * var(--wing-l, 0px)); }
 .msg.wide .content { width:100%; }
@@ -425,6 +425,13 @@ body.compact-work .worklog-body { gap:2px; }
 .art-body { padding:14px 16px 16px; }
 .art-body.livebody { padding:0; }
 .liveframe { display:block; width:100%; border:0; background:transparent; height:80px; min-height:40px; }
+.liveframe.webframe { height:460px; min-height:260px; background:#fff; }
+.art-body.codebody { max-height:460px; overflow:auto; padding:0; }
+.art-body pre.codeview { margin:0; border:0; border-radius:0; background:var(--bg); padding:12px 14px; font:12.5px/1.5 var(--mono); white-space:pre; overflow-x:auto; }
+.codeview .diff-add, .codeview .diff-del, .codeview .diff-hunk { display:inline-block; min-width:100%; }
+.codeview .diff-add { color:#8ee6a8; background:rgba(92,214,154,.08); }
+.codeview .diff-del { color:#ff9aa2; background:rgba(255,120,130,.08); }
+.codeview .diff-hunk { color:#c9b8ff; }
 .art-body p { margin:0 0 8px; font-size:13.5px; line-height:1.6; }
 .art-body p:last-child { margin-bottom:0; }
 .art-body h2, .art-body h3 { margin:0 0 8px; }
@@ -868,6 +875,7 @@ body.compact-work .worklog-body { gap:2px; }
 .livefull-bar button { margin-left:auto; width:30px; height:30px; display:grid; place-content:center; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--soft); font-size:18px; line-height:1; }
 .livefull-bar button:hover { color:var(--ink); border-color:var(--accent); }
 #livefull-frame { flex:1; width:100%; min-height:0; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+#livefull-frame[src] { background:#fff; }
 
 /* ── toast ── */
 #toast { position:fixed; left:50%; bottom:84px; z-index:60; transform:translateX(-50%) translateY(10px); padding:8px 14px; border:1px solid var(--line); border-radius:999px; background:var(--card-2); color:var(--ink); font-size:11.5px; opacity:0; pointer-events:none; transition:opacity .16s, transform .16s; white-space:nowrap; }

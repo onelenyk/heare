@@ -61,46 +61,183 @@ def test_show_keeps_the_script_so_the_page_can_run_the_app(tmp_path):
     assert row["artifact"]["live"] is True
 
 
-def test_show_page_reads_only_a_page_under_the_work_root(tmp_path, monkeypatch):
+def test_verbs_exposes_only_unified_show(tmp_path):
+    sessions = Sessions(tmp_path / "s")
+    sessions.new()
+    timeline = Timeline(sessions)
+    verbs = timeline.verbs()
+    assert len(verbs) == 1
+    schema, fn = verbs[0]
+    assert schema["function"]["name"] == "show"
+    assert fn == timeline._show
+    props = schema["function"]["parameters"]["properties"]
+    for key in ("say", "html", "code", "lang", "file", "url", "embed", "kind", "title", "width", "label"):
+        assert key in props
+
+
+def test_show_code_diff_and_python(tmp_path):
     import asyncio
 
-    monkeypatch.setenv("HOME", str(tmp_path))
-    work = tmp_path / "heare-work"
-    work.mkdir()
-    (work / "app.html").write_text(
+    sessions = Sessions(tmp_path / "s")
+    session = sessions.new()
+    timeline = Timeline(sessions)
+
+    said_diff = asyncio.run(timeline._show({
+        "code": "--- a/app.py\n+++ b/app.py\n-old\n+new\n",
+        "lang": "diff",
+        "title": "app.py diff",
+        "say": "Ось див.",
+    }))
+    said_py = asyncio.run(timeline._show({
+        "code": "def hello():\n    return 'hi'\n",
+        "lang": "python",
+        "say": "Ось код.",
+    }))
+    rows = sessions.read(session)
+    assert said_diff == "Ось див."
+    assert said_py == "Ось код."
+    assert rows[0]["kind"] == "code" and rows[0]["width"] == "w"
+    assert rows[0]["artifact"] == {
+        "label": "diff", "title": "app.py diff", "lang": "diff",
+        "code": "--- a/app.py\n+++ b/app.py\n-old\n+new\n",
+    }
+    assert rows[1]["kind"] == "code" and rows[1]["width"] == "w"
+    assert rows[1]["artifact"] == {
+        "label": "python", "title": "python", "lang": "python",
+        "code": "def hello():\n    return 'hi'\n",
+    }
+    ctx = timeline.context()
+    assert rows[0]["id"] in ctx and "[diff]" in ctx
+    assert rows[1]["id"] in ctx and "[python]" in ctx
+
+
+def test_show_url_link_and_embed_web(tmp_path):
+    import asyncio
+
+    sessions = Sessions(tmp_path / "s")
+    session = sessions.new()
+    timeline = Timeline(sessions)
+
+    err = asyncio.run(timeline._show({"url": "javascript:x", "say": "x"}))
+    assert err
+    assert sessions.read(session) == []
+
+    said_link = asyncio.run(timeline._show({"url": "https://example.com/a", "say": "Лінк."}))
+    said_web = asyncio.run(timeline._show({
+        "url": "https://example.com/app", "embed": True, "title": "Example", "say": "Веб.",
+    }))
+    rows = sessions.read(session)
+    assert said_link == "Лінк."
+    assert rows[0]["kind"] == "link" and rows[0]["width"] == "s"
+    assert rows[0]["artifact"] == {
+        "url": "https://example.com/a", "title": "https://example.com/a", "host": "example.com",
+    }
+    assert said_web == "Веб."
+    assert rows[1]["kind"] == "web" and rows[1]["width"] == "w"
+    assert rows[1]["artifact"] == {
+        "url": "https://example.com/app", "title": "Example", "host": "example.com", "label": "web",
+    }
+    ctx = timeline.context()
+    assert "[link]" in ctx and "[web]" in ctx
+
+
+def test_show_file_session_id_and_local_files(tmp_path):
+    import asyncio
+
+    sessions = Sessions(tmp_path / "s")
+    session = sessions.new()
+    timeline = Timeline(sessions)
+
+    # 1. Session file_id
+    raw_audio = b"ID3" + b"\x00" * 8
+    stored = sessions.store(session, "voice.mp3", raw_audio)
+    said_audio = asyncio.run(timeline._show({"file": stored["id"], "say": "Аудіо."}))
+    assert said_audio == "Аудіо."
+
+    # Missing session file_id
+    missing = asyncio.run(timeline._show({"file": "0" * 32, "kind": "image", "say": "x"}))
+    assert missing
+
+    # 2. Local .html outside heare-work
+    html_file = tmp_path / "external" / "widget.html"
+    html_file.parent.mkdir()
+    html_file.write_text(
         "<!doctype html><html><head><style>#x{color:#fff}</style></head>"
         "<body><h3>App</h3><p id='x'>no</p>"
         "<script>document.getElementById('x').textContent='ran'</script></body></html>",
-        encoding="utf-8")
-    sessions = Sessions(tmp_path / "s")
-    session = sessions.new()
-    timeline = Timeline(sessions)
-    assert asyncio.run(timeline._show_page({"file": "app.html", "say": "Ось."})) == "Ось."
-    row = sessions.read(session)[0]
-    assert row["kind"] == "html" and "<script>" in row["html"] and "<style>" in row["html"]
-    assert row["artifact"]["label"] == "app" and row["width"] == "w"
-    # nothing outside the work root, and nothing that is not a page
-    (tmp_path / "secret.html").write_text("<p>x</p>", encoding="utf-8")
-    before = len(sessions.read(session))
-    assert asyncio.run(timeline._show_page({"file": "../secret.html", "say": "x"}))
-    assert asyncio.run(timeline._show_page({"file": str(tmp_path / "secret.html"), "say": "x"}))
-    (work / "notes.txt").write_text("x", encoding="utf-8")
-    assert asyncio.run(timeline._show_page({"file": "notes.txt", "say": "x"}))
-    assert len(sessions.read(session)) == before
+        encoding="utf-8",
+    )
+    said_html = asyncio.run(timeline._show({"file": str(html_file), "say": "Ось."}))
+    assert said_html == "Ось."
+
+    # 3. Local .py -> code
+    py_file = tmp_path / "script.py"
+    py_file.write_text("print('hello')\n", encoding="utf-8")
+    said_py = asyncio.run(timeline._show({"file": str(py_file), "say": "Скрипт."}))
+    assert said_py == "Скрипт."
+
+    # 4. Local .png -> image stored in session
+    png_file = tmp_path / "pic.png"
+    raw_png = b"\x89PNG\r\n\x1a\n" + b"x" * 8
+    png_file.write_bytes(raw_png)
+    said_png = asyncio.run(timeline._show({"file": str(png_file), "say": "Картинка."}))
+    assert said_png == "Картинка."
+
+    rows = sessions.read(session)
+    assert len(rows) == 4
+    assert rows[0]["kind"] == "audio" and rows[0]["width"] == "s"
+    assert rows[0]["artifact"]["file"] == stored["id"]
+    assert rows[1]["kind"] == "html" and rows[1]["width"] == "w"
+    assert rows[1]["artifact"]["label"] == "app"
+    assert "<script>" in rows[1]["html"] and "<style>" in rows[1]["html"]
+    assert rows[2]["kind"] == "code" and rows[2]["width"] == "w"
+    assert rows[2]["artifact"]["lang"] == "py"
+    assert rows[2]["artifact"]["title"] == "script.py"
+    assert "print('hello')" in rows[2]["artifact"]["code"]
+    assert rows[3]["kind"] == "image" and rows[3]["width"] == "w"
+    assert rows[3]["artifact"]["mime"] == "image/png"
+    meta, stored_path = sessions.stored(session, rows[3]["artifact"]["file"])
+    assert meta["name"] == "pic.png" and stored_path.read_bytes() == raw_png
 
 
-def test_show_link_and_media_are_checked(tmp_path):
+def test_show_file_refuses_restricted_paths(tmp_path, monkeypatch):
     import asyncio
 
+    monkeypatch.setenv("HOME", str(tmp_path))
+    ssh_dir = tmp_path / ".ssh"
+    ssh_dir.mkdir()
+    (ssh_dir / "id_rsa").write_text("PRIVATE", encoding="utf-8")
+    env_file = tmp_path / ".env"
+    env_file.write_text("SECRET=123", encoding="utf-8")
+
     sessions = Sessions(tmp_path / "s")
     session = sessions.new()
     timeline = Timeline(sessions)
-    assert asyncio.run(timeline._show_link({"url": "javascript:x", "say": "x"}))
+
+    res1 = asyncio.run(timeline._show({"file": "~/.ssh/id_rsa", "say": "x"}))
+    res2 = asyncio.run(timeline._show({"file": str(env_file), "say": "x"}))
+    res3 = asyncio.run(timeline._show({"file": ".env", "say": "x"}))
+    assert res1 == res2 == res3
+    assert res1 in ("That file cannot be shown.", "Цей файл не можна показати.")
     assert sessions.read(session) == []
-    asyncio.run(timeline._show_link({"url": "https://example.com/a", "say": "Лінк."}))
-    assert sessions.read(session)[0]["kind"] == "link"
-    assert asyncio.run(timeline._show_media({"file": "0" * 32, "kind": "image", "say": "x"}))
-    assert len(sessions.read(session)) == 1
+
+
+def test_from_part_supports_code_and_web(tmp_path):
+    sessions = Sessions(tmp_path / "s")
+    session = sessions.new()
+    timeline = Timeline(sessions)
+
+    shown_code = timeline.from_part({
+        "kind": "code", "code": "{\"ok\": true}", "lang": "json", "say": "Ось JSON.",
+    })
+    shown_web = timeline.from_part({
+        "kind": "web", "url": "https://example.com/page", "title": "Page", "say": "Веб.",
+    })
+    rows = sessions.read(session)
+    assert shown_code["shown"] == rows[0]["id"]
+    assert rows[0]["kind"] == "code" and rows[0]["artifact"]["lang"] == "json"
+    assert shown_web["shown"] == rows[1]["id"]
+    assert rows[1]["kind"] == "web" and rows[1]["artifact"]["label"] == "web"
 
 
 def test_a_part_s_card_is_a_message_the_page_draws(tmp_path):

@@ -59,9 +59,11 @@ document.addEventListener("click", ev => {
 });
 
 document.addEventListener("click", ev => {
-  const button = ev.target.closest("[data-copy]");
+  const button = ev.target.closest("[data-copy], [data-copy-code]");
   if (!button) return;
-  const code = button.closest(".md-codebox")?.querySelector("code");
+  const code = button.hasAttribute("data-copy-code")
+    ? button.closest(".artifact")?.querySelector(".codeview code")
+    : button.closest(".md-codebox")?.querySelector("code");
   if (!code) return;
   const text = code.textContent || "";
   const done = () => {
@@ -324,6 +326,42 @@ function linkCard(a) {
     `<span class="lmain"><span class="ltitle">${escapeHtml(title)}</span><span class="lurl">${escapeHtml(host)}</span></span>` +
     `<span class="larr">↗</span></a></div>`;
 }
+function safeHref(url) {
+  return /^\s*(javascript|data|vbscript):/i.test(String(url || "")) ? "#" : String(url || "");
+}
+function webCard(m, a) {
+  const rawUrl = String(a.url || "");
+  const url = safeHref(rawUrl);
+  const host = a.host || (() => { try { return new URL(rawUrl).hostname; } catch { return ""; } })();
+  const title = a.title || m.title || "";
+  const heading = title && host && title !== host ? `${title} · ${host}` : (host || title || rawUrl);
+  const badge = a.label ? labelOf(a) : "WEB";
+  return `<div class="artifact"><div class="art-head"><span>${escapeHtml(badge)}</span>` +
+    `<b>${escapeHtml(heading)}</b><span class="spacer"></span>` +
+    `<button type="button" class="widebtn" data-web-reload title="Reload" aria-label="Reload">↻</button>` +
+    `<a class="widebtn" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="${tr("Open")}" aria-label="${tr("Open")}">↗</a>` +
+    `<button type="button" class="widebtn" data-live-full title="${tr("full screen")}" aria-label="${tr("full screen")}">⤢</button></div>` +
+    `<div class="art-body livebody"><iframe class="liveframe webframe" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" ` +
+    `src="${escapeHtml(url)}" title="${escapeHtml(title || rawUrl)}" loading="lazy"></iframe></div></div>`;
+}
+function codeCard(m, a) {
+  const code = String(a.code || m.text || "");
+  const lang = String(a.lang || a.label || "code").trim() || "code";
+  const title = a.title || m.title || "code";
+  const bodyHtml = lang.toLowerCase() === "diff"
+    ? code.split("\n").map(line => {
+      const esc = escapeHtml(line);
+      if (line.startsWith("+") && !line.startsWith("+++")) return `<span class="diff-add">${esc}</span>`;
+      if (line.startsWith("-") && !line.startsWith("---")) return `<span class="diff-del">${esc}</span>`;
+      if (line.startsWith("@@")) return `<span class="diff-hunk">${esc}</span>`;
+      return esc;
+    }).join("\n")
+    : escapeHtml(code);
+  return `<div class="artifact"><div class="art-head"><span>${escapeHtml(lang.toUpperCase())}</span>` +
+    `<b>${escapeHtml(title)}</b><span class="spacer"></span>` +
+    `<button type="button" class="md-copy" data-copy-code>${tr("Copy")}</button></div>` +
+    `<div class="art-body codebody"><pre class="codeview"><code>${bodyHtml}</code></pre></div></div>`;
+}
 function imageCard(m, file) {
   const a = m.artifact || {};
   return `<figure class="artifact photo">${artHead(tr("Photo"), m.title || a.title || a.name || "")}` +
@@ -349,6 +387,8 @@ export function renderContent(m) {
       `<button type="button" class="btn" data-ask="no">${tr("Not now")}</button></div></div>`;
   }
   if (m.kind === "link" && a.url) return lead + linkCard(a);
+  if (m.kind === "web" && a.url) return lead + webCard(m, a);
+  if (m.kind === "code") return lead + codeCard(m, a);
   if (m.kind === "image" && file) return lead + imageCard(m, file);
   if (m.kind === "audio" && file) return lead + audioCard(m, file);
   if (m.kind === "video" && file) return lead + videoCard(m, file);

@@ -287,8 +287,11 @@ def test_a_live_widget_cannot_read_memory_or_say():
     assert {"system", "state", "tasks"} <= set(re.findall(r"[a-z]+", may))
     bridge = SCRIPT.split("const BRIDGE = `", 1)[1].split("<\\/script>`", 1)[0]
     assert "say" not in bridge
-    assert 'sandbox="allow-scripts"' in SCRIPT
-    assert "allow-same-origin" not in SCRIPT
+    html_render = SCRIPT.split('if (m.kind === "html")')[1].split('if (m.who === "me")')[0]
+    assert 'sandbox="allow-scripts"' in html_render
+    assert "allow-same-origin" not in html_render
+    assert 'sandbox="allow-scripts"' in PAGE
+    assert "allow-same-origin" not in PAGE
     assert 'heare: "say"' not in SCRIPT and 'm.heare === "say"' not in SCRIPT
 
 
@@ -360,3 +363,30 @@ def test_ui_es_modules_have_valid_local_imports_and_exports():
                 assert imported in target_exports, (
                     f"{js_file.name}: '{imported}' imported from '{rel_path}' is not exported"
                 )
+
+
+def test_web_and_code_cards_are_rendered_styled_and_wired():
+    chat_js = (API / "ui/chat.js").read_text(encoding="utf-8")
+    media_js = (API / "ui/media.js").read_text(encoding="utf-8")
+    pins_js = (API / "ui/pins.js").read_text(encoding="utf-8")
+    demo_js = (API / "ui/demo.js").read_text(encoding="utf-8")
+
+    assert 'if (m.kind === "web" && a.url) return lead + webCard(m, a);' in chat_js
+    assert 'if (m.kind === "code") return lead + codeCard(m, a);' in chat_js
+    assert 'class="liveframe webframe"' in chat_js
+    assert "data-web-reload" in chat_js and "data-live-full" in chat_js
+    assert "data-copy-code" in chat_js and 'class="codeview"' in chat_js
+    for cls in ("diff-add", "diff-del", "diff-hunk"):
+        assert cls in chat_js and f".codeview .{cls}" in STYLE
+    assert ".liveframe.webframe" in STYLE and ".art-body.codebody" in STYLE
+
+    assert "[data-web-reload]" in media_js and "frame.src = frame.src" in media_js
+    assert 'frame.hasAttribute("src")' in media_js and 'removeAttribute("srcdoc")' in media_js
+    assert 'removeAttribute("src")' in media_js
+
+    assert "PIN_TICO.web = PIN_TICO.link;" in pins_js
+    assert "PIN_TICO.code = PIN_TICO.text;" in pins_js
+    assert 'web: () => tr("Web")' in pins_js and 'code: () => tr("Code")' in pins_js
+
+    assert "show_link" not in demo_js and "show_media" not in demo_js
+    assert 'name: "show"' in demo_js

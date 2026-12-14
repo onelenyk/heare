@@ -27,7 +27,10 @@ for (const type of ["play", "pause", "ended"]) {
 }
 export function liveFullClose() {
   $("livefull").hidden = true;
-  $("livefull-frame").srcdoc = "";
+  const liveFrame = $("livefull-frame");
+  liveFrame.removeAttribute("src");
+  liveFrame.srcdoc = "";
+  liveFrame.setAttribute("sandbox", "allow-scripts");
   document.body.classList.remove("livefull-open");
 }
 $("livefull-close").onclick = liveFullClose;
@@ -43,13 +46,28 @@ $("flow").addEventListener("click", ev => {
     dockMeasure();
     return;
   }
+  const reload = ev.target.closest("[data-web-reload]");
+  if (reload) {
+    const frame = reload.closest(".artifact")?.querySelector(".webframe");
+    if (frame) frame.src = frame.src;
+    return;
+  }
   const full = ev.target.closest("[data-live-full]");
   if (full) {
     const card = full.closest(".artifact"), frame = card && card.querySelector(".liveframe");
     if (frame) {
       const title = card.querySelector(".art-head b");
       $("livefull-title").textContent = title ? title.textContent : "";
-      $("livefull-frame").srcdoc = frame.srcdoc;
+      const liveFrame = $("livefull-frame");
+      if (frame.hasAttribute("src")) {
+        liveFrame.setAttribute("sandbox", frame.getAttribute("sandbox") || "allow-scripts allow-same-origin allow-forms allow-popups");
+        liveFrame.removeAttribute("srcdoc");
+        liveFrame.src = frame.getAttribute("src") || frame.src;
+      } else {
+        liveFrame.setAttribute("sandbox", "allow-scripts");
+        liveFrame.removeAttribute("src");
+        liveFrame.srcdoc = frame.srcdoc;
+      }
       $("livefull").hidden = false;
       document.body.classList.add("livefull-open");
     }
