@@ -37,14 +37,11 @@ def test_recall_is_offered_only_with_memory():
 
 
 def test_acknowledging_names_the_verbs_that_only_acknowledge():
-    assert _toolbox().acknowledging() == {
-        "schedule_wakeup", "merge_plans", "merge", "merge_rollback"}
+    assert _toolbox().acknowledging() == {"schedule_wakeup", "merge_plans"}
 
 
-def test_consent_gates_only_merge_not_acknowledging_verbs():
+def test_acknowledging_verbs_do_not_require_consent_gate():
     box = _toolbox()
-    assert box.gate_required("merge") is True
-    assert box.gate_required("merge_rollback") is True
     assert box.gate_required("schedule_wakeup") is False
     assert box.gate_required("merge_plans") is False
 
@@ -548,8 +545,6 @@ def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
     voice = set(box.verbs(toolset="voice"))
     assert {
         "speak",
-        "merge",
-        "merge_rollback",
         "memory",
         "plans",
         "merge_plans",
@@ -572,8 +567,6 @@ def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
     work = set(box.verbs(toolset="work"))
     assert {
         "memory",
-        "merge",
-        "merge_rollback",
         "plans",
         "merge_plans",
         "session_search",

@@ -3046,3 +3046,16 @@ async def test_an_empty_part_log_is_refused(tmp_path):
         assert len(logs.RECENT) == 0
     finally:
         await _close(room, client)
+
+
+def test_exec_skills_allow_within_up_to_300_seconds():
+    from heare.api import skills
+
+    base = {"about": "Run check", "effect": "change",
+            "params": {"type": "object", "properties": {}}}
+    assert skills.checked([{**base, "name": "run", "tier": "exec", "within": 120.0}])[0]["within"] == 120.0
+    assert skills.checked([{**base, "name": "verify", "tier": "exec", "within": 300.0}])[0]["within"] == 300.0
+    assert skills.checked([{**base, "name": "too_long", "tier": "exec", "within": 301.0}]) == []
+    assert skills.checked([{**base, "name": "write_ok", "tier": "write", "within": 30.0}])[0]["within"] == 30.0
+    assert skills.checked([{**base, "name": "write_long", "tier": "write", "within": 31.0}]) == []
+    assert skills.checked([{**base, "name": "read_long", "tier": "read", "within": 31.0}]) == []

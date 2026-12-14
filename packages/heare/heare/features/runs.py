@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 _ROLES = {
     "work": N_("work"),
     "research": N_("research"),
-    "merge": N_("merge"),
 }
 _STATES = {
     "queued": N_("queued"),

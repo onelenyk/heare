@@ -321,18 +321,8 @@ async def test_brain_wires_delegator_toolbox_and_stop_runs(tmp_path: Path, monke
         assert msg.startswith("Started background research task")
         await asyncio.wait_for(gate.wait(), timeout=2.0)
 
-        loop_stopped = 0
-
-        async def fake_loops_stop_all() -> int:
-            nonlocal loop_stopped
-            loop_stopped += 1
-            return 2
-
-        monkeypatch.setattr(brain.loops, "stop_all", fake_loops_stop_all)
-
         stopped = await brain.core.stop_runs()
-        assert stopped == 3
-        assert loop_stopped == 1
+        assert stopped == 1
         assert brain._delegator._tasks == {}
     finally:
         brain.memory.close()

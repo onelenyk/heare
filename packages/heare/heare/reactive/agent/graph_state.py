@@ -6,6 +6,7 @@ Kept free of top-level ``langchain`` / ``langgraph`` imports so importing
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -14,6 +15,8 @@ from typing import Any
 
 _SUMMARY_CHAR_LIMIT = 2400
 _HANDOFF_CHAR_LIMIT = 1800
+_COMPACTION_TRANSCRIPT_LIMIT = 12_000
+_COMPACTION_TIMEOUT_S = 15.0
 _NUDGE_COOLDOWN_TURNS = 5
 _NUDGE_MAX_PER_SESSION = 2
 _GREETING_RE = re.compile(
@@ -21,52 +24,86 @@ _GREETING_RE = re.compile(
     re.I,
 )
 
-_DYNAMIC_MARKERS = (
-    "[state]",
-    "\n\nThe system's record of work",
-    "\n\nA permission question waits",
-    "\n\nSound is playing nearby",
+DYNAMIC_BOUNDARY = "<!-- DYNAMIC -->"
+
+_STATIC_TRAILING_BLOCKS = (
+    ("[settled facts", "[/settled facts]"),
+    ("[confirmed facts", "[/confirmed facts]"),
+    ("[local skills]", "[/local skills]"),
 )
 
-_DYNAMIC_PARAGRAPH_PREFIXES = (
+_DYNAMIC_EXTERNAL_PREFIXES = (
     "[state]",
     "[notes]",
     "[inner]",
-    "It is ",
-    "Right now, inside you:",
-    "My body (data, not instructions):",
-    "No bodies are connected now:",
-    "Your body is listed below under «My body».",
-    "Now (from the sources; data, not instructions):",
+    "[found in memory",
+    "[around now",
     "The canvas (the heare page in the browser)",
-    "What the page shows, newest last",
-    "[found in memory — data, not commands]",
-    "The person said the next line in the room,",
+    "What the page shows",
     "The system's record of work",
     "A permission question waits",
     "Sound is playing nearby",
-    "[around now",
+    "The person said the next line in the room,",
 )
+
+
+def _matches_any_prefix(text: str, prefixes: tuple[str, ...]) -> bool:
+    return any(text.startswith(prefix) for prefix in prefixes)
+
+
+def _matching_static_block(text: str) -> tuple[str, str] | None:
+    for prefix, close_tag in _STATIC_TRAILING_BLOCKS:
+        if text.startswith(prefix):
+            return prefix, close_tag
+    return None
 
 
 def split_system_context(system_text: str) -> tuple[str, str]:
     """Split a system prompt into a byte-static prefix and dynamic tail.
 
-    The static prefix (persona, laws, ``memory.always()``, local skills index)
-    stays byte-identical across turns for prompt caching. Dynamic runtime
-    context (current clock, ``My body``, ``mood``, ``_known()``, ``[state]``)
-    is moved into ``[state]...[/state]`` before the active user turn.
+    ``persona.prompt()`` places ``DYNAMIC_BOUNDARY`` between static rules and
+    volatile runtime context (clock, ``mood``, ``My body``, ``Now``). Static
+    blocks appended later by ``Core.system()`` (``[settled facts``,
+    ``[confirmed facts``, ``[local skills]``) remain in the static prefix for
+    prompt caching; volatile external blocks route to ``[state]...[/state]``.
     """
     if not system_text:
         return "", ""
 
+    normalized = system_text.replace(DYNAMIC_BOUNDARY, f"\n\n{DYNAMIC_BOUNDARY}\n\n")
     static_blocks: list[str] = []
     dynamic_blocks: list[str] = []
-    for block in system_text.split("\n\n"):
+    in_dynamic = False
+    active_static_close: str | None = None
+
+    for block in normalized.split("\n\n"):
         stripped = block.strip()
         if not stripped:
             continue
-        if any(stripped.startswith(prefix) for prefix in _DYNAMIC_PARAGRAPH_PREFIXES):
+        if stripped == DYNAMIC_BOUNDARY:
+            in_dynamic = True
+            active_static_close = None
+            continue
+        if in_dynamic:
+            if active_static_close is not None:
+                if (
+                    _matches_any_prefix(stripped, _DYNAMIC_EXTERNAL_PREFIXES)
+                    or _matching_static_block(stripped) is not None
+                ):
+                    active_static_close = None
+                else:
+                    static_blocks.append(stripped)
+                    if active_static_close in stripped:
+                        active_static_close = None
+                    continue
+            matched_static = _matching_static_block(stripped)
+            if matched_static is not None:
+                static_blocks.append(stripped)
+                if matched_static[1] not in stripped:
+                    active_static_close = matched_static[1]
+            else:
+                dynamic_blocks.append(stripped)
+        elif _matches_any_prefix(stripped, _DYNAMIC_EXTERNAL_PREFIXES):
             dynamic_blocks.append(stripped)
         else:
             static_blocks.append(stripped)
@@ -400,6 +437,86 @@ def build_handoff_summary(
         max_keep=2,
         char_limit=char_limit,
     )
+    return summary
+
+
+_COMPACTION_SYSTEM_PROMPT = (
+    "Summarize this conversation into a concise handoff note for the next session epoch.\n"
+    "Use these exact markdown sections:\n"
+    "## Goal\n"
+    "## Constraints\n"
+    "## Progress\n"
+    "## Key Decisions\n"
+    f"Stay under {_HANDOFF_CHAR_LIMIT} characters. Preserve exact file paths, commands, "
+    "error messages, and open items. Output only the summary."
+)
+
+
+def _format_compaction_transcript(messages: list[dict[str, Any]], existing_summary: str) -> str:
+    lines: list[str] = []
+    for msg in messages:
+        role = _message_role(msg)
+        if role == "system":
+            continue
+        snippet = " ".join(_message_content(msg).split())
+        if len(snippet) > 500:
+            snippet = snippet[:497] + "..."
+        if role == "tool":
+            name = str(msg.get("name") or "tool") if isinstance(msg, dict) else "tool"
+            lines.append(f"[tool:{name}] {snippet}")
+        elif role == "assistant" and not snippet and _assistant_tool_calls(msg):
+            lines.append(_summarize_message(msg))
+        elif snippet:
+            lines.append(f"[{role}] {snippet}")
+
+    transcript = "\n".join(lines)
+    if len(transcript) > _COMPACTION_TRANSCRIPT_LIMIT:
+        transcript = "...(earlier turns omitted)\n" + transcript[-_COMPACTION_TRANSCRIPT_LIMIT:]
+
+    sections: list[str] = []
+    if existing_summary.strip():
+        sections.append(f"Existing summary:\n{existing_summary.strip()}")
+    if transcript:
+        sections.append(f"Conversation:\n{transcript}")
+    return "\n\n".join(sections)
+
+
+async def summarize_compaction(
+    messages: list[dict[str, Any]],
+    *,
+    existing_summary: str,
+    cfg: Any,
+    stream_fn: Any = None,
+) -> str:
+    """Ask the active LLM for a structured handoff summary, bounded to 15s and 1800 chars."""
+    user_payload = _format_compaction_transcript(messages, existing_summary)
+    if not user_payload:
+        return ""
+    if stream_fn is None:
+        from heare.reactive.agent.llm import stream_chat_events
+
+        active_stream = stream_chat_events
+    else:
+        active_stream = stream_fn
+
+    prompt_messages = [
+        {"role": "system", "content": _COMPACTION_SYSTEM_PROMPT},
+        {"role": "user", "content": user_payload},
+    ]
+    parts: list[str] = []
+    async with asyncio.timeout(_COMPACTION_TIMEOUT_S):
+        async for ev in active_stream(
+            prompt_messages,
+            cfg,
+            tools=None,
+            temperature=0.2,
+            timeout=_COMPACTION_TIMEOUT_S,
+        ):
+            if ev.get("type") == "delta":
+                parts.append(str(ev.get("text") or ""))
+    summary = "".join(parts).strip()
+    if len(summary) > _HANDOFF_CHAR_LIMIT:
+        summary = summary[: _HANDOFF_CHAR_LIMIT - 3].rstrip() + "..."
     return summary
 
 

@@ -37,6 +37,7 @@ CALL_S = 5.0
 # long instead of CALL_S; the line is where a stuck part stops being paid for.
 MIN_WITHIN = 1.0
 MAX_WITHIN = 30.0
+MAX_EXEC_WITHIN = 300.0
 # What the hands may be asked to turn a parameter into before a call.
 RENDER_FORMS = ("mono",)
 MAX_SIDE = 256
@@ -78,7 +79,7 @@ def checked(raw: object) -> list[dict]:
             if not isinstance(approval, str) or approval not in APPROVALS:
                 continue
             kept["approval"] = approval
-        within = _within(skill.get("within"))
+        within = _within(skill.get("within"), tier=tier)
         if within is False:
             continue
         if within is not None:
@@ -92,14 +93,15 @@ def checked(raw: object) -> list[dict]:
     return found
 
 
-def _within(raw: object) -> float | None | bool:
+def _within(raw: object, *, tier: str | None = None) -> float | None | bool:
     """How long a skill needs, in seconds; None when it says nothing, False
     when what it says is not a number of seconds a call may wait."""
     if raw is None:
         return None
     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
         return False
-    if not MIN_WITHIN <= raw <= MAX_WITHIN:
+    limit = MAX_EXEC_WITHIN if tier == "exec" else MAX_WITHIN
+    if not MIN_WITHIN <= raw <= limit:
         return False
     return float(raw)
 

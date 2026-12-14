@@ -943,3 +943,66 @@ async def test_a_session_yes_is_for_the_exact_detail_only():
     await _answer(room, allowed=False)
     assert (await other)[0] is False
     await room.close()
+
+
+async def test_voice_passes_channel_and_is_urgent_voice_to_model():
+    seen: list[tuple[str, bool]] = []
+
+    class ChannelAwareModel:
+        async def reply(self, messages, verbs, *, channel="", is_urgent_voice=False):
+            seen.append((channel, is_urgent_voice))
+            yield {"type": "delta", "text": "Гаразд."}
+
+    room = await open_room()
+    room.core.model = ChannelAwareModel()
+    room.core.add_output(Page("voice"))
+    try:
+        room.says("Привіт", channel="voice")
+        await room.settled()
+        room.says("Привіт", channel="text")
+        await room.settled()
+        assert seen == [("voice", True), ("text", False)]
+    finally:
+        await room.close()
+
+
+async def test_foreground_turn_ask_action_speaks_prompt_and_resumes_on_yes():
+    class ActionModel:
+        def __init__(self, core: Core) -> None:
+            self.core = core
+            self.allowed: list[bool] = []
+
+        async def reply(self, messages, verbs, *, channel="", is_urgent_voice=False):
+            ok, _why = await self.core.ask_action("run", "echo hi", "exec")
+            self.allowed.append(ok)
+            yield {"type": "delta", "text": "Виконано." if ok else "Скасовано."}
+
+    room = await open_room()
+    model = ActionModel(room.core)
+    room.core.model = model
+    room.core.add_output(Page("voice"))
+    try:
+        room.says("Запусти", channel="voice")
+        await room.until(lambda: room.core.state.permission is not None
+                         and len(room.core.outputs["voice"].said) >= 1)
+        prompt_said = room.core.outputs["voice"].said[-1]
+        assert "run" in prompt_said
+        turn = room.core._turn
+        assert turn is not None and not turn.done()
+
+        room.says("так", channel="voice")
+        await room.settled()
+        assert not turn.cancelled()
+        assert model.allowed == [True]
+        assert room.core.outputs["voice"].said[-1] == "Виконано."
+        assert room.core.state.permission is None
+
+        # Denial ("ні") also resumes the foreground turn cleanly without cancelling it.
+        room.says("Ще раз", channel="voice")
+        await room.until(lambda: room.core.state.permission is not None)
+        room.says("ні", channel="voice")
+        await room.settled()
+        assert model.allowed == [True, False]
+        assert room.core.outputs["voice"].said[-1] == "Скасовано."
+    finally:
+        await room.close()

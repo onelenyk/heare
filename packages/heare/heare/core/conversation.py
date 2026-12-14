@@ -407,8 +407,7 @@ class Core:
         if message.addressed:
             # ``person`` says whose words these are: the engine's own remark
             # comes back as heard, and must not count as the person answering.
-            self.state.emit("heard", text=message.text, channel=message.channel,
-                            person=message.person)
+            self.state.emit("heard", text=message.text, channel=message.channel, person=message.person)
 
         if self._question is not None and self._spoken is not None:
             if self.words.is_halt(message.text, self.names):
@@ -425,12 +424,15 @@ class Core:
                 self.permit(self._permission.id, verdict)
                 await self._keep("user", message.text, message.channel)
                 self.history.append({"role": "user", "content": message.text})
-                # A yes met with silence looks like not being heard.
-                await self._interrupt()
-                self._turn = asyncio.create_task(self._answer(Message(
-                    text=_("Okay.") if verdict else _("Okay, I won't."),
-                    channel=message.channel, reply_on=message.reply_on, verbatim=True,
-                )))
+                if self._turn is None or self._turn.done():
+                    # A yes met with silence looks like not being heard.
+                    await self._interrupt()
+                    self._turn = asyncio.create_task(self._answer(Message(
+                        text=_("Okay.") if verdict else _("Okay, I won't."),
+                        channel=message.channel, reply_on=message.reply_on, verbatim=True,
+                    )))
+                else:
+                    self._refresh()
                 return
         if self.words.is_halt(message.text, self.names):
             await self._halt(message)
@@ -489,20 +491,22 @@ class Core:
         )
         return self.outputs.get(name) or next(iter(self.outputs.values()), None)
 
+    async def _say_verbatim(self, message: Message, out: Output | None = None) -> None:
+        # Part of the conversation the model reads next turn: without «Зупинив.»
+        # in it, it went on describing the work it had just been told to stop.
+        out = out or self._output_for(message)
+        self.history.append({"role": "assistant", "content": message.text})
+        await self._say(out, message.text)
+        said = {"text": message.text, "channel": out.name if out else "", "failed": None,
+                "seconds": 0.0, "first": 0.0, "calls": 0, "looked": 0}
+        await self._keep("assistant", message.text, said["channel"], said)
+        self.state.emit("said", **said)
+
     async def _answer(self, message: Message) -> None:
         out = self._output_for(message)
         try:
             if message.verbatim:
-                # Part of the conversation the model reads next turn:
-                # without «Зупинив.» in it, it went on describing the
-                # work it had just been told to stop.
-                self.history.append({"role": "assistant", "content": message.text})
-                await self._say(out, message.text)
-                said = {"text": message.text, "channel": out.name if out else "",
-                        "failed": None, "seconds": 0.0, "first": 0.0,
-                        "calls": 0, "looked": 0}
-                await self._keep("assistant", message.text, said["channel"], said)
-                self.state.emit("said", **said)
+                await self._say_verbatim(message, out)
                 return
             await self._exchange(message, out)
         except Exception:
@@ -510,8 +514,7 @@ class Core:
             logger.exception("the turn could not be completed")
             await self._say_failure(out)
             await self._keep("assistant", _(FAILURE_LINE), out.name if out else "",
-                             {"failed": "model", "seconds": 0.0, "first": 0.0,
-                              "calls": 0, "looked": 0})
+                             {"failed": "model", "seconds": 0.0, "first": 0.0, "calls": 0, "looked": 0})
         finally:
             self._turn = None if self._turn is asyncio.current_task() else self._turn
             self._refresh()
@@ -549,18 +552,18 @@ class Core:
                 self._clear_interrupt()
                 reply, calls, outcome, broke = await self._voice(
                     out, messages, judged, resume_answer=message.text,
-                    resume_thread=intr.get("thread_id"))
+                    resume_thread=intr.get("thread_id"), channel=message.channel)
             else:
                 if not judged and message.person:
                     self._clear_interrupt()
-                reply, calls, outcome, broke = await self._voice(out, messages, judged)
+                reply, calls, outcome, broke = await self._voice(
+                    out, messages, judged, channel=message.channel)
             if judged:
                 if not reply and not calls:
                     # It chose silence. Nothing is kept: what was not
                     # said to it is not its to remember.
                     self.history.pop()
-                    self.state.emit("overheard", text=message.text,
-                                    channel=message.channel, why="chose silence")
+                    self.state.emit("overheard", text=message.text, channel=message.channel, why="chose silence")
                     return
                 self.state.emit("heard", text=message.text, channel=message.channel)
                 await self._keep("user", message.text, message.channel)
@@ -591,14 +594,10 @@ class Core:
         if failure is not None:
             await self._say_failure(out)
         recorded = reply or (_(FAILURE_LINE) if failure else "")
-        seconds = (round(time.monotonic() - self._turn_started, 2)
-                   if self._turn_started is not None else 0.0)
-        first = (round(self._first_word - self._turn_started, 2)
-                 if self._first_word is not None and self._turn_started is not None
-                 else 0.0)
-        said = {"text": recorded, "channel": out.name if out else "",
-                "failed": failure, "seconds": seconds, "first": first,
-                "calls": spent, "looked": 0}
+        seconds = round(time.monotonic() - self._turn_started, 2) if self._turn_started is not None else 0.0
+        first = round(self._first_word - self._turn_started, 2) if self._first_word is not None and self._turn_started is not None else 0.0
+        said = {"text": recorded, "channel": out.name if out else "", "failed": failure,
+                "seconds": seconds, "first": first, "calls": spent, "looked": 0}
         if recorded:
             await self._keep("assistant", recorded, said["channel"], said)
         self.state.emit("said", **said)
@@ -606,7 +605,7 @@ class Core:
     async def _voice(
         self, out: Output | None, messages: list[dict], may_be_silent: bool = False,
         verbs: list[dict] | None = None, *, resume_answer: str | None = None,
-        resume_thread: str | None = None,
+        resume_thread: str | None = None, channel: str = "",
     ) -> tuple[str, list[dict], str, bool]:
         """The model's reply, delivered while it is written. Returns the
         text, the verbs it called, how delivery ended, and whether the
@@ -627,11 +626,14 @@ class Core:
         async def pieces() -> AsyncIterator[str]:
             nonlocal broke, held, decided
             try:
-                stream = (
-                    self.model.resume(resume_answer, thread_id=resume_thread)
-                    if resume_answer is not None
-                    else self.model.reply(messages, schemas)
-                )
+                if resume_answer is not None:
+                    stream = self.model.resume(resume_answer, thread_id=resume_thread)
+                else:
+                    try:
+                        stream = self.model.reply(
+                            messages, schemas, channel=channel, is_urgent_voice=channel == "voice")
+                    except TypeError:
+                        stream = self.model.reply(messages, schemas)
                 async for event in stream:
                     kind = event.get("type")
                     if kind == "acted":
@@ -671,9 +673,7 @@ class Core:
                     elif kind == "tool_call":
                         calls.append(event)
                     elif kind == "usage":
-                        self.state.emit(
-                            "usage", **{k: v for k, v in event.items() if k != "type"}
-                        )
+                        self.state.emit("usage", **{k: v for k, v in event.items() if k != "type"})
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -960,11 +960,17 @@ class Core:
         executor = "voice" if "voice" in self.outputs else "screen"
         task = Task(0, what, executor, status="running")
         try:
-            allowed, _by, why = await self._ask(
-                task, what, "change", detail, tier=tier, wait_s=wait_s)
+            allowed, _by, why = await self._ask(task, what, "change", detail, tier=tier, wait_s=wait_s)
         finally:
             task.allowed = None
         return allowed, why
+
+    async def _say_prompt(self, text: str, channel: str) -> None:
+        msg = Message(text=text, channel=channel, person=False, verbatim=True)
+        if self._turn is not None and not self._turn.done():
+            await self._say_verbatim(msg)
+        else:
+            self.hear(msg)
 
     async def _ask(self, task: Task, what: str, kind: str,
                    detail: str = "", *, scope: str = "once",
@@ -988,8 +994,7 @@ class Core:
         why = ""
         if not secret and kind == "judge" and self.gate is not None:
             try:  # a gate that fails has said: ask
-                allowed, why = await self.gate.decide(
-                    task, self.history[-CONTEXT_TURNS:], what, detail)
+                allowed, why = await self.gate.decide(task, self.history[-CONTEXT_TURNS:], what, detail)
             except Exception:
                 logger.exception("the gate failed on %.80s — asking", what)
                 allowed, why = False, _("the judge did not answer")
@@ -1000,8 +1005,7 @@ class Core:
             # A no holds for the task. A different action is a new question.
             if kind != "judge" and task.allowed is False:
                 return False, "person", ""
-            permission = Permission(next(self._ids), task.id, task.executor, what, why,
-                                    detail=detail, tier=tier)
+            permission = Permission(next(self._ids), task.id, task.executor, what, why, detail=detail, tier=tier)
             self._answered_scope = scope
             self._answered = asyncio.get_running_loop().create_future()
             self._permission = self.state.permission = permission
@@ -1013,24 +1017,21 @@ class Core:
                     else _("{who} asks leave to make changes for this work. "
                            "It starts with: {what}. Allow?")
                     ).format(who=task.executor, what=short, why=why)
-            self.hear(Message(text=text, channel=task.executor, person=False, verbatim=True))
             allowed = False
             try:
+                await self._say_prompt(text, task.executor)
                 try:
-                    allowed = await asyncio.wait_for(
-                        asyncio.shield(self._answered), self.permission_reminder)
+                    allowed = await asyncio.wait_for(asyncio.shield(self._answered), self.permission_reminder)
                 except TimeoutError:
-                    self.hear(Message(
-                        text=_("Still waiting: {who} asks leave. Allow?").format(
-                            who=task.executor),
-                        channel=task.executor, person=False, verbatim=True,
-                    ))
+                    await self._say_prompt(
+                        _("Still waiting: {who} asks leave. Allow?").format(who=task.executor),
+                        task.executor,
+                    )
                     if wait_s is None:
                         allowed = await self._answered
                     else:
                         try:
-                            allowed = await asyncio.wait_for(
-                                asyncio.shield(self._answered), wait_s)
+                            allowed = await asyncio.wait_for(asyncio.shield(self._answered), wait_s)
                         except TimeoutError:
                             allowed = False
                             why = _("nobody answered in time")
@@ -1041,8 +1042,7 @@ class Core:
                     if self._answered_scope == "task":
                         task.approved.add((what, detail))
                     elif self._answered_scope == "session":
-                        self.state.grants.add(
-                            grant_key(task.executor, tier, what, detail))
+                        self.state.grants.add(grant_key(task.executor, tier, what, detail))
                 self._permission = self.state.permission = None
                 self.state.emit("permission_closed", id=permission.id, allowed=allowed)
             return allowed, "person", why
@@ -1070,10 +1070,8 @@ class Core:
             self._question = self.state.question = asked
             self.state.emit("question", **asked.view())
             short = text if len(text) <= SAY_CHARS else text[:SAY_CHARS].rstrip() + "…"
-            self.hear(Message(
-                text=_("{who} asks: {what}").format(who=task.executor, what=short),
-                channel=task.executor, person=False, verbatim=True,
-            ))
+            self.hear(Message(text=_("{who} asks: {what}").format(who=task.executor, what=short),
+                              channel=task.executor, person=False, verbatim=True))
             answer = ""
             try:
                 answer = await asyncio.wait_for(self._spoken, QUESTION_TIMEOUT_S)

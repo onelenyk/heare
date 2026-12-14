@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 00:08+0200\n"
+"POT-Creation-Date: 2026-12-14 14:08+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -577,12 +577,6 @@ msgstr ""
 msgid "New session"
 msgstr ""
 
-msgid "Settings"
-msgstr ""
-
-msgid "Archive"
-msgstr ""
-
 msgid "Model"
 msgstr ""
 
@@ -599,6 +593,12 @@ msgid "Memory"
 msgstr ""
 
 msgid "Details"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Archive"
 msgstr ""
 
 msgid "Mute microphone"
@@ -2220,9 +2220,6 @@ msgstr ""
 msgid "Go to the message"
 msgstr ""
 
-msgid "Pin a message — it appears here when you scroll past it."
-msgstr ""
-
 msgid "Work"
 msgstr ""
 
@@ -2487,9 +2484,6 @@ msgid "{n} file"
 msgid_plural "{n} files"
 msgstr[0] ""
 msgstr[1] ""
-
-msgid "merge"
-msgstr ""
 
 msgid "queued"
 msgstr ""
@@ -3815,5 +3809,11 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "Pick models and cost caps for background loops: work, analyst, and factcheck."
+#~ msgstr ""
+
+#~ msgid "Pin a message — it appears here when you scroll past it."
+#~ msgstr ""
+
+#~ msgid "merge"
 #~ msgstr ""
 

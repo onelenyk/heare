@@ -141,20 +141,7 @@ async def test_the_brain_gate_asks_with_detail_and_remembers_the_scope(tmp_path)
         loop = subject._chat._runtime
         assert loop._needs_approval("mcp__native_hands__read_file") is False
         assert loop._needs_approval("schedule_wakeup") is False
-        assert loop._needs_approval("merge") is True
-
-        # A merge is consent: the card names the repo, branch, commit and check.
-        merge = asyncio.create_task(gate("merge", {
-            "repo": "/tmp/repo", "sha": "abc1234", "target": "main",
-            "check": "make check", "reviewed": "abc1234"}))
-        ask = await permission()
-        assert ask.tier == "exec"
-        assert "repo=/tmp/repo" in ask.detail
-        assert "target=main" in ask.detail
-        assert "sha=abc1234" in ask.detail
-        assert "check=make check" in ask.detail
-        subject.core.permit(ask.id, False)
-        assert (await merge)[0] is False
+        assert loop._needs_approval("mcp__native_hands__run") is True
 
         # The whole command reaches the secret test and the grant key, not 120 chars.
         long_one = "a" * 130 + " --one"
@@ -244,67 +231,5 @@ async def test_child_gate_respects_auto_mode_and_toolbox_tier(tmp_path):
         )
         assert (allowed_auto, reason_auto) == (True, "auto")
         assert captured == []
-    finally:
-        subject.memory.close()
-
-
-async def test_background_loop_interrupt_stops_without_announcing_and_announce_is_verbatim(
-    tmp_path, monkeypatch
-):
-    from heare import brain
-    from heare.config import Settings
-    from heare.core import Message
-    from heare.reactive.loops import LoopSpec
-
-    mode = {"kind": "interrupt"}
-
-    class _FakeAgentLoop:
-        def __init__(self, settings_arg, **kwargs) -> None:
-            pass
-
-        async def run(self, messages, verbs, **kwargs):
-            if mode["kind"] == "interrupt":
-                yield {"type": "delta", "text": "Wait, I need permission."}
-                yield {"type": "interrupt", "payload": {"tool": "mcp__native_hands__run"}}
-            else:
-                yield {"type": "delta", "text": "Finished work."}
-
-    monkeypatch.setattr("heare.reactive.agent.loop.AgentLoop", _FakeAgentLoop)
-
-    settings = Settings(
-        path=tmp_path / "config.toml",
-        identity_file=tmp_path / "settings" / "identity.json",
-        db_path=tmp_path / "heare.db",
-        memory_dir=tmp_path / "memory",
-        events_dir=tmp_path / "events",
-        intents_path=tmp_path / "reminders.json",
-        parts_dir=tmp_path / "parts",
-    )
-    subject = brain.Brain(settings)
-    try:
-        heard: list[Message] = []
-        monkeypatch.setattr(subject.core, "hear", lambda msg: heard.append(msg))
-        subject.core.history.append({"role": "user", "content": "Fix the failing test"})
-        spec = LoopSpec(
-            name="observer",
-            description="announcing background loop",
-            system_prompt="Observe and report.",
-            toolset="research",
-            announce=True,
-        )
-
-        res_int = await subject.loops.trigger_once(spec)
-        assert res_int is None
-        assert heard == []
-        assert subject._run_store().recent(limit=1) == []
-
-        mode["kind"] = "done"
-        res_done = await subject.loops.trigger_once(spec)
-        assert res_done == "Finished work."
-        assert len(heard) == 1
-        assert heard[0].text == "Finished work."
-        assert heard[0].channel == "loops"
-        assert heard[0].person is False
-        assert heard[0].verbatim is True
     finally:
         subject.memory.close()

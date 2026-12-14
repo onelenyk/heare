@@ -212,7 +212,7 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     store.start(
         Run(
             run_id="w1",
-            role="merge",
+            role="work",
             parent_run_id="root",
             workspace="worktree:/tmp/x",
         ),
@@ -248,7 +248,7 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     assert root["at"] == 10.0
     children = {child["id"]: child for child in root["children"]}
     assert set(children) == {"w1", "s1"}
-    assert children["w1"]["role_label"] == "злиття"
+    assert children["w1"]["role_label"] == "справа"
     assert children["w1"]["workspace"] == "робоче дерево"
     assert children["w1"]["summary"] == "fixed add"
     assert children["w1"]["files"] == 1

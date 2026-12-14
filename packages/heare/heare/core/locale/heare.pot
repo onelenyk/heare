@@ -561,12 +561,6 @@ msgstr ""
 msgid "New session"
 msgstr ""
 
-msgid "Settings"
-msgstr ""
-
-msgid "Archive"
-msgstr ""
-
 msgid "Model"
 msgstr ""
 
@@ -583,6 +577,12 @@ msgid "Memory"
 msgstr ""
 
 msgid "Details"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Archive"
 msgstr ""
 
 msgid "Mute microphone"
@@ -2204,9 +2204,6 @@ msgstr ""
 msgid "Go to the message"
 msgstr ""
 
-msgid "Pin a message — it appears here when you scroll past it."
-msgstr ""
-
 msgid "Work"
 msgstr ""
 
@@ -2471,9 +2468,6 @@ msgid "{n} file"
 msgid_plural "{n} files"
 msgstr[0] ""
 msgstr[1] ""
-
-msgid "merge"
-msgstr ""
 
 msgid "queued"
 msgstr ""

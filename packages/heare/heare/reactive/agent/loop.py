@@ -26,6 +26,7 @@ from heare.reactive.agent.graph_state import (
     compact_messages,
     prune_tool_results,
     split_system_context,
+    summarize_compaction,
 )
 from heare.reactive.agent.journal import RunJournal
 from heare.reactive.agent.llm import estimate_cost, resolve_llm, stream_chat_events
@@ -581,36 +582,60 @@ class AgentLoop:
 
         if work and self._journal is not None:
             self._journal.update(thread_id, status="done")
-        handoff = self._maybe_handoff(
+        handoff = await self._maybe_handoff(
             wire_messages,
             session_epoch=session_epoch,
             handoff_summary=handoff_summary,
             pinned_invariants=pinned_invariants,
+            cfg=cfg,
         )
         if handoff is not None:
             yield handoff
 
-    def _maybe_handoff(
+    async def _maybe_handoff(
         self,
         wire_messages: list[dict[str, Any]],
         *,
         session_epoch: int,
         handoff_summary: str,
         pinned_invariants: list[str],
+        cfg: Any = None,
     ) -> dict[str, Any] | None:
         total_chars = sum(len(str(m.get("content") or "")) for m in wire_messages)
-        if len(wire_messages) >= self._handoff_messages or total_chars > self._handoff_chars:
+        if len(wire_messages) < self._handoff_messages and total_chars <= self._handoff_chars:
+            return None
+        if cfg is None:
+            try:
+                cfg = resolve_llm(self._settings, self._provider, self._model)
+            except Exception:
+                cfg = None
+        summary = ""
+        api_key = str(getattr(cfg, "api_key", "") or "").strip() if cfg is not None else ""
+        if api_key and api_key not in {"test", "test-key"}:
+            try:
+                summary = await summarize_compaction(
+                    wire_messages,
+                    existing_summary=handoff_summary,
+                    cfg=cfg,
+                    stream_fn=stream_chat_events,
+                )
+            except Exception:
+                logger.warning(
+                    "LLM compaction failed; falling back to deterministic handoff",
+                    exc_info=True,
+                )
+                summary = ""
+        if not summary.strip():
             summary = build_handoff_summary(
                 wire_messages,
                 existing_summary=handoff_summary,
                 pinned_invariants=pinned_invariants,
             )
-            return {
-                "type": "_handoff",
-                "session_epoch": session_epoch + 1,
-                "handoff_summary": summary,
-            }
-        return None
+        return {
+            "type": "_handoff",
+            "session_epoch": session_epoch + 1,
+            "handoff_summary": summary,
+        }
 
     async def _execute_internal_batch(
         self,
@@ -853,7 +878,7 @@ class AgentLoop:
                 "arguments": _parse_tool_args(call.get("arguments")),
             }
         if external_calls:
-            handoff = self._maybe_handoff(
+            handoff = await self._maybe_handoff(
                 paused.wire_messages,
                 session_epoch=paused.session_epoch,
                 handoff_summary=paused.handoff_summary,

@@ -61,7 +61,7 @@ _RUN_SKILL = {
     "effect": "change",
     "tier": "exec",
     "approval": "brain",
-    "within": 30.0,
+    "within": 120.0,
     "params": {
         "type": "object",
         "required": ["command"],
@@ -211,7 +211,7 @@ _VERIFY_SKILL = {
     "effect": "change",
     "tier": "exec",
     "approval": "brain",
-    "within": 30.0,
+    "within": 120.0,
     "params": {
         "type": "object",
         "required": ["command"],

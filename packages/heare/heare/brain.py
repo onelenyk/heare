@@ -59,16 +59,7 @@ def _clip_detail(said: str) -> str:
 
 
 def _gate_detail(name: str, args: dict[str, Any]) -> str:
-    """The one thing the person is allowing, in their own words: the command,
-    the path, or the fields that make a merge or rollback unambiguous."""
-    if name in {"merge", "merge_rollback"}:
-        keys = (("repo", "repo"), ("target", "target"), ("sha", "sha"),
-                ("merge", "merge"), ("previous", "previous"), ("check", "check"))
-        parts = [
-            f"{label}={_clip_detail(' '.join(str(args[key]).split()))}"
-            for key, label in keys if key in args and str(args[key]).strip()
-        ]
-        return " · " + " · ".join(parts) if parts else ""
+    """The one thing the person is allowing, in their own words: the command or path."""
     for key in ("command", "check", "path", "patch", "content", "task", "text"):
         value = args.get(key)
         if isinstance(value, str) and value.strip():
@@ -79,10 +70,8 @@ def _gate_detail(name: str, args: dict[str, Any]) -> str:
 
 
 def _gate_tier(name: str, args: dict[str, Any]) -> str:
-    """The kind of call when the tool itself did not say: a command or a
-    merge check is exec, anything else that changes the machine is a write."""
-    if name in {"merge", "merge_rollback"}:
-        return "exec"
+    """The kind of call when the tool itself did not say: a command is exec,
+    anything else that changes the machine is a write."""
     if str(args.get("command") or args.get("check") or "").strip():
         return "exec"
     return "write"
@@ -145,18 +134,13 @@ class Brain:
         self._build_reactive_loop(names)
         self._build_proactive_loop()
         self._attach_reactive_tools()
-        self._build_background_loops()
 
         self.features = build_features(self)
         self._runner: Any = None
 
     async def _stop_runs(self) -> int:
-        """«Стоп» reaches delegated tasks and background loops."""
-        delegator = getattr(self, "_delegator", None)
-        loops = getattr(self, "loops", None)
-        stopped = await delegator.stop_all() if delegator is not None else 0
-        stopped += await loops.stop_all() if loops is not None else 0
-        return stopped
+        """«Стоп» reaches delegated tasks."""
+        return await self._delegator.stop_all()
 
     async def _delegate_task(
         self,
@@ -237,10 +221,6 @@ class Brain:
             inner = self.engine.consume_inner_note()
             if inner:
                 extras.append(inner)
-            if hasattr(self, "loops"):
-                notes = self.loops.notes.render()
-                if notes:
-                    extras.append(notes)
             if extras:
                 return f"{base}\n\n" + "\n\n".join(extras)
             return base
@@ -350,8 +330,6 @@ class Brain:
             skills_dir=self._skills_dir,
             record_said=_record_said,
             speak_aloud=_speak_aloud,
-            merge=self._merge,
-            merge_rollback=self._merge_rollback,
             delegate_task=self._delegate_task,
         )
         self._toolbox = toolbox
@@ -390,96 +368,6 @@ class Brain:
             tier = _gate_tier(name, args)
         return await self.core.ask_child(name.rsplit("__", 1)[-1], detail, tier)
 
-    async def _merge(self, repo: str, sha: str, target: str, check: str,
-                     reviewed: str) -> str:
-        from heare.reactive.agent.merge_queue import MergeGate, run_merge
-
-        gate = MergeGate(repo, target, check)
-        result = await run_merge(
-            gate, sha, store=self._run_store(),
-            parent_run_id=self._chat.current_run_id,
-        )
-        return result.report()
-
-    async def _merge_rollback(self, repo: str, target: str, merge_sha: str,
-                              previous: str) -> str:
-        from heare.reactive.agent.merge_queue import MergeGate, run_rollback
-
-        gate = MergeGate(repo, target, "true")
-        result = await run_rollback(
-            gate, merge_sha, previous, store=self._run_store(),
-            parent_run_id=self._chat.current_run_id,
-        )
-        if result.merged:
-            return (f"Rolled {target} back from {merge_sha[:10]} to "
-                    f"{previous[:10]}.")
-        return f"Did not roll back: {result.reason or result.status}."
-
-    def _build_background_loops(self) -> None:
-        """Isolated parallel background loops (`LOOPS: tuple[LoopSpec, ...]`)."""
-        from heare.reactive.agent.llm import role_llm
-        from heare.reactive.agent.loop import AgentLoop
-        from heare.reactive.loops import LoopRunner, LoopSpec, SteerCallback
-
-        async def _execute_loop(
-            spec: LoopSpec,
-            messages: list[dict[str, Any]],
-            steer: SteerCallback | None = None,
-        ) -> str:
-            provider, model = role_llm(self.settings, spec.name)
-            cost_cap = float(getattr(self.settings, f"{spec.name}_cost_cap", 0.0) or 0.0)
-            worker = AgentLoop(
-                self.settings,
-                provider=provider,
-                model=model,
-                max_cost=cost_cap,
-                steer=steer,
-                tools=self._toolbox,
-                approval_gate=self._child_gate,
-                max_tool_steps=spec.max_tool_steps,
-                max_work_steps=spec.max_tool_steps,
-            )
-            verbs = [
-                schema
-                for schema, _fn in self._toolbox.verbs(toolset=spec.toolset).values()
-            ]
-            buf: list[str] = []
-            async for ev in worker.run(
-                messages,
-                verbs,
-                thread_id=f"loop:{spec.name}:{self._chat._session_id}",
-                session_id=self._chat._session_id,
-                session_epoch=0,
-                handoff_summary="",
-                pinned_invariants=[],
-                toolset=spec.toolset,
-                is_background=True,
-            ):
-                kind = ev.get("type")
-                if kind == "interrupt":
-                    return ""
-                if kind == "delta":
-                    buf.append(str(ev.get("text") or ""))
-            return "".join(buf)
-
-        async def _announce(spec: LoopSpec, text: str) -> None:
-            self.core.hear(
-                Message(
-                    text=text,
-                    channel="loops",
-                    person=False,
-                    verbatim=True,
-                )
-            )
-
-        self.loops = LoopRunner(
-            state=self.core.state,
-            execute=_execute_loop,
-            history=lambda limit: list(self.core.history[-limit:]),
-            session_id=lambda: self._chat._session_id,
-            announce=_announce,
-        )
-
     async def consolidate_once(self) -> ReviewReport:
         return await self.sleep.consolidate_once()
 
@@ -509,7 +397,6 @@ class Brain:
             await asyncio.gather(
                 self.core.run(), self.engine.run(), self.journal.run(self.core.state),
                 self.sleep.run_consolidate(), self.sleep.run_review(),
-                self.loops.run(),
             )
         finally:
             await self._chat.aclose()

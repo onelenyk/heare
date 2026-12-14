@@ -15,6 +15,7 @@ from pathlib import Path
 
 from heare.core import i18n
 from heare.laws import TEXT
+from heare.reactive.agent.graph_state import DYNAMIC_BOUNDARY
 from heare.reactive.agent.prompt.body import body
 
 RULES = Path(__file__).resolve().parent / "prompts" / "voice_rules.txt"
@@ -152,6 +153,7 @@ async def prompt(around: Mapping[str | tuple[str, str], object] | None = None,
         "name — that already works. If asked to change how you behave and you "
         "have no action for it, say plainly that you cannot — do not delegate."
     )
+    said.append(DYNAMIC_BOUNDARY)
     # A model does not know the hour unless it is told.
     now = datetime.now()
     said.append(f"It is {_DAYS[now.weekday()]}, {now:%d.%m.%Y}, {now:%H:%M}.")

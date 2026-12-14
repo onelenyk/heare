@@ -47,8 +47,6 @@ TOOLSETS: dict[str, frozenset[str]] = {
     for ts in sorted({t for spec in _SPECS.values() for t in spec.toolsets})
 }
 TOOLSETS["work"] = TOOLSETS.get("research", frozenset()) | frozenset({
-    "merge",
-    "merge_rollback",
     "plans",
     "merge_plans",
     "memory",
@@ -71,8 +69,6 @@ class Toolbox:
         skills_dir: Path | None = None,
         record_said: Callable[[str, str], Awaitable[None]] | None = None,
         speak_aloud: Callable[[str], Awaitable[str]] | None = None,
-        merge: Callable[[str, str, str, str, str], Awaitable[str]] | None = None,
-        merge_rollback: Callable[[str, str, str, str], Awaitable[str]] | None = None,
         delegate_task: Callable[..., Awaitable[str]] | None = None,
     ) -> None:
         self._bodies = bodies
@@ -92,8 +88,6 @@ class Toolbox:
             skills_dir=Path(skills_dir) if skills_dir is not None else None,
             record_said=record_said,
             speak_aloud=speak_aloud,
-            merge=merge,
-            merge_rollback=merge_rollback,
             delegate_task=delegate_task,
         )
         self._body_effects: dict[str, str] = {}

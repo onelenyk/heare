@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 00:08+0200\n"
+"POT-Creation-Date: 2026-12-14 14:08+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -577,12 +577,6 @@ msgstr "Розмови"
 msgid "New session"
 msgstr "Нова сесія"
 
-msgid "Settings"
-msgstr "Налаштування"
-
-msgid "Archive"
-msgstr "Архівувати"
-
 msgid "Model"
 msgstr "Модель"
 
@@ -600,6 +594,12 @@ msgstr "Пам'ять"
 
 msgid "Details"
 msgstr "Деталі"
+
+msgid "Settings"
+msgstr "Налаштування"
+
+msgid "Archive"
+msgstr "Архівувати"
 
 msgid "Mute microphone"
 msgstr "Замутити мікрофон"
@@ -2229,9 +2229,6 @@ msgstr "Це повідомлення не завантажене."
 msgid "Go to the message"
 msgstr "До повідомлення"
 
-msgid "Pin a message — it appears here when you scroll past it."
-msgstr "Закріпи повідомлення — воно з'явиться тут, коли прокрутиш повз нього."
-
 msgid "Work"
 msgstr "Справа"
 
@@ -2497,9 +2494,6 @@ msgid_plural "{n} files"
 msgstr[0] "{n} файл"
 msgstr[1] "{n} файли"
 msgstr[2] "{n} файлів"
-
-msgid "merge"
-msgstr "злиття"
 
 msgid "queued"
 msgstr "у черзі"
@@ -3819,4 +3813,10 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 
 #~ msgid "unknown role: {role}"
 #~ msgstr "невідома роль: {role}"
+
+#~ msgid "Pin a message — it appears here when you scroll past it."
+#~ msgstr "Закріпи повідомлення — воно з'явиться тут, коли прокрутиш повз нього."
+
+#~ msgid "merge"
+#~ msgstr "злиття"
 

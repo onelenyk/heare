@@ -179,3 +179,11 @@ async def test_git_diff_works_before_the_first_commit(tmp_path):
     ok, said = await _skill("git_diff", cwd=str(tmp_path))
     assert ok is True
     assert "fresh.txt" in said
+
+
+def test_exec_skills_advertise_120s_within_and_pass_skills_checked():
+    from heare.api import skills
+
+    checked = {s["name"]: s for s in skills.checked(native_hands._NATIVE_SKILLS)}
+    assert checked["run"]["within"] == 120.0
+    assert checked["verify"]["within"] == 120.0
