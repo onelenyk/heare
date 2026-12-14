@@ -39,7 +39,8 @@ ENV PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     HEARE_NO_BROWSER=1 \
-    HEARE_NO_SELF_UPDATE=1
+    HEARE_NO_SELF_UPDATE=1 \
+    HEARE_ENV=prod
 RUN mkdir -p /home/heare/.heare
 VOLUME /home/heare/.heare
 EXPOSE 9790

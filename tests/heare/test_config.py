@@ -61,3 +61,26 @@ def test_a_part_knocks_with_the_machine_key_when_there_is_one(tmp_path):
                       machine_token_file=machine)
     assert alone.secret == "master"
     assert paired.secret == "machine"
+
+
+def test_current_env_precedence_and_fail_closed(tmp_path, monkeypatch):
+    from heare.config import current_env
+
+    monkeypatch.delenv("HEARE_ENV", raising=False)
+    monkeypatch.delenv("HEARE_NO_SELF_UPDATE", raising=False)
+    s = Settings(path=tmp_path / "c.toml")
+    assert current_env(s) == "local"
+
+    monkeypatch.setenv("HEARE_NO_SELF_UPDATE", "1")
+    assert current_env(s) == "prod"
+
+    monkeypatch.setenv("HEARE_ENV", "dev")
+    assert current_env(s) == "dev"
+
+    monkeypatch.delenv("HEARE_ENV", raising=False)
+    monkeypatch.delenv("HEARE_NO_SELF_UPDATE", raising=False)
+    s.set("env", "dev")
+    assert current_env(s) == "dev"
+
+    monkeypatch.setenv("HEARE_ENV", "unknown-env")
+    assert current_env(s) == "prod"

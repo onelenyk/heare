@@ -12,6 +12,7 @@ exception to "live": a socket is bound once, so a new port needs a restart.
 from __future__ import annotations
 
 import json
+import os
 import re
 import socket
 import tomllib
@@ -34,6 +35,8 @@ OLD = HOME / "old"
 # What a setting is when the file does not say. Only what a part cannot
 # sensibly default by itself belongs here.
 DEFAULTS = {
+    # Environment: local · dev · prod (HEARE_ENV overrides config.toml).
+    "env": "local",
     "identity_file": SETTINGS / "identity.json",
     "db_path": MEMORY / "heare.db",
     "memory_dir": MEMORY / "profile",
@@ -235,6 +238,20 @@ class Settings:
 # keeper's form — unless its owner tells i18n where else to look.
 _chosen = Settings()
 i18n.choose(lambda: str(_chosen.language))
+
+
+ENVS = ("local", "dev", "prod")
+
+
+def current_env(settings: Settings | None = None) -> str:
+    """Resolve the active environment (``local`` | ``dev`` | ``prod``), fail-closed."""
+    raw = str(
+        os.environ.get("HEARE_ENV")
+        or ("prod" if os.environ.get("HEARE_NO_SELF_UPDATE") else "")
+        or (getattr(settings, "env", "") if settings is not None else "")
+        or "local"
+    ).strip().lower()
+    return raw if raw in ENVS else "prod"
 
 
 def machine_host(name_file: Path = MACHINE / "machine_name") -> str:

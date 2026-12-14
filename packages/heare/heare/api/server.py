@@ -494,6 +494,15 @@ def build(core: Core, settings: Any, vitals: Any = None,
     an_hour = Hourly()
     minted_at: dict[str, float] = {}
 
+    def _env_name() -> str:
+        raw = str(
+            os.environ.get("HEARE_ENV")
+            or ("prod" if os.environ.get("HEARE_NO_SELF_UPDATE") else "")
+            or getattr(settings, "env", "")
+            or "local"
+        ).strip().lower()
+        return raw if raw in ("local", "dev", "prod") else "prod"
+
     async def health(request: web.Request) -> web.Response:
         """For the server's watchdog: alive — and what it last knew about a
         newer release.
@@ -506,6 +515,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
         known = updates.state
         return web.json_response({
             "ok": True,
+            "env": _env_name(),
             "version": build_info["version"],
             "update": {name: known.get(name) for name in ("state", "latest", "checked", "error")},
         })
@@ -1436,7 +1446,30 @@ def build(core: Core, settings: Any, vitals: Any = None,
     async def page(request: web.Request) -> web.Response:
         # The words come with the page: no second request, no English flash
         # before the catalog arrives.
-        return handed(words.page(PAGE.read_text(encoding="utf-8")))
+        response = handed(words.page(PAGE.read_text(encoding="utf-8")))
+        env_name = _env_name()
+        if (
+            env_name != "prod"
+            and request.remote in ("127.0.0.1", "::1", None)
+            and not request.headers.get("X-Forwarded-For")
+        ):
+            given = request.cookies.get(SESSION, "") or ""
+            authed = (
+                (given and secrets.compare_digest(given, secret))
+                or auth.owner(part_tokens, given) is not None
+            )
+            if not authed:
+                pid = f"window@{env_name}-{secrets.token_hex(2)}"
+                token = auth.issue(part_tokens, pid)
+                secure = (
+                    request.scheme == "https"
+                    or request.headers.get("X-Forwarded-Proto") == "https"
+                )
+                response.set_cookie(
+                    SESSION, token, httponly=True, samesite="Strict",
+                    secure=secure, max_age=30 * 24 * 3600, path="/",
+                )
+        return response
 
     async def page_css(request: web.Request) -> web.FileResponse:
         return web.FileResponse(PAGE_CSS, headers={"Cache-Control": "no-store"})

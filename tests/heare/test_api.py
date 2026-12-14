@@ -3059,3 +3059,34 @@ def test_exec_skills_allow_within_up_to_300_seconds():
     assert skills.checked([{**base, "name": "write_ok", "tier": "write", "within": 30.0}])[0]["within"] == 30.0
     assert skills.checked([{**base, "name": "write_long", "tier": "write", "within": 31.0}]) == []
     assert skills.checked([{**base, "name": "read_long", "tier": "read", "within": 31.0}]) == []
+
+
+async def test_local_env_auto_pairs_loopback_page_and_prod_never_auto_pairs(tmp_path, monkeypatch):
+    monkeypatch.delenv("HEARE_ENV", raising=False)
+    monkeypatch.delenv("HEARE_NO_SELF_UPDATE", raising=False)
+
+    # local env on direct 127.0.0.1 auto-issues session cookie
+    room, client, _, _ = await _open(tmp_path)
+    try:
+        health = await (await client.get("/health")).json()
+        assert health["env"] == "local"
+        page = await client.get("/")
+        assert page.status == 200
+        assert "heare_session" in page.cookies
+
+        # Behind a proxy (X-Forwarded-For), never auto-pair even in local/dev
+        proxied = await client.get("/", headers={"X-Forwarded-For": "203.0.113.5"})
+        assert "heare_session" not in proxied.cookies
+    finally:
+        await _close(room, client)
+
+    # prod env never auto-pairs even on loopback
+    monkeypatch.setenv("HEARE_ENV", "prod")
+    room2, client2, _, _ = await _open(tmp_path / "prod")
+    try:
+        health2 = await (await client2.get("/health")).json()
+        assert health2["env"] == "prod"
+        page2 = await client2.get("/")
+        assert "heare_session" not in page2.cookies
+    finally:
+        await _close(room2, client2)
