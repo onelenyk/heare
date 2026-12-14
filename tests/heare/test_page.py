@@ -323,3 +323,40 @@ def test_the_permission_card_still_answers_an_old_payload():
     card = SCRIPT.split("function permissionCard(permission)")[1].split("function approvalCard")[0]
     assert 'tr("Allow")' in card and 'tr("Not now")' in card
     assert "} else {" in card
+
+
+def _exported_symbols(source: str) -> set[str]:
+    exports: set[str] = set()
+    exports.update(re.findall(r"(?m)^\s*export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)", source))
+    exports.update(re.findall(r"(?m)^\s*export\s+(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)", source))
+    for block in re.findall(r"(?m)^\s*export\s*\{([^}]*)\}", source):
+        for item in block.split(","):
+            name = re.sub(r"//.*", "", item).strip()
+            if not name:
+                continue
+            parts = re.split(r"\s+as\s+", name)
+            exports.add(parts[-1].strip())
+    return exports
+
+
+def test_ui_es_modules_have_valid_local_imports_and_exports():
+    ui_modules = [API / "page.js", *sorted((API / "ui").glob("*.js"))]
+    export_cache = {path.resolve(): _exported_symbols(path.read_text(encoding="utf-8")) for path in ui_modules}
+    import_re = re.compile(r'(?m)^\s*import\s*\{([^}]*)\}\s*from\s*["\'](\.[^"\']+)["\']')
+
+    for js_file in ui_modules:
+        source = js_file.read_text(encoding="utf-8")
+        for names_blob, rel_path in import_re.findall(source):
+            target = (js_file.parent / rel_path).resolve()
+            assert target.is_file(), f"{js_file.name}: missing import target {rel_path}"
+            target_exports = export_cache.setdefault(
+                target, _exported_symbols(target.read_text(encoding="utf-8"))
+            )
+            for item in names_blob.split(","):
+                spec = re.sub(r"//.*", "", item).strip()
+                if not spec:
+                    continue
+                imported = re.split(r"\s+as\s+", spec)[0].strip()
+                assert imported in target_exports, (
+                    f"{js_file.name}: '{imported}' imported from '{rel_path}' is not exported"
+                )

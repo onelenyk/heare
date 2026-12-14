@@ -409,6 +409,7 @@ class AgentLoop:
         started_stream = False
         saw_tools = False
         finalized = False
+        had_text_before_tool = False
         failed_tools = _failed_tool_names(wire_messages)
         spent = 0.0
         while True:
@@ -448,6 +449,10 @@ class AgentLoop:
                                 yield {"type": "_ttsr_retry", "rule": violated}
                                 return
                         started_stream = True
+                        if had_text_before_tool:
+                            if not chunk[0].isspace():
+                                yield {"type": "delta", "text": "\n\n"}
+                            had_text_before_tool = False
                         text_parts.append(chunk)
                         yield {"type": "delta", "text": chunk}
                 elif kind == "tool_call":
@@ -567,6 +572,8 @@ class AgentLoop:
             wire_messages.append(_assistant_tool_call_msg(assistant_text, internal_calls))
             wire_messages.extend(tool_msgs)
             tool_steps += 1
+            if assistant_text.strip() and not assistant_text.endswith("\n"):
+                had_text_before_tool = True
 
             for call in external_calls:
                 yield {

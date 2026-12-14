@@ -1430,3 +1430,25 @@ async def test_handoff_uses_structured_llm_compaction_and_falls_back_on_error(
     )
     assert "[user] keep deterministic fallback working" in chat_err._handoff_summary
     assert expected_fallback.splitlines()[-1] in chat_err._handoff_summary
+
+
+@pytest.mark.asyncio
+async def test_pre_tool_and_post_tool_text_deltas_are_separated_by_blank_line(monkeypatch):
+    turn = 0
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            yield {"type": "delta", "text": "Делегую аудит файлу субагенту."}
+            yield {"type": "tool_call", "id": "c1", "name": "recall", "arguments": '{"query": "audit"}'}
+        else:
+            yield {"type": "delta", "text": "Аудит готовий:"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+    chat = Chat(_FakeSettings(), tools=_FakeTools(lookup_names={"recall"}))
+
+    events = [ev async for ev in chat.reply([{"role": "user", "content": "audit"}], [])]
+    deltas = [e["text"] for e in events if e["type"] == "delta"]
+    assert "".join(deltas) == "Делегую аудит файлу субагенту.\n\nАудит готовий:"
+    assert deltas == ["Делегую аудит файлу субагенту.", "\n\n", "Аудит готовий:"]

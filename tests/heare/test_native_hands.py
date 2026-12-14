@@ -187,3 +187,60 @@ def test_exec_skills_advertise_120s_within_and_pass_skills_checked():
     checked = {s["name"]: s for s in skills.checked(native_hands._NATIVE_SKILLS)}
     assert checked["run"]["within"] == 120.0
     assert checked["verify"]["within"] == 120.0
+    assert checked["execute_code"]["within"] == 60.0
+    assert checked["execute_code"]["tier"] == "exec"
+    assert checked["execute_code"]["approval"] == "brain"
+
+
+async def test_execute_code_runs_python_and_captures_stdout(tmp_path, monkeypatch):
+    (tmp_path / "data.txt").write_text("42\n")
+    ok, said = await _skill(
+        "execute_code",
+        code="from pathlib import Path; print('val=' + Path('data.txt').read_text().strip())",
+        cwd=str(tmp_path),
+    )
+    assert ok is True
+    assert "exit 0" in said
+    assert "val=42" in said
+
+    monkeypatch.chdir(tmp_path)
+    ok_def, said_def = await _skill("execute_code", code="print(open('data.txt').read().strip())")
+    assert ok_def is True
+    assert "42" in said_def
+
+
+async def test_execute_code_handles_syntax_error_and_nonzero_exit(tmp_path):
+    ok, said = await _skill("execute_code", code="def broken(:", cwd=str(tmp_path))
+    assert ok is False
+    assert "exit 1" in said
+    assert "SyntaxError" in said
+
+    ok2, said2 = await _skill("execute_code", code="import sys; sys.exit(3)", cwd=str(tmp_path))
+    assert ok2 is False
+    assert "exit 3" in said2
+
+
+async def test_execute_code_rejects_restricted_cwd(tmp_path):
+    secret_dir = tmp_path / ".ssh"
+    secret_dir.mkdir()
+    ok, said = await _skill("execute_code", code="print('hi')", cwd=str(secret_dir))
+    assert ok is False
+    assert "restricted" in said
+
+    ok2, said2 = await _skill("execute_code", code="print('hi')", cwd="~/.heare/memory")
+    assert ok2 is False
+    assert "restricted" in said2
+
+    ok3, said3 = await _skill("execute_code", code="print('hi')", cwd="rm -rf /")
+    assert ok3 is False
+    assert "restricted" in said3
+
+
+async def test_execute_code_validates_empty_code_and_missing_cwd(tmp_path):
+    ok, said = await _skill("execute_code", code="   ", cwd=str(tmp_path))
+    assert ok is False
+    assert said.startswith("Failed: no code")
+
+    ok2, said2 = await _skill("execute_code", code="print(1)", cwd=str(tmp_path / "missing"))
+    assert ok2 is False
+    assert "no such folder" in said2

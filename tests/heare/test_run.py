@@ -101,6 +101,7 @@ def test_native_skills_carry_tier_and_approval():
         "edit_file": ("write", "brain"),
         "apply_patch": ("write", "brain"),
         "run": ("exec", "brain"),
+        "execute_code": ("exec", "brain"),
     }
 
 

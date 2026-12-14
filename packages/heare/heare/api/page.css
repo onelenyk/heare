@@ -262,8 +262,13 @@ body.compact-work .worklog-body { gap:2px; }
 .badge { padding:1px 6px; border:1px solid var(--line); border-radius:999px; color:var(--soft); font-size:10px; }
 
 /* ── the chat: a reading column with normal-flow pin dock and composer ── */
-#chat { position:relative; display:flex; flex-direction:column; height:100%; min-height:0; min-width:0; overflow:hidden; background:radial-gradient(1100px 460px at 72% -12%, rgba(157,124,255,.055), transparent 62%), var(--bg); container-type:inline-size; --flow:900px; --flow-pad:30px; --dock-h:0px; --comp-h:62px; --wing:0px; }
-@supports (container-type:inline-size) { #chat { --wing:max(0px, calc((100cqw - (var(--flow) + 2 * var(--flow-pad))) / 2 - 12px)); } }
+#chat { position:relative; display:flex; flex-direction:column; height:100%; min-height:0; min-width:0; overflow:hidden; background:radial-gradient(1100px 460px at 72% -12%, rgba(157,124,255,.055), transparent 62%), var(--bg); container-type:inline-size; --flow:900px; --flow-pad:30px; --dock-h:0px; --comp-h:62px; --wing:0px; --wing-l:0px; }
+@supports (container-type:inline-size) {
+  #chat {
+    --wing:max(0px, calc((100cqw - (var(--flow) + 2 * var(--flow-pad))) / 2 - 12px));
+    --wing-l:max(0px, calc((100cqw - var(--flow)) / 2 - 112px));
+  }
+}
 #pin-dock { position:relative; z-index:7; flex:none; width:min(var(--flow), calc(100% - 24px)); min-height:var(--dock-h); margin:10px auto 0; display:flex; align-items:center; gap:6px; padding:5px 6px; border:1px solid var(--line); border-radius:14px; background:color-mix(in srgb, var(--bg) 84%, transparent); backdrop-filter:blur(14px); box-shadow:0 14px 34px rgba(0,0,0,.3); overflow-x:auto; scrollbar-width:none; }
 #pin-dock:empty { display:none; }
 #pin-dock::-webkit-scrollbar { display:none; }
@@ -409,7 +414,7 @@ body.compact-work .worklog-body { gap:2px; }
 .msg .artifact + .artifact { margin-top:8px; }
 .widebtn { width:20px; height:20px; flex:none; display:grid; place-content:center; border:0; border-radius:5px; background:transparent; color:var(--soft); font-size:12px; padding:0; }
 .widebtn:hover { color:var(--accent); background:var(--card-2); }
-.msg.wide { width:calc(100% + 2 * var(--wing, 0px)); max-width:none; margin-left:calc(-1 * var(--wing, 0px)); }
+.msg.wide { width:calc(100% + var(--wing-l, 0px) + var(--wing, 0px)); max-width:none; margin-left:calc(-1 * var(--wing-l, 0px)); }
 .msg.wide .content { width:100%; }
 
 /* ── artifacts: cards the model puts in the chat ── */
@@ -1113,7 +1118,7 @@ body.compact-work .worklog-body { gap:2px; }
 
 /* Desktop rail clearance when viewport < 1160px */
 @media (min-width:769px) and (max-width:1160px) {
-  #chat { --flow:calc(100cqw - 136px); --wing:0px; }
+  #chat { --flow:calc(100cqw - 136px); --wing:0px; --wing-l:0px; }
   #flow { box-sizing:border-box; max-width:calc(100cqw - 136px); margin-left:112px; margin-right:24px; padding-inline:18px; }
   #pin-dock { margin-left:112px; margin-right:24px; width:auto; max-width:calc(100% - 136px); }
   .msg.wide { width:100%; margin-left:0; }
@@ -1162,7 +1167,7 @@ body.compact-work .worklog-body { gap:2px; }
   .chatbtn { display:flex; }
   .hdr-add { display:grid; }
   #sidebar { display:none; }
-  #chat { --wing:0px; }
+  #chat { --wing:0px; --wing-l:0px; }
   #pin-dock { width:calc(100% - 16px); margin-top:8px; }
   #flow { padding-inline:14px; gap:22px; }
   .msg.me { max-width:88%; }

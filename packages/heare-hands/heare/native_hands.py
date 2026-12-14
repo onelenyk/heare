@@ -25,13 +25,14 @@ from heare import layout, logs, part
 from heare.reach import changes
 from heare.reach.git import git_changes, revert_changes
 from heare.config import Settings
+from heare.core.forms import restricted
 from heare.core.i18n import N_
 
 logger = logging.getLogger("heare.native_hands")
 
 CHANNEL = "native-hands"
 ABOUT = ("runs direct machine skills on this host: read_file, write_file, edit_file, "
-         "apply_patch, glob, list_dir, grep, git_diff, and run (/bin/sh).")
+         "apply_patch, glob, list_dir, grep, git_diff, execute_code, and run (/bin/sh).")
 
 RUN_S = 300.0
 RUN_MAX_S = 600.0
@@ -39,6 +40,7 @@ OUTPUT_CHARS = 8000
 READ_BYTES = OUTPUT_CHARS * 4
 WRITE_BYTES = 2_000_000
 GIT_S = 60.0
+EXECUTE_CODE_S = 55.0
 
 # What a command's shell is given: a terminal's world, without the keys a
 # service may carry in its own environment.
@@ -241,9 +243,28 @@ _REVIEW_SKILL = {
     },
 }
 
+_EXECUTE_CODE_SKILL = {
+    "name": "execute_code",
+    "about": ("Run a short Python script in a working directory and return stdout/stderr. "
+              "Prefer this over many sequential read_file/grep calls."),
+    "effect": "change",
+    "tier": "exec",
+    "approval": "brain",
+    "within": 60.0,
+    "params": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+            "code": {"type": "string", "description": "Python code to execute"},
+            "cwd": {"type": "string",
+                    "description": "Working directory (defaults to current directory)"},
+        },
+    },
+}
+
 _NATIVE_SKILLS = [_RUN_SKILL, _VERIFY_SKILL, _READ_FILE_SKILL, _WRITE_FILE_SKILL,
                   _EDIT_FILE_SKILL, _APPLY_PATCH_SKILL, _GLOB_SKILL, _LIST_DIR_SKILL,
-                  _GREP_SKILL, _GIT_DIFF_SKILL, _REVIEW_SKILL]
+                  _GREP_SKILL, _GIT_DIFF_SKILL, _REVIEW_SKILL, _EXECUTE_CODE_SKILL]
 _SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".mypy_cache", ".ruff_cache"}
 
 
@@ -683,6 +704,32 @@ async def _review_skill(args: dict, wire: object | None = None) -> tuple[bool, s
     return False, f"Failed: unknown review action: {action or '(none)'}."
 
 
+async def _execute_code_skill(args: dict) -> tuple[bool, str]:
+    """Run a short Python script in a validated working directory."""
+    code = str(args.get("code") or "")
+    if not code.strip():
+        return False, "Failed: no code."
+    raw_cwd = str(args.get("cwd") or ".").strip() or "."
+    if restricted(raw_cwd) or ERASE_ROOT.search(raw_cwd):
+        return False, f"Not done: restricted working directory: {raw_cwd[:200]}"
+    cwd = Path(raw_cwd).expanduser()
+    if restricted(str(cwd)):
+        return False, f"Not done: restricted working directory: {raw_cwd[:200]}"
+    if not cwd.is_dir():
+        return False, f"Failed: no such folder: {raw_cwd[:200]}"
+    try:
+        resolved = str(cwd.resolve())
+    except OSError:
+        resolved = str(cwd)
+    if restricted(resolved):
+        return False, f"Not done: restricted working directory: {raw_cwd[:200]}"
+    rc, out = await _exec([sys.executable, "-c", code], cwd, limit=EXECUTE_CODE_S)
+    if out.startswith("Failed:") and rc in (-1, 127):
+        return False, out
+    tail = f"\n{out}" if out else ""
+    return rc == 0, _capped(f"exit {rc}{tail}")
+
+
 async def run_direct_skill(
     args: dict, name: str = "run", *, wire: object | None = None
 ) -> tuple[bool, str]:
@@ -707,6 +754,8 @@ async def run_direct_skill(
         return await _verify_skill(args)
     if name == "review":
         return await _review_skill(args, wire=wire)
+    if name == "execute_code":
+        return await _execute_code_skill(args)
     if name != "run":
         return False, f"unknown skill: {name}"
     command = str(args.get("command") or "").strip()
