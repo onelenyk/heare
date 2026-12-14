@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import socket
 import time
 from importlib import metadata
 from pathlib import Path
@@ -825,8 +824,10 @@ async def test_a_folder_is_a_part_the_brain_already_knows(tmp_path):
         "channel": "demo", "forms": ["input"], "about": "кіно",
         "ui": [{"name": "on", "kind": "toggle", "label": "Увімк", "value": False}],
     }), encoding="utf-8")
+    from heare.config import machine_host
+
     room, client, auth, _ = await _open(tmp_path)
-    pid = f"demo@{socket.gethostname()}"
+    pid = f"demo@{machine_host(tmp_path / 'machine_name')}"
 
     body = (await (await client.get("/api/state", headers=auth)).json()
             )["bodies"][pid]

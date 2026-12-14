@@ -25,8 +25,14 @@ def test_a_paired_machine_keeps_its_name_whatever_the_network_says(tmp_path, mon
 
 
 def test_a_machine_never_paired_is_called_what_its_host_is(tmp_path, monkeypatch):
-    monkeypatch.setattr(socket, "gethostname", lambda: "brain-box")
-    assert machine_host(tmp_path / "nothing") == "brain-box"
+    from heare import config
+
+    monkeypatch.setattr(config, "_detect_local_host", lambda: "brain-box")
+    name_file = tmp_path / "machine_name"
+    assert machine_host(name_file) == "brain-box"
+    # Persisted on first call so later network hostname changes do not split it.
+    monkeypatch.setattr(config, "_detect_local_host", lambda: "brain-box.lan")
+    assert machine_host(name_file) == "brain-box"
 
 
 def test_no_part_names_itself_after_the_network():

@@ -15,6 +15,8 @@ import json
 import os
 import re
 import socket
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -254,12 +256,39 @@ def current_env(settings: Settings | None = None) -> str:
     return raw if raw in ENVS else "prod"
 
 
+def _detect_local_host() -> str:
+    if sys.platform == "darwin":
+        try:
+            res = subprocess.run(
+                ["scutil", "--get", "LocalHostName"],
+                capture_output=True, text=True, timeout=2, check=False,
+            )
+            local = res.stdout.strip()
+            if res.returncode == 0 and local:
+                return local
+        except OSError:
+            pass
+    return socket.gethostname()
+
+
 def machine_host(name_file: Path = MACHINE / "machine_name") -> str:
-    """The paired name if there is one, else the host's (a brain's own
-    machine is never paired). Settings.host says why."""
+    """The paired or pinned host name for this machine.
+
+    Persists the detected local host on first call so router DHCP suffixes
+    (``.local`` vs ``.lan``) never split one Mac into duplicate machines.
+    """
     try:
         name = name_file.read_text(encoding="utf-8").strip()
     except OSError:
         name = ""
-    return name or socket.gethostname()
+    if name:
+        return name
+    host = _detect_local_host()
+    if host:
+        try:
+            name_file.parent.mkdir(parents=True, exist_ok=True)
+            name_file.write_text(host + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return host
 
