@@ -170,7 +170,7 @@ def test_the_first_slice_has_two_memory_features_and_the_run_tree(tmp_path):
     listed = features.list()
 
     assert [item["id"] for item in listed["features"]] == [
-        "review", "consolidation", "runs", "role_models", "logs"]
+        "review", "consolidation", "runs", "jobs", "role_models", "logs"]
     assert listed["groups"] == [
         {"id": "memory", "title": "Memory", "order": 10},
         {"id": "work", "title": "Work", "order": 20},

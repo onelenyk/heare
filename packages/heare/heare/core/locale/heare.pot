@@ -2319,6 +2319,51 @@ msgstr ""
 msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
 msgstr ""
 
+msgid "script"
+msgstr ""
+
+msgid "direct"
+msgstr ""
+
+msgid "agent"
+msgstr ""
+
+msgid "active"
+msgstr ""
+
+msgid "paused"
+msgstr ""
+
+#, python-brace-format
+msgid "next: {when}"
+msgstr ""
+
+#, python-brace-format
+msgid "last: {status}"
+msgstr ""
+
+msgid "Run"
+msgstr ""
+
+msgid "Pause"
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "no jobs yet"
+msgstr ""
+
+#, python-brace-format
+msgid "jobs: {n}"
+msgstr ""
+
+msgid "Jobs"
+msgstr ""
+
+msgid "Scheduled tasks, reminders, and background automations."
+msgstr ""
+
 msgid "debug"
 msgstr ""
 
@@ -2615,9 +2660,6 @@ msgid "Keep recordings"
 msgstr ""
 
 msgid "State"
-msgstr ""
-
-msgid "paused"
 msgstr ""
 
 msgid "hearing"

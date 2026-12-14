@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 23:54+0200\n"
+"POT-Creation-Date: 2026-12-15 00:36+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -2343,6 +2343,51 @@ msgstr "Запамʼятовування"
 msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
 msgstr "Кожні 5 хвилин читає нове сказане і запамʼятовує факти про тебе."
 
+msgid "script"
+msgstr "скрипт"
+
+msgid "direct"
+msgstr "прямий"
+
+msgid "agent"
+msgstr "агент"
+
+msgid "active"
+msgstr "активне"
+
+msgid "paused"
+msgstr "пауза"
+
+#, python-brace-format
+msgid "next: {when}"
+msgstr "далі: {when}"
+
+#, python-brace-format
+msgid "last: {status}"
+msgstr "останнє: {status}"
+
+msgid "Run"
+msgstr "Запустити"
+
+msgid "Pause"
+msgstr "Пауза"
+
+msgid "Resume"
+msgstr "Відновити"
+
+msgid "no jobs yet"
+msgstr "завдань ще немає"
+
+#, python-brace-format
+msgid "jobs: {n}"
+msgstr "завдань: {n}"
+
+msgid "Jobs"
+msgstr "Завдання"
+
+msgid "Scheduled tasks, reminders, and background automations."
+msgstr "Заплановані завдання, нагадування та фонова автоматизація."
+
 msgid "debug"
 msgstr "налагодження"
 
@@ -2643,9 +2688,6 @@ msgstr "Зберігати записи"
 
 msgid "State"
 msgstr "Стан"
-
-msgid "paused"
-msgstr "пауза"
 
 msgid "hearing"
 msgstr "слухаю"

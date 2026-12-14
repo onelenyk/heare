@@ -33,6 +33,7 @@ from heare.api import notify
 from heare.api import pair as codes
 from heare.config import HOME, Settings
 from heare.core import Core, Message
+from heare.jobs import Job, JobScheduler, JobStore
 from heare.proactive import Engine, Intents
 from heare.sleep import ReviewRun, Sleep
 from heare.features import build_features
@@ -424,6 +425,46 @@ class Brain:
                 return "The page is not connected now."
             return await page.show(arguments)
 
+        async def _run_job_agent(prompt: str, toolset: str = "research") -> str:
+            from heare.reactive.agent.loop import AgentLoop
+
+            whitelist: frozenset[str] | None = None
+            if toolset == "review":
+                whitelist = frozenset({"memory", "skills", "session_search"})
+            loop = AgentLoop(
+                self.settings,
+                tools=toolbox.view(whitelist=whitelist),
+                max_work_steps=16,
+            )
+            res = await loop.run(
+                system_prompt="You are running a scheduled background job. Be concise.",
+                messages=[{"role": "user", "content": prompt}],
+                toolset=toolset if toolset != "review" else "research",
+            )
+            return str(res.text or "").strip()
+
+        async def _deliver_job(job: Job, text: str) -> None:
+            spoken = _plain_speech(text)
+            if not spoken:
+                return
+            channel = "voice" if job.deliver == "voice" else "loops"
+            self.core.hear(
+                Message(
+                    text=spoken,
+                    channel=channel,
+                    person=False,
+                    verbatim=True,
+                )
+            )
+
+        self._job_store = JobStore(Path(self.settings.memory_dir).parent / "jobs.json")
+        self.jobs = JobScheduler(
+            self._job_store,
+            skills_dir=self._skills_dir,
+            run_agent=_run_job_agent,
+            deliver_fn=_deliver_job,
+        )
+
         toolbox = Toolbox(
             memory=self.core.memory, state=self.core.state,
             reminders=self.intents,
@@ -433,6 +474,7 @@ class Brain:
             profile=self.memory.profile,
             facts=self.facts,
             skills_dir=self._skills_dir,
+            jobs=self.jobs,
             record_said=_record_said,
             speak_aloud=_speak_aloud,
             delegate_task=self._delegate_task,
@@ -502,12 +544,14 @@ class Brain:
             pins=self.pins,
         )
         logs.say(_("the brain is at {url}").format(url=f"http://127.0.0.1:{self.settings.api_port}/"))
+        self.jobs.start()
         try:
             await asyncio.gather(
                 self.core.run(), self.engine.run(), self.journal.run(self.core.state),
                 self.sleep.run_consolidate(), self.sleep.run_review(),
             )
         finally:
+            await self.jobs.stop()
             await self._chat.aclose()
 
 

@@ -33,6 +33,7 @@ class ToolContext:
     speak_aloud: Callable[[str], Awaitable[str]] | None = None
     delegate_task: Callable[..., Awaitable[str]] | None = None
     show: Callable[[dict[str, Any]], Awaitable[str]] | None = None
+    jobs: Any | None = None
     sent_in_turn: int = 0
 
 

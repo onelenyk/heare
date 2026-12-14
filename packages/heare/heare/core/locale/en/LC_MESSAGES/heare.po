@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 23:54+0200\n"
+"POT-Creation-Date: 2026-12-15 00:36+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -2335,6 +2335,51 @@ msgstr ""
 msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
 msgstr ""
 
+msgid "script"
+msgstr ""
+
+msgid "direct"
+msgstr ""
+
+msgid "agent"
+msgstr ""
+
+msgid "active"
+msgstr ""
+
+msgid "paused"
+msgstr ""
+
+#, python-brace-format
+msgid "next: {when}"
+msgstr ""
+
+#, python-brace-format
+msgid "last: {status}"
+msgstr ""
+
+msgid "Run"
+msgstr ""
+
+msgid "Pause"
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "no jobs yet"
+msgstr ""
+
+#, python-brace-format
+msgid "jobs: {n}"
+msgstr ""
+
+msgid "Jobs"
+msgstr ""
+
+msgid "Scheduled tasks, reminders, and background automations."
+msgstr ""
+
 msgid "debug"
 msgstr ""
 
@@ -2631,9 +2676,6 @@ msgid "Keep recordings"
 msgstr ""
 
 msgid "State"
-msgstr ""
-
-msgid "paused"
 msgstr ""
 
 msgid "hearing"

@@ -47,11 +47,11 @@ TOOLSETS: dict[str, frozenset[str]] = {
     ts: frozenset(spec.name for spec in _SPECS.values() if ts in spec.toolsets)
     for ts in sorted({t for spec in _SPECS.values() for t in spec.toolsets})
 }
-TOOLSETS["work"] = TOOLSETS.get("research", frozenset()) | frozenset({
-    "plans",
-    "merge_plans",
-    "memory",
-})
+TOOLSETS["work"] = (
+    TOOLSETS.get("work", frozenset())
+    | TOOLSETS.get("research", frozenset())
+    | frozenset({"plans", "merge_plans", "memory"})
+)
 
 
 class Toolbox:
@@ -72,6 +72,7 @@ class Toolbox:
         speak_aloud: Callable[[str], Awaitable[str]] | None = None,
         delegate_task: Callable[..., Awaitable[str]] | None = None,
         show: Callable[[dict[str, Any]], Awaitable[str]] | None = None,
+        jobs: Any | None = None,
     ) -> None:
         self._bodies = bodies
         self._memory_tool = (
@@ -92,6 +93,7 @@ class Toolbox:
             speak_aloud=speak_aloud,
             delegate_task=delegate_task,
             show=show,
+            jobs=jobs,
         )
         self._body_effects: dict[str, str] = {}
         self._body_tiers: dict[str, str] = {}
