@@ -14,6 +14,7 @@ import pkgutil
 import re
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -93,6 +94,17 @@ class Toolbox:
         self._body_effects: dict[str, str] = {}
         self._body_tiers: dict[str, str] = {}
         self._body_approvals: dict[str, str] = {}
+
+    def view(self) -> Toolbox:
+        """Return a lightweight bound view with isolated per-turn and body metadata."""
+        clone = object.__new__(Toolbox)
+        clone._bodies = self._bodies
+        clone._memory_tool = self._memory_tool
+        clone._ctx = replace(self._ctx, sent_in_turn=0)
+        clone._body_effects = dict(self._body_effects)
+        clone._body_tiers = dict(self._body_tiers)
+        clone._body_approvals = dict(self._body_approvals)
+        return clone
 
     def reset_turn(self) -> None:
         self._ctx.sent_in_turn = 0

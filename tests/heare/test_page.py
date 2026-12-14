@@ -47,10 +47,10 @@ def test_every_element_the_script_reaches_for_is_in_the_page():
 
 def test_the_mind_drawer_has_journal_and_search_before_profile():
     tabs = re.findall(r'id="mind-tab-(\w+)"', PAGE)
-    assert tabs == ["facts", "reminders", "journal", "search", "hearing", "profile", "sources", "backups"]
-    assert ('const MIND_TABS = ["facts", "reminders", "journal", "search", "hearing", '
+    assert tabs == ["facts", "reminders", "journal", "search", "profile", "sources", "backups"]
+    assert ('const MIND_TABS = ["facts", "reminders", "journal", "search", '
             '"profile", "sources", "backups"]' in SCRIPT)
-    for tab in ("journal", "search", "hearing", "backups"):
+    for tab in ("journal", "search", "backups"):
         assert f'id="mind-panel-{tab}"' in PAGE
         assert f'aria-controls="mind-panel-{tab}"' in PAGE
         assert (f'id="mind-panel-{tab}" role="tabpanel" '
@@ -275,7 +275,8 @@ def test_a_message_with_a_script_runs_in_a_sealed_frame():
     carries one is a sealed frame of its own, sized by its bridge."""
     render = SCRIPT.split('if (m.kind === "html")')[1].split("if (m.who === \"me\")")[0]
     assert "liveframe" in render and 'sandbox="allow-scripts"' in render
-    assert "/<script[\\s>]|<style[\\s>]/i" in render
+    assert "rawHtml" in render and "sanitizeHtml(html)" in render
+    assert render.index("const live =") < render.index("html.match(")
     assert 'srcdoc="${escapeHtml(framed(' in render
     assert "#flow iframe" in SCRIPT and "#livefull iframe" in SCRIPT
 
@@ -299,11 +300,6 @@ def test_the_page_takes_its_name_from_the_brain():
     # Step 7a writes identity.json («Дока»); /api/state carries it in
     # model.name, so the header is not stuck on the static «heare».
     assert 'if (m.name) { $("name").textContent = m.name;' in SCRIPT
-
-
-def test_the_hearing_form_says_what_the_marks_are_for():
-    assert "The marks stay with the recording" in SCRIPT
-    assert "From this we measure" not in SCRIPT
 
 
 def test_a_saved_key_refills_the_providers_without_reopening():
@@ -363,6 +359,45 @@ def test_ui_es_modules_have_valid_local_imports_and_exports():
                 assert imported in target_exports, (
                     f"{js_file.name}: '{imported}' imported from '{rel_path}' is not exported"
                 )
+
+
+    assert "initMedia()" in (API / "page.js").read_text(encoding="utf-8")
+
+
+def test_ui_es_modules_do_not_reference_unimported_module_symbols():
+    ui_modules = [API / "page.js", *sorted((API / "ui").glob("*.js"))]
+    # Exported symbols whose names are distinctive enough to catch missing imports statically.
+    guarded: dict[str, Path] = {}
+    for mod in ui_modules:
+        for sym in _exported_symbols(mod.read_text(encoding="utf-8")):
+            if sym.isupper() or len(sym) >= 9:
+                guarded[sym] = mod
+
+    for js_file in ui_modules:
+        src = js_file.read_text(encoding="utf-8")
+        # Strip line/block comments and string/template literals to avoid false positives.
+        stripped = re.sub(r"//.*?$|/\*[\s\S]*?\*/|'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:\\.|[^`\\])*`", " ", src, flags=re.M)
+        local_defs = _exported_symbols(src)
+        local_defs.update(re.findall(r"(?m)^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)", src))
+        local_defs.update(re.findall(r"(?m)^\s*(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)", src))
+        for blk in re.findall(r"(?ms)^\s*import\s*\{([^}]*)\}\s*from\s*[\"'][^\"']+[\"']", src):
+            for item in blk.split(","):
+                spec = re.sub(r"//.*", "", item).strip()
+                if spec:
+                    local_defs.add(re.split(r"\s+as\s+", spec)[-1].strip())
+        for blk in re.findall(r"\{([^{}]*)\}\s*=\s*await\s+import\(", src):
+            for item in blk.split(","):
+                spec = item.strip()
+                if spec:
+                    local_defs.add(spec.split(":")[-1].strip())
+        for sym, owner in guarded.items():
+            if owner == js_file or sym in local_defs:
+                continue
+            # Check call expressions `sym(` or uppercase constant references `SYM`.
+            pattern = rf"(?<![.\w$]){re.escape(sym)}\b(?!\s*:)" if sym.isupper() else rf"(?<![.\w$]){re.escape(sym)}\s*\("
+            assert not re.search(pattern, stripped), (
+                f"{js_file.name}: uses '{sym}' (from {owner.name}) without importing it"
+            )
 
 
 def test_web_and_code_cards_are_rendered_styled_and_wired():

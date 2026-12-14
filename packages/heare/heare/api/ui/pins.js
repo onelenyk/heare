@@ -1,5 +1,5 @@
 import { $, DEMO, api, el, escapeHtml, on, toast, tr } from "./core.js";
-import { DEMO_FEED, drawCube, registerCubeGame, unregisterCubeGame } from "./demo.js";
+import { DEMO_FEED, DEMO_PINS, drawCube, registerCubeGame, unregisterCubeGame } from "./demo.js";
 import { loadSessions } from "./sessions.js";
 
 let deps = {
@@ -82,10 +82,10 @@ function pinChip(p) {
   const x = el("span", "pinchip-x", "×");
   x.setAttribute("role", "button"); x.setAttribute("tabindex", "0");
   x.setAttribute("aria-label", tr("Unpin"));
-  x.onclick = async e => { e.stopPropagation(); await togglePin(mid); };
+  x.onclick = async e => { e.stopPropagation(); previewHide(); await togglePin(mid); };
   chip.append(thumb, text, x);
-  chip.onclick = () => goToPin(p);
-  chip.onmouseenter = () => previewShow(p, chip);
+  chip.onclick = () => { previewHide(); goToPin(p); };
+  chip.onmouseenter = () => { if (window.matchMedia("(hover: hover)").matches) previewShow(p, chip); };
   chip.onmouseleave = previewHide;
   chip.onfocus = () => previewShow(p, chip);
   chip.onblur = previewHide;
@@ -211,8 +211,8 @@ export function previewShow(p, chip) {
     }
     hint.onclick = () => { previewHide(); goToPin(p); };
     const r = chip.getBoundingClientRect(), w = pv.offsetWidth, h = pv.offsetHeight;
-    pv.style.left = Math.min(Math.max(12, r.left), innerWidth - w - 12) + "px";
-    pv.style.top = Math.min(r.bottom + 8, innerHeight - h - 12) + "px";
+    pv.style.left = Math.max(12, Math.min(r.left, innerWidth - w - 12)) + "px";
+    pv.style.top = Math.max(12, Math.min(r.bottom + 8, innerHeight - h - 12)) + "px";
   }, 120);
 }
 export function previewHide() {
@@ -240,9 +240,15 @@ let dockFrame = 0;
 export function initPins() {
   dockRender();
   $("feed")?.addEventListener("scroll", () => {
-  if (DEMO || dockFrame) return;
-  dockFrame = requestAnimationFrame(() => { dockFrame = 0; arrangePins(); });
-}, {passive: true});
+    previewHide();
+    if (DEMO || dockFrame) return;
+    dockFrame = requestAnimationFrame(() => { dockFrame = 0; arrangePins(); });
+  }, {passive: true});
+  $("pin-dock")?.addEventListener("scroll", previewHide, {passive: true});
+  document.addEventListener("pointerdown", ev => {
+    if (!ev.target.closest("#pinpreview") && !ev.target.closest(".pinchip")) previewHide();
+  });
+  document.addEventListener("keydown", ev => { if (ev.key === "Escape") previewHide(); });
   on("pin", () => { loadPins(); });
   on("sessions", () => { loadPins(); });
 }

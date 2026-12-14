@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -75,6 +76,23 @@ def _gate_tier(name: str, args: dict[str, Any]) -> str:
     if str(args.get("command") or args.get("check") or "").strip():
         return "exec"
     return "write"
+
+
+def _plain_speech(text: str) -> str:
+    """Strip markdown formatting so TTS reads clean prose instead of symbols."""
+    cleaned = re.sub(r"```[^\n]*\n([\s\S]*?)```", r"\1", text)
+    cleaned = re.sub(r"`([^`]+)`", r"\1", cleaned)
+    cleaned = re.sub(r"!\[([^\]]*)\]\([^)]+\)", r"\1", cleaned)
+    cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
+    cleaned = re.sub(r"^\s{0,3}(?:[-*_]\s*){3,}$", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"^\s{0,3}#{1,6}\s+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"^\s{0,3}>\s?", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"^\s*[-*+]\s+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"\*\*([^*]+)\*\*|__([^_]+)__", lambda m: m.group(1) or m.group(2), cleaned)
+    cleaned = re.sub(r"~~([^~]+)~~", r"\1", cleaned)
+    cleaned = re.sub(r"\*([^*\n]+)\*", r"\1", cleaned)
+    cleaned = re.sub(r"(?<!\w)_([^_\n]+)_(?!\w)", r"\1", cleaned)
+    return " ".join(cleaned.split())
 
 
 def model_info(settings: Settings) -> dict:
@@ -335,9 +353,12 @@ class Brain:
         self._toolbox = toolbox
 
         async def _announce_delegate(profile: str, text: str) -> None:
+            spoken = _plain_speech(text)
+            if not spoken:
+                return
             self.core.hear(
                 Message(
-                    text=text,
+                    text=spoken,
                     channel="loops",
                     person=False,
                     verbatim=True,

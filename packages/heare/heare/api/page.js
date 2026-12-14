@@ -34,6 +34,7 @@ import {
   appendReply, beginReply, endReply, initDensity,
 } from "./ui/chat.js";
 import { configureContext, drawContext, openDetails } from "./ui/context.js";
+import { initMedia } from "./ui/media.js";
 import {
   ask, askedAt, askedHere, configurePanel, drawUpdate, getAloud, getState,
   getVoice, getWebPid, knock, noteTask, phase, refresh, setAloud, setStateVars,
@@ -105,6 +106,8 @@ configureSessions({
   turnMsg,
   chipped,
   clearPending,
+  loadPins,
+  previewHide,
   demoSession: async id => {
     const { demoSession } = await import("./ui/demo.js");
     demoSession(id, {setSession, feedClear, feedAppend, msgEl, feedToEnd});
@@ -172,6 +175,7 @@ initMachines();
 initSettings();
 initMind();
 initPins();
+initMedia();
 initVoice();
 
 let restoring = null;
@@ -182,7 +186,7 @@ if (!DEMO) {
   const stream = new EventSource("/api/events");
   stream.onmessage = m => {
     const e = JSON.parse(m.data);
-    if (e.kind === "sessions") { loadSessions().catch(() => {}); loadPins(); }
+    if (e.kind === "sessions") loadSessions().catch(() => {});
     else if (e.kind === "message") {
       onMessage(e);
       if (e.op === "add" && e.message && e.message.who === "me" && e.message.text) {

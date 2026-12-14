@@ -80,7 +80,7 @@ LEAVES = {"heare.keys", "heare.laws", "heare.providers", "heare.hand", "heare.wo
 # .npmrc/.pypirc/.git-credentials/id_ecdsa/id_dsa/.kube/kubeconfig, and
 # _SECRET_TEXT gains gsk_ keys and Telegram tokens, so a result that prints a
 # credential is redacted. See forms._RESTRICTED and forms._SECRET_TEXT.
-CORE_LINES = 1628
+CORE_LINES = 1660
 
 
 def _imports(path: Path) -> set[str]:

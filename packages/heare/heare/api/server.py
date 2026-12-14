@@ -24,6 +24,7 @@ import logging
 import os
 import re
 import secrets
+import socket
 import subprocess
 import time
 from importlib import metadata
@@ -31,7 +32,7 @@ from pathlib import Path
 from collections.abc import Callable
 from typing import Any, AsyncIterator
 
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from aiohttp import web
@@ -390,39 +391,121 @@ class Seen:
 
 
 
+_EMBED_MAX_REDIRECTS = 5
+_PROXY_HEADERS = (
+    "X-Forwarded-For",
+    "X-Real-IP",
+    "Forwarded",
+    "CF-Connecting-IP",
+    "True-Client-IP",
+    "X-Forwarded-Proto",
+)
+
+
 def _embed_blocked_reason(headers: Any) -> str:
     """Return a clear reason when response headers forbid iframe embedding."""
     xfo = str(headers.get("x-frame-options") or "").strip().upper()
     if "DENY" in xfo or "SAMEORIGIN" in xfo:
         return f"X-Frame-Options: {xfo}"
-    csp = str(headers.get("content-security-policy") or "")
-    for directive in csp.split(";"):
-        part = directive.strip()
-        if not part.lower().startswith("frame-ancestors"):
-            continue
-        tokens = part.split()[1:]
-        if not tokens or "*" in tokens:
-            return ""
-        return f"CSP: {part[:80]}"
+    if hasattr(headers, "get_list"):
+        policies = headers.get_list("content-security-policy", split_commas=True)
+    elif hasattr(headers, "getall"):
+        policies = [
+            p for raw in headers.getall("content-security-policy", [])
+            for p in str(raw).split(",")
+        ]
+    else:
+        raw_csp = str(headers.get("content-security-policy") or "")
+        policies = raw_csp.split(",") if raw_csp else []
+    for policy in policies:
+        for directive in str(policy).split(";"):
+            part = directive.strip()
+            if not part.lower().startswith("frame-ancestors"):
+                continue
+            tokens = part.split()[1:]
+            if not tokens or "*" in tokens:
+                continue
+            return f"CSP: {part[:80]}"
+    return ""
+
+
+def _is_disallowed_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        if _is_disallowed_ip(ip.ipv4_mapped):
+            return True
+    return (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+    )
+
+
+async def _validate_embed_url(url: str) -> str:
+    """Return an empty string if *url* is a public HTTP(S) target, else a block reason."""
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
+        return "invalid URL"
+    if parsed.scheme.lower() not in ("http", "https"):
+        return "unsupported URL scheme"
+    host = parsed.hostname
+    if not host:
+        return "missing host"
+    try:
+        ip = ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        ip = None
+    if ip is not None:
+        return "disallowed IP address" if _is_disallowed_ip(ip) else ""
+    effective_port = port or (443 if parsed.scheme.lower() == "https" else 80)
+    try:
+        infos = await asyncio.to_thread(
+            socket.getaddrinfo, host, effective_port, 0, socket.SOCK_STREAM
+        )
+    except OSError:
+        return "unresolvable host"
+    if not infos:
+        return "unresolvable host"
+    for info in infos:
+        addr = str(info[4][0]).split("%", 1)[0]
+        try:
+            resolved = ipaddress.ip_address(addr)
+        except ValueError:
+            return "invalid resolved address"
+        if _is_disallowed_ip(resolved):
+            return "disallowed IP address"
     return ""
 
 
 async def _probe_embed(url: str) -> tuple[bool, str]:
     """Check whether an external HTTP(S) URL permits iframe embedding."""
-    host = (urlparse(url).hostname or "").lower()
-    if host in ("127.0.0.1", "localhost", "::1"):
-        return True, ""
+    current = url
     try:
-        async with httpx.AsyncClient(timeout=3.0, follow_redirects=True) as client:
-            resp = await client.head(url)
-            if resp.status_code in (405, 501):
-                async with client.stream("GET", url) as streamed:
-                    reason = _embed_blocked_reason(streamed.headers)
-            else:
+        async with httpx.AsyncClient(timeout=3.0, follow_redirects=False) as client:
+            for _hop in range(_EMBED_MAX_REDIRECTS + 1):
+                blocked = await _validate_embed_url(current)
+                if blocked:
+                    return False, blocked
+                resp = await client.head(current)
+                if resp.status_code in (405, 501):
+                    async with client.stream("GET", current) as streamed:
+                        if 300 <= streamed.status_code < 400 and "location" in streamed.headers:
+                            current = urljoin(current, streamed.headers["location"])
+                            continue
+                        reason = _embed_blocked_reason(streamed.headers)
+                        return (not reason), reason
+                if 300 <= resp.status_code < 400 and "location" in resp.headers:
+                    current = urljoin(current, resp.headers["location"])
+                    continue
                 reason = _embed_blocked_reason(resp.headers)
+                return (not reason), reason
+            return False, "too many redirects"
     except (httpx.HTTPError, ValueError):
         return True, ""
-    return (not reason), reason
 
 
 def build(core: Core, settings: Any, vitals: Any = None,
@@ -1489,8 +1572,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         env_name = _env_name()
         if (
             env_name != "prod"
-            and request.remote in ("127.0.0.1", "::1", None)
-            and not request.headers.get("X-Forwarded-For")
+            and request.remote in ("127.0.0.1", "::1")
+            and not any(h in request.headers for h in _PROXY_HEADERS)
         ):
             given = request.cookies.get(SESSION, "") or ""
             authed = (
@@ -1500,10 +1583,7 @@ def build(core: Core, settings: Any, vitals: Any = None,
             if not authed:
                 pid = f"window@{env_name}-{secrets.token_hex(2)}"
                 token = auth.issue(part_tokens, pid)
-                secure = (
-                    request.scheme == "https"
-                    or request.headers.get("X-Forwarded-Proto") == "https"
-                )
+                secure = request.scheme == "https"
                 response.set_cookie(
                     SESSION, token, httponly=True, samesite="Strict",
                     secure=secure, max_age=30 * 24 * 3600, path="/",

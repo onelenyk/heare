@@ -13,7 +13,7 @@ let mind = null, mindOpen = false, mindTimer = null, mindSeq = 0;
 let mindTab = "facts", mindJournalSeq = 0, mindSearchSeq = 0;
 const mindDirty = {user: false, threads: false, goals: false};
 const MIND_PROFILE = ["user", "threads", "goals"];
-const MIND_TABS = ["facts", "reminders", "journal", "search", "hearing", "profile", "sources", "backups"];
+const MIND_TABS = ["facts", "reminders", "journal", "search", "profile", "sources", "backups"];
 const MIND_SOURCE = {
   legacy: tr("from the old memory"),
   consolidated: tr("from words"),
@@ -256,100 +256,6 @@ function mindJournalLoad() {
     box.replaceChildren(mindSec(tr("Journal")), fail);
   });
 }
-/* ── «Слух»: what the ear heard, to hear again and mark ── */
-let hearingSeq = 0, hearingAudio = null;
-const HEAR_LABEL = {me: tr("to the assistant"), background: tr("background")};
-function hearingPlay(button, pieces) {
-  if (hearingAudio) { hearingAudio.pause(); const was = hearingAudio.button; hearingAudio = null;
-    if (was) was.textContent = "▶"; if (was === button) return; }
-  const queue = pieces.map(p => "/api/heard/" + p.name + ".wav");
-  const audio = new Audio();
-  hearingAudio = audio; audio.button = button;
-  button.textContent = "■";
-  const next = () => {
-    if (hearingAudio !== audio || !queue.length) { if (hearingAudio === audio) { hearingAudio = null; button.textContent = "▶"; } return; }
-    audio.src = queue.shift();
-    audio.play().catch(() => { hearingAudio = null; button.textContent = "▶"; });
-  };
-  audio.onended = next;
-  next();
-}
-function hearingMark(r, label, truth, err) {
-  return api("heard/" + encodeURIComponent(r.turn), {method: "POST", body: {label, truth}})
-    .then(() => hearingLoad())
-    .catch(() => { err.textContent = tr("failed — try again"); });
-}
-function hearingRow(r) {
-  const row = el("div", "mind-item hear-row" + (r.label ? " " + r.label : ""));
-  const top = el("div", "mind-item-top");
-  const play = el("button", "mini play", "▶");
-  play.type = "button"; play.title = tr("listen"); play.setAttribute("aria-label", tr("listen"));
-  play.onclick = () => hearingPlay(play, r.pieces);
-  top.append(play);
-  if (r.label) top.append(el("span", "mind-item-kind", HEAR_LABEL[r.label] || r.label));
-  else if (r.dropped) top.append(el("span", "mind-item-kind", tr("dropped as made up")));
-  top.append(el("span", "mind-item-time",
-    mindTime(r.at) + " · " + tr("{s} s", {s: (r.ms / 1000).toFixed(1)}) + (r.pieces.length > 1 ? " · " + trn(r.pieces.length, "{n} piece", "{n} pieces") : "")));
-  row.append(top);
-  const heard = r.dropped ? r.pieces.map(p => p.text).join(" ") : r.text;
-  if (r.truth && r.truth !== heard) {
-    row.append(el("p", "was", heard || "—"));
-    row.append(el("p", "mind-item-text", r.truth));
-  } else {
-    row.append(el("p", "mind-item-text" + (heard ? "" : " none"), heard || tr("nothing recognised")));
-  }
-  const actions = el("div", "mind-actions");
-  const err = el("span", "mind-err", "");
-  const right = el("button", "mini yes", r.dropped ? tr("It was me") : tr("Right"));
-  right.type = "button";
-  right.title = tr("said to the assistant, and recognised so");
-  right.onclick = () => { right.disabled = true; hearingMark(r, "me", heard, err); };
-  const fix = el("button", "mini", tr("Correct"));
-  fix.type = "button";
-  fix.onclick = () => {
-    const form = el("form", "fix");
-    const input = el("input");
-    input.value = r.truth || heard || ""; input.setAttribute("aria-label", tr("what was really said"));
-    input.placeholder = tr("what you really said");
-    const save = el("button", "mini yes", tr("Save")); save.type = "submit";
-    form.append(input, save);
-    form.onsubmit = ev => { ev.preventDefault(); const t = input.value.trim();
-      if (!t) { err.textContent = tr("write what was said"); return; }
-      save.disabled = true; hearingMark(r, "me", t, err); };
-    actions.replaceWith(form, actions);
-    fix.disabled = true;
-    input.focus();
-  };
-  const noise = el("button", "mini", tr("Background"));
-  noise.type = "button";
-  noise.title = tr("not to the assistant: TV, other people, silence");
-  noise.onclick = () => { noise.disabled = true; hearingMark(r, "background", null, err); };
-  actions.append(right, fix, noise, err);
-  row.append(actions);
-  return row;
-}
-function hearingLoad() {
-  if (!mindOpen) return;
-  const box = $("mind-panel-hearing");
-  const seq = ++hearingSeq;
-  if (!box.childElementCount) box.replaceChildren(el("p", "mind-empty", tr("reading the recordings…")));
-  api("heard?limit=80").then(d => {
-    if (seq !== hearingSeq || mindTab !== "hearing") return;
-    const replies = (d && d.replies) || [];
-    box.replaceChildren(mindSec(tr("What I heard"), tr("marked {done} of {all}", {done: d.marked || 0, all: d.total || 0})));
-    box.append(el("p", "mind-empty", tr("Listen and mark: «Right» — said to me and heard so; «Correct» — what it really was; «Background» — not to me. The marks stay with the recording, so I can learn what to listen for.")));
-    if (!replies.length) { box.append(el("p", "mind-empty", tr("no recordings yet — they appear as soon as I hear something."))); return; }
-    for (const r of replies) box.append(hearingRow(r));
-  }).catch(() => {
-    if (seq !== hearingSeq || mindTab !== "hearing") return;
-    const fail = el("div", "mind-empty");
-    fail.append(el("p", "mind-err", tr("could not read the recordings.")));
-    const retry = el("button", "mini", tr("Try again"));
-    retry.type = "button"; retry.onclick = () => hearingLoad();
-    fail.append(retry);
-    box.replaceChildren(mindSec(tr("What I heard")), fail);
-  });
-}
 /* ── «Копії»: the owner's memory in one file, and back ── */
 let backupsSeq = 0;
 const backupWhen = iso => {
@@ -506,7 +412,6 @@ export function mindShow(tab) {
   }
   if (tab === "profile" && mind) mindProfile(mind);
   if (tab === "journal") mindJournalLoad();
-  if (tab === "hearing") hearingLoad();
   if (tab === "backups") backupsLoad();
   if (tab === "sources") sourcesLoad();
 }

@@ -6,6 +6,7 @@ draws on (``show``).
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import logging
@@ -21,11 +22,12 @@ from heare.core.i18n import _
 logger = logging.getLogger("heare.api.timeline")
 
 _TITLE = re.compile(r"<\s*h[23][^>]*>(.*?)</\s*h[23]\s*>", re.IGNORECASE | re.DOTALL)
-_LIVE = re.compile(r"<\s*script\b", re.IGNORECASE)
-_SCRIPT = re.compile(r"<\s*script\b", re.IGNORECASE)
+_LIVE = re.compile(r"<script[\s>]", re.IGNORECASE)
+_SCRIPT = re.compile(r"<script[\s>]", re.IGNORECASE)
+_SCRIPT_TAG = re.compile(r"</?\s*script\b[^>]*>?", re.IGNORECASE)
 _PAIRED = re.compile(r"<\s*(iframe|object|embed)\b.*?</\s*\1\s*>", re.IGNORECASE | re.DOTALL)
 _LONE = re.compile(r"</?\s*(iframe|object|embed|link|meta|base)\b[^>]*>?", re.IGNORECASE)
-_HANDLER = re.compile(r"\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.IGNORECASE)
+_HANDLER = re.compile(r"(?:^|[\s/])on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.IGNORECASE)
 _JS_URL = re.compile(r"javascript\s*:", re.IGNORECASE)
 _TAG = re.compile(r"<[^>]+>")
 _STYLE_BLOCK = re.compile(r"<\s*style\b.*?</\s*style\s*>", re.IGNORECASE | re.DOTALL)
@@ -37,7 +39,7 @@ _ANIMATION = re.compile(
     r"<\s*(animate|animateMotion|animateTransform|set|discard)\b[^>]*>",
     re.IGNORECASE)
 _URL_ATTR = re.compile(
-    r"\s(?:src|href|xlink:href|action|formaction|poster|background|ping|data)"
+    r"(?:^|[\s/])(?:src|href|xlink:href|action|formaction|poster|background|ping|data|srcdoc)"
     r"\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.IGNORECASE)
 _CSS_URL = re.compile(r"\burl\s*\([^)]*\)", re.IGNORECASE)
 
@@ -48,6 +50,7 @@ PART_HTML = 200_000
 PART_BYTES = 4_000_000
 PART_NAME = 120
 PAGE_CHARS = PART_HTML
+MAX_HTML_BYTES = 2 * 1024 * 1024
 
 _MEDIA_EXTS: dict[str, str] = {
     ".png": "image", ".jpg": "image", ".jpeg": "image",
@@ -74,11 +77,16 @@ def _css_block(block: re.Match[str]) -> str:
 def clean(html: str) -> str:
     """Strip unsafe tags/attributes; cards with <script> run in a sealed iframe."""
     live = bool(_SCRIPT.search(html))
-    html = _LONE.sub("", _PAIRED.sub("", html))
+    for _step in range(5):
+        updated = _LONE.sub("", _PAIRED.sub("", html))
+        if updated == html:
+            break
+        html = updated
     if live:
         html = _STYLE_BLOCK.sub(_css_block, html)
     else:
         html = _STYLE_LONE.sub("", _STYLE_BLOCK.sub("", html))
+        html = _SCRIPT_TAG.sub("", html)
     html = _FORM.sub("", _ANIMATION.sub("", html))
     if not live:
         html = _FETCHING.sub("", html)
@@ -86,6 +94,11 @@ def clean(html: str) -> str:
         html = _URL_ATTR.sub(_drop_url, html)
         html = _CSS_URL.sub("", html)
     return _JS_URL.sub("", html)
+
+
+def _read_bounded(path: Path, limit: int) -> bytes:
+    with path.open("rb") as handle:
+        return handle.read(limit)
 
 
 def _text(html: str) -> str:
@@ -367,7 +380,7 @@ class Timeline:
 
         file_arg = str(arguments.get("file") or "").strip()
         if file_arg:
-            return self._show_file(
+            return await self._show_file(
                 session, file_arg, say=say, title=title, width=width,
                 label=label, kind_hint=kind_hint,
                 lang=str(arguments.get("lang") or "").strip(),
@@ -375,18 +388,56 @@ class Timeline:
 
         return _("Nothing to show.")
 
-    def _show_file(self, session: str, file_arg: str, *, say: str, title: str,
-                   width: str, label: str, kind_hint: str, lang: str) -> str:
+    async def _show_text_or_html_path(
+        self, session: str, path: Path, *, name: str,
+        say: str, title: str, width: str, label: str, kind_hint: str, lang: str,
+    ) -> str:
+        suffix = Path(name).suffix.lower()
+        if suffix in (".html", ".htm") and kind_hint != "code":
+            try:
+                raw = await asyncio.to_thread(_read_bounded, path, MAX_HTML_BYTES + 1)
+            except OSError:
+                return _("That file cannot be shown.")
+            if len(raw) > MAX_HTML_BYTES:
+                return "The HTML file is too large to show (max 2 MB)."
+            raw_html = raw.decode("utf-8", errors="replace")[:PAGE_CHARS]
+            html = clean(raw_html)
+            if not html.strip():
+                return _("Nothing to show.")
+            self._add_html(session, html, say=say, title=title or Path(name).stem,
+                           width=width if width in ("s", "w") else "w",
+                           label=label or "app")
+            return say or _("It is on the page.")
+
+        try:
+            raw_bytes = await asyncio.to_thread(_read_bounded, path, PAGE_CHARS * 4)
+        except OSError:
+            return _("That file cannot be shown.")
+        if b"\x00" in raw_bytes:
+            return _("That file cannot be shown.")
+        code_text = raw_bytes.decode("utf-8", errors="replace")[:PAGE_CHARS]
+        if not code_text.strip():
+            return _("Nothing to show.")
+        eff_lang = lang or suffix.lstrip(".")
+        self._add_code(session, code_text, say=say, title=title or name,
+                       lang=eff_lang, width=width, label=label)
+        return say or _("It is on the page.")
+
+    async def _show_file(self, session: str, file_arg: str, *, say: str, title: str,
+                         width: str, label: str, kind_hint: str, lang: str) -> str:
         found = self._sessions.stored(session, file_arg)
         if found is not None:
-            meta, _path = found
+            meta, path = found
             mime = str(meta.get("mime") or mimetypes.guess_type(meta["name"])[0] or "")
             media_kind = _infer_media_kind(kind_hint, mime, meta.get("kind", ""), meta["name"])
-            if media_kind is None:
-                return _("That file cannot be shown.")
-            self._add_media(session, media_kind, file_arg, meta["name"],
-                            mime=mime, say=say, title=title, width=width)
-            return say or _("It is on the page.")
+            if media_kind is not None:
+                self._add_media(session, media_kind, file_arg, meta["name"],
+                                mime=mime, say=say, title=title, width=width)
+                return say or _("It is on the page.")
+            return await self._show_text_or_html_path(
+                session, path, name=meta["name"], say=say, title=title,
+                width=width, label=label, kind_hint=kind_hint, lang=lang,
+            )
 
         if restricted(file_arg):
             return _("That file cannot be shown.")
@@ -400,24 +451,10 @@ class Timeline:
             return _("That file is not in this conversation.")
 
         suffix = path.suffix.lower()
-        if suffix in (".html", ".htm"):
-            try:
-                raw_html = path.read_text(encoding="utf-8", errors="replace")[:PAGE_CHARS]
-            except OSError:
-                return _("That file cannot be shown.")
-            html = clean(raw_html)
-            if not html.strip():
-                return _("Nothing to show.")
-            self._add_html(session, html, say=say, title=title or path.stem,
-                           width=width if width in ("s", "w") else "w",
-                           label=label or "app")
-            return say or _("It is on the page.")
-
         media_kind = _MEDIA_EXTS.get(suffix)
         if media_kind is not None:
             try:
-                with path.open("rb") as handle:
-                    raw = handle.read(PART_BYTES + 1)
+                raw = await asyncio.to_thread(_read_bounded, path, PART_BYTES + 1)
             except OSError:
                 return _("That file cannot be shown.")
             if not raw or len(raw) > PART_BYTES:
@@ -428,20 +465,10 @@ class Timeline:
                             mime=mime, say=say, title=title, width=width)
             return say or _("It is on the page.")
 
-        try:
-            with path.open("rb") as handle:
-                raw_bytes = handle.read(PAGE_CHARS * 4)
-        except OSError:
-            return _("That file cannot be shown.")
-        if b"\x00" in raw_bytes:
-            return _("That file cannot be shown.")
-        code_text = raw_bytes.decode("utf-8", errors="replace")[:PAGE_CHARS]
-        if not code_text.strip():
-            return _("Nothing to show.")
-        eff_lang = lang or suffix.lstrip(".")
-        self._add_code(session, code_text, say=say, title=title or path.name,
-                       lang=eff_lang, width=width, label=label)
-        return say or _("It is on the page.")
+        return await self._show_text_or_html_path(
+            session, path, name=path.name, say=say, title=title,
+            width=width, label=label, kind_hint=kind_hint, lang=lang,
+        )
 
     async def say(self, pieces: AsyncIterator[str]) -> str:
         async for piece in pieces:

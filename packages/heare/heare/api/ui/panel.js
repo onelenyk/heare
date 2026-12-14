@@ -95,6 +95,30 @@ export function show() {
   $("it").classList.toggle("live", phase === "thinking" || phase === "speaking");
 }
 
+let ctxSyncSeq = 0;
+function setContextPill(used, limit) {
+  const ctxEl = $("status-context");
+  if (!ctxEl) return;
+  if (!limit) { ctxEl.textContent = "—"; ctxEl.title = `${tr("Context")}: 0 / —`; ctxEl.classList.remove("warn"); return; }
+  const pct = Math.min(999, Math.round(used / limit * 100));
+  ctxEl.textContent = `${pct}%`;
+  ctxEl.title = `${tr("Context")}: ${used} / ${limit}`;
+  ctxEl.classList.toggle("warn", pct >= 90);
+}
+function syncContextHeader(fallbackUsed, limit) {
+  if (DEMO) { setContextPill(fallbackUsed, limit); return; }
+  const seq = ++ctxSyncSeq;
+  api("context").then(now => {
+    if (seq !== ctxSyncSeq || !now) return;
+    const turns = now.turns || [];
+    const last = turns[turns.length - 1];
+    const used = last
+      ? (last.messages || []).reduce((s, m) => s + Math.ceil(String(m.content ?? "").length / 4), 0)
+      : 0;
+    setContextPill(used, Number(now.limit || limit || 0));
+  }).catch(() => setContextPill(fallbackUsed, limit));
+}
+
 export function vitals(s) {
   const m = s.model || {};
   if (m.name) { $("name").textContent = m.name; document.title = m.name + " · heare"; }
@@ -119,14 +143,9 @@ export function vitals(s) {
   drawUpdate(s.update);
   $("up").title = run.commit ? tr("commit {c}", {c: run.commit}) : "";
   $("session").textContent = tr("replies: {n}", {n: t.turns});
-  const ctx = s.context || {}, used = Number(ctx.tokens || 0), limit = Math.max(1, Number(ctx.limit || 0));
-  const pct = ctx.limit ? Math.min(999, Math.round(used / limit * 100)) : 0;
-  const ctxEl = $("status-context"), costEl = $("status-cost");
-  if (ctxEl) {
-    ctxEl.textContent = ctx.limit ? `${pct}%` : "—";
-    ctxEl.title = `${tr("Context")}: ${used} / ${limit || "—"}`;
-    ctxEl.classList.toggle("warn", Boolean(ctx.limit && pct >= 90));
-  }
+  const ctx = s.context || {}, used = Number(ctx.tokens || 0), limit = Math.max(0, Number(ctx.limit || 0));
+  syncContextHeader(used, limit);
+  const costEl = $("status-cost");
   if (costEl) {
     const cost = Number(t.cost_usd || 0), unpriced = Number(t.unpriced || 0);
     costEl.textContent = `$${cost.toFixed(4)}${unpriced ? " · ?" : ""}`;

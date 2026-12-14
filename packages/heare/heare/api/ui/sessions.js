@@ -25,6 +25,8 @@ let deps = {
   turnMsg: () => el("div"),
   chipped: node => node,
   clearPending: () => {},
+  loadPins: () => {},
+  previewHide: () => {},
   demoSession: () => {},
 };
 
@@ -273,6 +275,8 @@ export async function loadSessions() {
   if (!turns.length) deps.feedEmpty();
   turns.forEach(t => deps.feedAppend(deps.chipped(deps.turnMsg(t), t.text, session, t.files)));
   deps.feedToEnd(true);
+  deps.previewHide();
+  await deps.loadPins();
 }
 
 const sessionAct = (path, body) => api(path, body ? {method: "POST", body} : {method: "POST"})
@@ -280,6 +284,7 @@ const sessionAct = (path, body) => api(path, body ? {method: "POST", body} : {me
 
 export async function switchSession(id) {
   hideConvMenu();
+  deps.previewHide();
   if (DEMO) { deps.demoSession(id); drawSessionRows(); return; }
   await sessionAct(`sessions/${id}/open`);
   await loadSessions();

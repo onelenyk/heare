@@ -103,3 +103,32 @@ async def test_a_bad_review_hour_does_not_kill_the_brain(tmp_path, monkeypatch, 
         await asyncio.gather(task, return_exceptions=True)
 
     assert any("review_hour" in record.message for record in caplog.records)
+
+
+async def test_announce_delegate_strips_markdown_for_tts(tmp_path):
+    raw = (
+        "### Task 1: Check `foo_bar`\n"
+        "- **Status**: *done* — see [report](https://example.com)\n"
+        "```python\nprint('hi')\n```\n"
+        "> All tests passed."
+    )
+    spoken = brain._plain_speech(raw)
+    assert "#" not in spoken
+    assert "**" not in spoken
+    assert "`" not in spoken
+    assert "https://example.com" not in spoken
+    assert "foo_bar" in spoken
+    assert "Status: done" in spoken
+    assert "see report" in spoken
+    assert "All tests passed." in spoken
+
+    settings = _settings(tmp_path)
+    subject = brain.Brain(settings)
+    try:
+        await subject._delegator._announce("research", raw)
+        queued = subject.core._quiet.get_nowait()
+        assert queued.verbatim is True
+        assert queued.channel == "loops"
+        assert queued.text == spoken
+    finally:
+        subject.memory.close()

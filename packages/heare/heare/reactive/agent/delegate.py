@@ -135,12 +135,13 @@ class Delegator:
                 last_text = "".join(buf).strip() or last_text
                 buf.clear()
 
+        toolbox = self._toolbox.view() if hasattr(self._toolbox, "view") else self._toolbox
         worker = AgentLoop(
             self._settings,
             provider=provider,
             model=model,
             max_cost=cost_cap,
-            tools=self._toolbox,
+            tools=toolbox,
             on_verb=_clear_narration,
             approval_gate=self._approval_gate,
             max_tool_steps=prof.max_steps,
@@ -148,7 +149,7 @@ class Delegator:
         )
         verbs = [
             schema
-            for schema, _fn in self._toolbox.verbs(toolset=prof.toolset).values()
+            for schema, _fn in toolbox.verbs(toolset=prof.toolset).values()
         ]
         messages = [
             {"role": "system", "content": prof.system_prompt},

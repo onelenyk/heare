@@ -3118,3 +3118,114 @@ async def test_web_check_detects_xfo_and_csp_blocking(tmp_path, monkeypatch):
         assert allowed == {"embeddable": True, "reason": ""}
     finally:
         await _close(room, client)
+
+
+async def test_loopback_auto_pair_rejects_all_proxy_headers_and_non_loopback_remote(tmp_path, monkeypatch):
+    from aiohttp.test_utils import make_mocked_request
+
+    monkeypatch.delenv("HEARE_ENV", raising=False)
+    monkeypatch.delenv("HEARE_NO_SELF_UPDATE", raising=False)
+
+    room, client, _, _ = await _open(tmp_path)
+    try:
+        for header in (
+            "X-Forwarded-For",
+            "X-Real-IP",
+            "Forwarded",
+            "CF-Connecting-IP",
+            "True-Client-IP",
+            "X-Forwarded-Proto",
+        ):
+            resp = await client.get("/", headers={header: "1.2.3.4"})
+            assert "heare_session" not in resp.cookies, f"unexpectedly auto-paired with {header}"
+
+        # Direct call to page handler with remote=None (Unix socket) or non-loopback remote
+        page_handler = next(
+            r.handler for r in client.app.router.routes()
+            if r.method == "GET" and getattr(r.resource, "canonical", None) == "/"
+        )
+        for bad_remote in (None, "10.0.0.5", "192.168.1.10"):
+            req = make_mocked_request("GET", "/", headers={})
+            monkeypatch.setattr(type(req), "remote", property(lambda _self, r=bad_remote: r))
+            res = await page_handler(req)
+            assert "heare_session" not in res.cookies
+    finally:
+        await _close(room, client)
+
+
+def test_embed_blocked_reason_parses_multiple_csp_headers():
+    import httpx
+    from heare.api import server as srv
+
+    headers = httpx.Headers([
+        ("content-security-policy", "default-src *; frame-ancestors *"),
+        ("content-security-policy", "frame-ancestors 'self' https://trusted.example"),
+    ])
+    reason = srv._embed_blocked_reason(headers)
+    assert reason.startswith("CSP: frame-ancestors 'self'")
+
+    comma_joined = {"content-security-policy": "default-src 'self', frame-ancestors 'none'"}
+    assert "CSP:" in srv._embed_blocked_reason(comma_joined)
+
+
+async def test_probe_embed_blocks_ssrf_and_unsafe_redirects(monkeypatch):
+    import socket
+    import httpx
+    from heare.api import server as srv
+
+    for bad_url in (
+        "file:///etc/passwd",
+        "ftp://example.com/a",
+        "http://127.0.0.1:8080/admin",
+        "http://[::1]:8080/admin",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.1/",
+        "http://[fc00::1]/",
+        "http://0.0.0.0/",
+        "http://[::ffff:127.0.0.1]/",
+    ):
+        ok, reason = await srv._probe_embed(bad_url)
+        assert ok is False and reason, f"expected SSRF block for {bad_url}"
+
+    # Hostname resolving to a private IP via getaddrinfo must be blocked
+    monkeypatch.setattr(
+        socket, "getaddrinfo",
+        lambda host, port, *a, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", port))],
+    )
+    ok, reason = await srv._probe_embed("https://metadata.example/")
+    assert ok is False and "disallowed" in reason
+
+    # Public hostname redirecting to loopback must be blocked before fetching the redirect target
+    def fake_getaddrinfo(host, port, *a, **kw):
+        if host == "public.example":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+
+    seen_urls: list[str] = []
+
+    class FakeClient:
+        def __init__(self, *a, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def head(self, url):
+            seen_urls.append(url)
+            if url == "https://public.example/go":
+                return httpx.Response(302, headers={"Location": "http://127.0.0.1/secret"})
+            return httpx.Response(200)
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    ok, reason = await srv._probe_embed("https://public.example/go")
+    assert ok is False and "disallowed" in reason
+    assert seen_urls == ["https://public.example/go"]
+
+    # Clean public URL succeeds
+    ok, reason = await srv._probe_embed("https://public.example/ok")
+    assert ok is True and reason == ""

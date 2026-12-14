@@ -189,6 +189,8 @@ class Core:
         # process: a later talk asks again.
         self._turn_serial = 0
         self._gate_serial = -1
+        self._gate_denied_serial = -1
+        self._speaking_depth: dict[str, int] = {}
 
     # -- attaching parts --------------------------------------------------
 
@@ -242,6 +244,8 @@ class Core:
         «стоп». Returns how many tasks were called off."""
         await self._interrupt()
         self._clear_interrupt()
+        if self._permission is not None:
+            self.permit(self._permission.id, False)
         called_off = await self.stop_all()
         self.state.emit("halted", tasks=called_off)
         self._refresh()
@@ -295,7 +299,7 @@ class Core:
         if self._hold is None:
             pausable = [
                 o for o in self.outputs.values()
-                if o.speaking and "pause" in o.abilities
+                if self._is_output_speaking(o) and "pause" in o.abilities
             ]
             for output in pausable:
                 output.pause()
@@ -334,8 +338,23 @@ class Core:
         for output in hold or ():
             output.resume()
 
+    def _is_output_speaking(self, out: Output) -> bool:
+        return bool(out.speaking or self._speaking_depth.get(out.name, 0) > 0)
+
+    async def _speak_via(self, out: Output, pieces: AsyncIterator[str]) -> str:
+        key = out.name
+        self._speaking_depth[key] = self._speaking_depth.get(key, 0) + 1
+        try:
+            return await out.say(pieces)
+        finally:
+            depth = self._speaking_depth.get(key, 1) - 1
+            if depth > 0:
+                self._speaking_depth[key] = depth
+            else:
+                self._speaking_depth.pop(key, None)
+
     def _refresh(self) -> None:
-        if any(o.speaking for o in self.outputs.values()) and self._hold is None:
+        if any(self._is_output_speaking(o) for o in self.outputs.values()) and self._hold is None:
             self.state.set_phase("speaking")
         elif self._turn is not None and not self._turn.done():
             self.state.set_phase("thinking")
@@ -349,7 +368,7 @@ class Core:
             (self._turn is None or self._turn.done())
             and not self._hearing
             and self._hold is None
-            and not any(o.speaking for o in self.outputs.values())
+            and not any(self._is_output_speaking(o) for o in self.outputs.values())
         )
 
     @property
@@ -409,10 +428,10 @@ class Core:
             # comes back as heard, and must not count as the person answering.
             self.state.emit("heard", text=message.text, channel=message.channel, person=message.person)
 
+        if self.words.is_halt(message.text, self.names):
+            await self._halt(message)
+            return
         if self._question is not None and self._spoken is not None:
-            if self.words.is_halt(message.text, self.names):
-                await self._halt(message)
-                return
             self.answer(self._question.id, message.text)
             await self._keep("user", message.text, message.channel)
             self.history.append({"role": "user", "content": message.text})
@@ -434,9 +453,6 @@ class Core:
                 else:
                     self._refresh()
                 return
-        if self.words.is_halt(message.text, self.names):
-            await self._halt(message)
-            return
         if held:
             verdict = self.words.decide(message.text, speech_ms=message.speech_ms or 0.0)
             if verdict == "resume":
@@ -453,7 +469,7 @@ class Core:
         """End what is being said. The person's turn begins on a clean line."""
         self._hold = None
         for output in self.outputs.values():
-            if output.speaking:
+            if self._is_output_speaking(output):
                 output.stop()
         turn = self._turn
         if turn is not None and not turn.done():
@@ -471,6 +487,8 @@ class Core:
         Never sent to the model — a command has to work every time."""
         await self._interrupt()
         self._clear_interrupt()
+        if self._permission is not None:
+            self.permit(self._permission.id, False)
         called_off = await self.stop_all()
         await self._keep("user", message.text, message.channel)
         self.history.append({"role": "user", "content": message.text})
@@ -643,6 +661,18 @@ class Core:
                         if chunk_t:
                             self.state.emit("thinking", text=chunk_t)
                     elif kind == "interrupt":
+                        if self._gate_denied_serial == self._turn_serial:
+                            self._gate_denied_serial = -1
+                            if not parts:
+                                if out is not None:
+                                    self.state.set_phase("speaking")
+                                    if self._first_word is None:
+                                        self._first_word = time.monotonic()
+                                declined_line = _("Okay, I won't.")
+                                decided = True
+                                parts.append(declined_line)
+                                yield declined_line
+                            continue
                         self._pending_interrupt = event
                         payload = event.get("payload") or {}
                         ask = str(payload.get("reason") or "").strip()
@@ -688,7 +718,7 @@ class Core:
                 pass
             outcome = "done"
         else:
-            outcome = await out.say(pieces())
+            outcome = await self._speak_via(out, pieces())
         return "".join(parts).strip(), calls, outcome, broke
 
     async def system(self) -> str:  # public: `make prompt` shows it
@@ -757,7 +787,7 @@ class Core:
         if out is None or not text:
             return "done"
         self.state.set_phase("speaking")
-        return await out.say(_one(text))
+        return await self._speak_via(out, _one(text))
 
     async def _say_failure(self, out: Output | None) -> None:
         try:
@@ -950,6 +980,8 @@ class Core:
         finally:
             # A no holds for one call, not for the whole gate task.
             task.allowed = None
+        if not allowed:
+            self._gate_denied_serial = self._turn_serial
         return allowed, why
 
     async def ask_child(self, what: str, detail: str, tier: str = "write",

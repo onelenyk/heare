@@ -326,3 +326,49 @@ def test_a_part_cannot_show_more_than_a_cap(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         timeline.from_part({"kind": "image", "name": "cat.png",
                             "data": base64.b64encode(b"x" * 16).decode()})
+
+
+def test_clean_prevents_script_slash_space_and_nested_iframe_bypasses():
+    for payload in (
+        '<script/x><img src=x onerror="alert(1)">',
+        '< script><img src=x onerror="alert(1)">',
+        '<svg/onload="alert(1)"></svg>',
+        '<if<iframe>rame src="//evil"></if</iframe>rame>',
+    ):
+        cleaned = clean(payload)
+        assert "alert(1)" not in cleaned
+        assert "<img" not in cleaned
+        assert "onload" not in cleaned
+        assert "onerror" not in cleaned
+        assert "<script" not in cleaned.lower()
+        assert "<iframe" not in cleaned.lower()
+
+
+def test_show_file_handles_uploaded_session_text_code_and_html_and_enforces_cap(tmp_path, monkeypatch):
+    import asyncio
+    from heare.api import timeline as tl
+
+    sessions = Sessions(tmp_path / "s")
+    session = sessions.new()
+    timeline = Timeline(sessions)
+
+    html_up = sessions.store(session, "card.html", b"<h3>Hi</h3><p>ok</p>")
+    py_up = sessions.store(session, "app.py", b"x = 1\n")
+    txt_up = sessions.store(session, "notes.txt", b"hello world\n")
+
+    assert asyncio.run(timeline._show({"file": html_up["id"], "say": "HTML."})) == "HTML."
+    assert asyncio.run(timeline._show({"file": py_up["id"], "say": "PY."})) == "PY."
+    assert asyncio.run(timeline._show({"file": txt_up["id"], "say": "TXT."})) == "TXT."
+
+    rows = sessions.read(session)
+    assert len(rows) == 3
+    assert rows[0]["kind"] == "html" and "<p>ok</p>" in rows[0]["html"]
+    assert rows[1]["kind"] == "code" and rows[1]["artifact"]["lang"] == "py"
+    assert rows[2]["kind"] == "code" and rows[2]["artifact"]["lang"] == "txt"
+
+    monkeypatch.setattr(tl, "MAX_HTML_BYTES", 10)
+    big_html = tmp_path / "big.html"
+    big_html.write_text("<p>" + "a" * 50 + "</p>", encoding="utf-8")
+    err = asyncio.run(timeline._show({"file": str(big_html), "say": "Big."}))
+    assert "too large" in err.lower()
+    assert len(sessions.read(session)) == 3

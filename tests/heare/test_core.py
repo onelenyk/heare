@@ -1006,3 +1006,108 @@ async def test_foreground_turn_ask_action_speaks_prompt_and_resumes_on_yes():
         assert room.core.outputs["voice"].said[-1] == "Скасовано."
     finally:
         await room.close()
+
+
+async def test_denying_foreground_permission_does_not_emit_duplicate_approval():
+    class _GateInterruptModel:
+        def __init__(self, core) -> None:
+            self.core = core
+            self.allowed: list[bool] = []
+
+        async def reply(self, messages, verbs, **_):
+            allowed, _why = await self.core.ask_action("write_file", "notes.txt", "write")
+            self.allowed.append(allowed)
+            if not allowed:
+                yield {
+                    "type": "interrupt",
+                    "thread_id": "t-gate",
+                    "payload": {
+                        "kind": "approval",
+                        "tool": "write_file",
+                        "arguments": {"path": "notes.txt"},
+                        "reason": "",
+                    },
+                }
+                return
+            yield {"type": "delta", "text": "Done."}
+
+    room = await open_room()
+    model = _GateInterruptModel(room.core)
+    room.core.model = model
+    room.core.add_output(Page("voice"))
+    try:
+        room.says("Write notes", channel="voice")
+        await room.until(lambda: room.core.state.permission is not None)
+        perm_id = room.core.state.permission.id
+        assert room.core.permit(perm_id, False)
+        await room.settled()
+
+        assert model.allowed == [False]
+        assert room.core.state.approval is None
+        assert not [e for e in room.core.state.journal if e.kind == "approval"]
+        assert room.core.outputs["voice"].said[-1] == "Добре, не буду."
+    finally:
+        await room.close()
+
+
+async def test_stop_during_permission_halts_and_closes_permission():
+    from heare.reactive.agent.language import uk
+
+    stopped_runs = 0
+
+    async def _stop_runs() -> int:
+        nonlocal stopped_runs
+        stopped_runs += 1
+        return 1
+
+    room = await open_room()
+    room.core._words = uk
+    room.core.add_output(Page("voice"))
+    room.core.stop_runs = _stop_runs
+    try:
+        ask = asyncio.create_task(room.core.ask_child("run", "rm -rf /tmp/x", "exec"))
+        await room.until(lambda: room.core.state.permission is not None)
+
+        room.says("стоп", channel="voice")
+        await room.settled()
+        allowed, _why = await ask
+
+        assert allowed is False
+        assert stopped_runs == 1
+        assert room.core.state.permission is None
+        assert room.core.outputs["voice"].said[-1] == "Зупинив."
+    finally:
+        await room.close()
+
+
+async def test_reentrant_say_keeps_speaking_state_until_outer_finishes():
+    class _NestedAskModel:
+        def __init__(self, core) -> None:
+            self.core = core
+            self.inner_finished = False
+            self.speaking_after_inner = False
+
+        async def reply(self, messages, verbs, **_):
+            yield {"type": "delta", "text": "Checking first. "}
+            allowed, _why = await self.core.ask_action("write_file", "a.txt", "write")
+            self.inner_finished = True
+            out = self.core.outputs["voice"]
+            self.speaking_after_inner = self.core._is_output_speaking(out)
+            yield {"type": "delta", "text": "Done." if allowed else "Skipped."}
+
+    room = await open_room()
+    model = _NestedAskModel(room.core)
+    room.core.model = model
+    room.core.add_output(Page("voice"))
+    try:
+        room.says("Go", channel="voice")
+        await room.until(lambda: room.core.state.permission is not None)
+        assert room.core.permit(room.core.state.permission.id, True)
+        await room.settled()
+
+        assert model.inner_finished is True
+        assert model.speaking_after_inner is True
+        assert room.core.settled is True
+        assert room.core._speaking_depth == {}
+    finally:
+        await room.close()

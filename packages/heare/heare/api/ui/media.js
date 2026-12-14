@@ -1,4 +1,5 @@
 import { $, toast, tr } from "./core.js";
+import { dockMeasure } from "./pins.js";
 
 export function initMedia() {}
 
@@ -29,7 +30,7 @@ export function liveFullClose() {
   $("livefull").hidden = true;
   const liveFrame = $("livefull-frame");
   liveFrame.removeAttribute("src");
-  liveFrame.srcdoc = "";
+  liveFrame.removeAttribute("srcdoc");
   liveFrame.setAttribute("sandbox", "allow-scripts");
   document.body.classList.remove("livefull-open");
 }

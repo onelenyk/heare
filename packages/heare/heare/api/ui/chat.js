@@ -1,7 +1,8 @@
 import { $, LOCALE, api, el, toast, tr } from "./core.js";
 import { renderMarkdown } from "./markdown.js";
 import { framed } from "./panel.js";
-import { togglePin } from "./pins.js";
+import { PART_LABEL } from "./parts.js";
+import { dockMeasure, togglePin } from "./pins.js";
 
 let deps = {
   getSession: () => "",
@@ -341,22 +342,33 @@ function webCard(m, a) {
     `<button type="button" class="widebtn" data-web-reload title="Reload" aria-label="Reload">↻</button>` +
     `<a class="widebtn" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="${tr("Open")}" aria-label="${tr("Open")}">↗</a>` +
     `<button type="button" class="widebtn" data-live-full title="${tr("full screen")}" aria-label="${tr("full screen")}">⤢</button></div>` +
-    `<div class="art-body livebody"><iframe class="liveframe webframe" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" ` +
-    `data-web-url="${escapeHtml(url)}" src="${escapeHtml(url)}" title="${escapeHtml(title || rawUrl)}" loading="lazy"></iframe></div></div>`;
+    `<div class="art-body livebody"><div class="web-loading">…</div>` +
+    `<iframe class="liveframe webframe" hidden sandbox="allow-scripts allow-same-origin allow-forms allow-popups" ` +
+    `data-web-url="${escapeHtml(url)}" title="${escapeHtml(title || rawUrl)}" loading="lazy"></iframe></div></div>`;
 }
 function probeWebCards(root) {
   root.querySelectorAll("iframe.webframe[data-web-url]").forEach(frame => {
     const url = frame.dataset.webUrl || "";
-    if (!/^https?:\/\//i.test(url)) return;
+    const body = frame.closest(".art-body");
+    const showFrame = () => {
+      if (!frame.isConnected) return;
+      body?.querySelector(".web-loading")?.remove();
+      frame.hidden = false;
+      if (url && url !== "#") frame.src = url;
+    };
+    if (!/^https?:\/\//i.test(url)) { showFrame(); return; }
     api(`web/check?url=${encodeURIComponent(url)}`).then(res => {
-      if (!res || res.embeddable !== false || !frame.isConnected) return;
-      const body = frame.closest(".art-body");
-      if (!body) return;
-      body.className = "art-body web-blocked";
-      body.innerHTML = `<div class="web-blocked-title">${tr("This site cannot be opened inside another page")}</div>` +
-        `<div class="web-blocked-reason">${escapeHtml(res.reason || "X-Frame-Options / CSP")}</div>` +
-        `<a class="btn primary" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">↗ ${tr("Open in new tab")}</a>`;
-    }).catch(() => {});
+      if (!frame.isConnected) return;
+      if (res && res.embeddable === false) {
+        if (!body) return;
+        body.className = "art-body web-blocked";
+        body.innerHTML = `<div class="web-blocked-title">${tr("This site cannot be opened inside another page")}</div>` +
+          `<div class="web-blocked-reason">${escapeHtml(res.reason || "X-Frame-Options / CSP")}</div>` +
+          `<a class="btn primary" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">↗ ${tr("Open in new tab")}</a>`;
+        return;
+      }
+      showFrame();
+    }).catch(showFrame);
   });
 }
 function codeCard(m, a) {
@@ -409,18 +421,19 @@ export function renderContent(m) {
   if (m.kind === "video" && file) return lead + videoCard(m, file);
   if (m.kind === "game") return lead + gameCard(m);
   if (m.kind === "html") {
-    let html = m.html || "";
+    const rawHtml = m.html || "";
+    const live = /<script[\s>/]|<style[\s>/]|<iframe[\s>/]|<object[\s>/]|<embed[\s>/]|<svg[\s>/]|<math[\s>/]|\bon[a-z]+\s*=/i.test(rawHtml);
+    let html = rawHtml;
     let title = m.title || a.title || "";
     const found = html.match(/^\s*<h([23])[^>]*>([\s\S]*?)<\/h\1>\s*/i);
     if (found) {
       if (!title) title = found[2].replace(/<[^>]+>/g, "").trim();
       html = html.slice(found[0].length);
     }
-    const live = /<script[\s>]|<style[\s>]/i.test(html);
     const inner = live
       ? `<div class="art-body livebody"><iframe class="liveframe" sandbox="allow-scripts" title="${escapeHtml(title)}" ` +
         `srcdoc="${escapeHtml(framed(html, "m-" + String(m.id || "live").replace(/[^a-z0-9_-]+/gi, "-")))}"></iframe></div>`
-      : `<div class="art-body">${html}</div>`;
+      : `<div class="art-body">${sanitizeHtml(html)}</div>`;
     const head = live
       ? `<div class="art-head"><span>${escapeHtml(labelOf(a))}</span><b>${escapeHtml(title)}</b><span class="spacer"></span>` +
         `<button type="button" class="widebtn" data-live-full title="${tr("full screen")}" aria-label="${tr("full screen")}">⤢</button></div>`
@@ -699,6 +712,32 @@ export const step = e => {
 export let pending = [];
 export function getPending() { return pending; }
 const LINK = /https?:\/\/[^\s«»"<>]+/g;
+function trimUrl(url) {
+  let u = url;
+  while (u.length) {
+    if (/[.,;:!?]$/.test(u)) { u = u.slice(0, -1); continue; }
+    if (u.endsWith(")") && (u.match(/\)/g) || []).length > (u.match(/\(/g) || []).length) {
+      u = u.slice(0, -1); continue;
+    }
+    break;
+  }
+  return u;
+}
+function sanitizeHtml(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  tpl.content.querySelectorAll("script,style,iframe,object,embed,svg,math,link,meta,base,form").forEach(n => n.remove());
+  tpl.content.querySelectorAll("*").forEach(n => {
+    for (const attr of [...n.attributes]) {
+      const k = attr.name.toLowerCase();
+      if (k.startsWith("on") || k === "srcdoc") n.removeAttribute(attr.name);
+      else if (["href", "src", "action", "formaction"].includes(k) && /^\s*(javascript|vbscript|data):/i.test(attr.value)) {
+        n.removeAttribute(attr.name);
+      }
+    }
+  });
+  return tpl.innerHTML;
+}
 const ICONS = {image: "▣", text: "▤", file: "▢"};
 export function fileChip(owner, f) {
   const chip = el("a", "chip");
@@ -714,7 +753,7 @@ export function linkChip(url) {
   return chip;
 }
 export function chipped(node, text, owner, files) {
-  const links = (text.match(LINK) || []).filter(u => { try { return ["http:", "https:"].includes(new URL(u).protocol); } catch { return false; } });
+  const links = (text.match(LINK) || []).map(trimUrl).filter(u => { try { return ["http:", "https:"].includes(new URL(u).protocol); } catch { return false; } });
   if (!links.length && !(files || []).length) return node;
   const row = el("div", "chips");
   (files || []).forEach(f => row.append(fileChip(owner, f)));

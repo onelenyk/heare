@@ -370,3 +370,25 @@ async def test_delegator_clears_pre_tool_narration_and_keeps_fallback(
         {"summary": "Прочитано файл calc.py."},
         {"summary": "I'll read the file."},
     ]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_delegation_does_not_mutate_shared_toolbox(tmp_path: Path, monkeypatch):
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        await asyncio.sleep(0.01)
+        yield {"type": "delta", "text": "ok"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+
+    box = Toolbox(memory=Notebook(), state=State(), bodies=lambda: _Bodies())
+    assert box._body_effects == {}
+    assert box._body_tiers == {}
+    assert box._body_approvals == {}
+
+    delegator = Delegator(_settings(tmp_path), box)
+    out = await delegator.run(["Task A", "Task B"], profile="research")
+    assert "Task A" in out and "Task B" in out
+    assert box._body_effects == {}
+    assert box._body_tiers == {}
+    assert box._body_approvals == {}
+    assert box._ctx.sent_in_turn == 0
