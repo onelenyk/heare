@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 16:52+0200\n"
+"POT-Creation-Date: 2026-12-14 17:14+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -971,6 +971,12 @@ msgstr "Посилання"
 
 msgid "full screen"
 msgstr "на весь екран"
+
+msgid "This site cannot be opened inside another page"
+msgstr "Цей сайт забороняє відкриття всередині іншої сторінки"
+
+msgid "Open in new tab"
+msgstr "Відкрити в новій вкладці"
 
 msgid "Photo"
 msgstr "Фото"

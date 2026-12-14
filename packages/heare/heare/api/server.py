@@ -31,6 +31,9 @@ from pathlib import Path
 from collections.abc import Callable
 from typing import Any, AsyncIterator
 
+from urllib.parse import urlparse
+
+import httpx
 from aiohttp import web
 
 from heare import keys
@@ -108,6 +111,7 @@ _STATUS_FIELDS: dict[str, tuple[str, ...]] = {
 # walks the router and fails when a route is neither here nor explicitly
 # local-only.
 REMOTE_WINDOW_ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("GET", re.compile(r"^/api/web/check$")),
     ("POST", re.compile(r"^/api/parts$")),
     ("POST", re.compile(r"^/api/bodies$")),
     ("POST", re.compile(r"^/api/message$")),
@@ -384,6 +388,41 @@ class Seen:
                             name=name, args=args)
         return await self._calls.wait(call_id, waiting, skill.get("within"))
 
+
+
+def _embed_blocked_reason(headers: Any) -> str:
+    """Return a clear reason when response headers forbid iframe embedding."""
+    xfo = str(headers.get("x-frame-options") or "").strip().upper()
+    if "DENY" in xfo or "SAMEORIGIN" in xfo:
+        return f"X-Frame-Options: {xfo}"
+    csp = str(headers.get("content-security-policy") or "")
+    for directive in csp.split(";"):
+        part = directive.strip()
+        if not part.lower().startswith("frame-ancestors"):
+            continue
+        tokens = part.split()[1:]
+        if not tokens or "*" in tokens:
+            return ""
+        return f"CSP: {part[:80]}"
+    return ""
+
+
+async def _probe_embed(url: str) -> tuple[bool, str]:
+    """Check whether an external HTTP(S) URL permits iframe embedding."""
+    host = (urlparse(url).hostname or "").lower()
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return True, ""
+    try:
+        async with httpx.AsyncClient(timeout=3.0, follow_redirects=True) as client:
+            resp = await client.head(url)
+            if resp.status_code in (405, 501):
+                async with client.stream("GET", url) as streamed:
+                    reason = _embed_blocked_reason(streamed.headers)
+            else:
+                reason = _embed_blocked_reason(resp.headers)
+    except (httpx.HTTPError, ValueError):
+        return True, ""
+    return (not reason), reason
 
 
 def build(core: Core, settings: Any, vitals: Any = None,
@@ -1529,8 +1568,16 @@ def build(core: Core, settings: Any, vitals: Any = None,
         read_body=body,
         handed=handed,
     )
+    async def web_check(request: web.Request) -> web.Response:
+        raw = str(request.query.get("url") or "").strip()
+        if not re.match(r"^https?://", raw, re.IGNORECASE):
+            raise web.HTTPBadRequest(text="http or https url required")
+        embeddable, reason = await _probe_embed(raw)
+        return web.json_response({"embeddable": embeddable, "reason": reason})
+
     app.add_routes([
         web.get("/", page),
+        web.get("/api/web/check", web_check),
         web.get("/page.css", page_css),
         web.get("/page.js", page_js),
         web.get("/ui/{name:[a-z0-9_-]+\\.js}", ui_js),

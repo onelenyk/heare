@@ -956,6 +956,12 @@ msgstr ""
 msgid "full screen"
 msgstr ""
 
+msgid "This site cannot be opened inside another page"
+msgstr ""
+
+msgid "Open in new tab"
+msgstr ""
+
 msgid "Photo"
 msgstr ""
 

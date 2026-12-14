@@ -342,7 +342,22 @@ function webCard(m, a) {
     `<a class="widebtn" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="${tr("Open")}" aria-label="${tr("Open")}">↗</a>` +
     `<button type="button" class="widebtn" data-live-full title="${tr("full screen")}" aria-label="${tr("full screen")}">⤢</button></div>` +
     `<div class="art-body livebody"><iframe class="liveframe webframe" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" ` +
-    `src="${escapeHtml(url)}" title="${escapeHtml(title || rawUrl)}" loading="lazy"></iframe></div></div>`;
+    `data-web-url="${escapeHtml(url)}" src="${escapeHtml(url)}" title="${escapeHtml(title || rawUrl)}" loading="lazy"></iframe></div></div>`;
+}
+function probeWebCards(root) {
+  root.querySelectorAll("iframe.webframe[data-web-url]").forEach(frame => {
+    const url = frame.dataset.webUrl || "";
+    if (!/^https?:\/\//i.test(url)) return;
+    api(`web/check?url=${encodeURIComponent(url)}`).then(res => {
+      if (!res || res.embeddable !== false || !frame.isConnected) return;
+      const body = frame.closest(".art-body");
+      if (!body) return;
+      body.className = "art-body web-blocked";
+      body.innerHTML = `<div class="web-blocked-title">${tr("This site cannot be opened inside another page")}</div>` +
+        `<div class="web-blocked-reason">${escapeHtml(res.reason || "X-Frame-Options / CSP")}</div>` +
+        `<a class="btn primary" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">↗ ${tr("Open in new tab")}</a>`;
+    }).catch(() => {});
+  });
 }
 function codeCard(m, a) {
   const code = String(a.code || m.text || "");
@@ -596,6 +611,7 @@ export function msgEl(m) {
   const body = el("div", "");
   body.innerHTML = renderContent(m);
   while (body.firstChild) content.append(body.firstChild);
+  probeWebCards(content);
   if (m.who !== "me" && m.text) {
     const actions = el("div", "msg-actions");
     const copy = el("button", "msg-action", tr("Copy"));

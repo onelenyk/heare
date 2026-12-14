@@ -426,6 +426,9 @@ body.compact-work .worklog-body { gap:2px; }
 .art-body.livebody { padding:0; }
 .liveframe { display:block; width:100%; border:0; background:transparent; height:80px; min-height:40px; }
 .liveframe.webframe { height:460px; min-height:260px; background:#fff; }
+.art-body.web-blocked { display:grid; gap:10px; justify-items:start; padding:22px 18px; background:var(--bg); }
+.web-blocked-title { font:600 13.5px var(--sans); color:var(--ink); }
+.web-blocked-reason { font:11.5px var(--mono); color:var(--soft); padding:3px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); }
 .art-body.codebody { max-height:460px; overflow:auto; padding:0; }
 .art-body pre.codeview { margin:0; border:0; border-radius:0; background:var(--bg); padding:12px 14px; font:12.5px/1.5 var(--mono); white-space:pre; overflow-x:auto; }
 .codeview .diff-add, .codeview .diff-del, .codeview .diff-hunk { display:inline-block; min-width:100%; }

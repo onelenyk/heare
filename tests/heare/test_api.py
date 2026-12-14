@@ -3091,3 +3091,30 @@ async def test_local_env_auto_pairs_loopback_page_and_prod_never_auto_pairs(tmp_
         assert "heare_session" not in page2.cookies
     finally:
         await _close(room2, client2)
+
+
+async def test_web_check_detects_xfo_and_csp_blocking(tmp_path, monkeypatch):
+    from heare.api import server as srv
+
+    assert srv._embed_blocked_reason({"x-frame-options": "DENY"}) == "X-Frame-Options: DENY"
+    assert srv._embed_blocked_reason({"x-frame-options": "SAMEORIGIN"}) == "X-Frame-Options: SAMEORIGIN"
+    assert "CSP:" in srv._embed_blocked_reason({"content-security-policy": "default-src *; frame-ancestors 'none'"})
+    assert srv._embed_blocked_reason({"content-security-policy": "frame-ancestors *"}) == ""
+    assert srv._embed_blocked_reason({}) == ""
+
+    async def fake_probe(url: str) -> tuple[bool, str]:
+        if "github.com" in url:
+            return False, "X-Frame-Options: DENY"
+        return True, ""
+
+    monkeypatch.setattr(srv, "_probe_embed", fake_probe)
+    room, client, auth, _ = await _open(tmp_path)
+    try:
+        bad = await client.get("/api/web/check?url=javascript:1", headers=auth)
+        assert bad.status == 400
+        blocked = await (await client.get("/api/web/check?url=https://github.com", headers=auth)).json()
+        assert blocked == {"embeddable": False, "reason": "X-Frame-Options: DENY"}
+        allowed = await (await client.get("/api/web/check?url=https://example.com", headers=auth)).json()
+        assert allowed == {"embeddable": True, "reason": ""}
+    finally:
+        await _close(room, client)
