@@ -408,34 +408,3 @@ async def test_skills_threat_scan_blocks_injection(tmp_path):
     )
     assert bad_patch["ok"] is False
 
-
-async def test_sleep_reflect_once_updates_existing_skill(tmp_path):
-    from heare.memory.facts import SQLiteFacts
-    from heare.memory.profile import Profile
-    from heare.sleep import ReflectOutput, reflect_once
-
-    await _create_sample_skill(tmp_path / "skills", name="uv-check", description="Old", content="Old body")
-    facts = SQLiteFacts(tmp_path / "heare.db")
-    facts.upsert_entry(subject="owner", predicate="preference", value="Uses uv for Python", trusted=True)
-    profile = Profile(tmp_path / "profile")
-
-    class _FakeChat:
-        async def structured(self, messages, schema):
-            return ReflectOutput.model_validate(
-                {
-                    "profile_updates": [],
-                    "skills": [
-                        {
-                            "name": "uv-check",
-                            "description": "Run tests via uv",
-                            "content": "1. Run uv run pytest",
-                        }
-                    ],
-                }
-            )
-
-    res = await reflect_once(_FakeChat(), profile=profile, facts=facts, skills_dir=tmp_path / "skills")
-    assert res.error is None
-    assert res.skills_applied == 1
-    assert "uv run pytest" in (tmp_path / "skills" / "uv-check" / "SKILL.md").read_text(encoding="utf-8")
-

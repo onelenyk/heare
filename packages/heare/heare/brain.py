@@ -18,7 +18,6 @@ import logging
 import re
 import sys
 from dataclasses import replace
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -35,10 +34,8 @@ from heare.config import HOME, Settings
 from heare.core import Core, Message
 from heare.jobs import Job, JobScheduler, JobStore
 from heare.proactive import Engine, Intents
-from heare.sleep import ReviewRun, Sleep
 from heare.features import build_features
 from heare.reactive.agent.language import for_language
-from heare.memory.contracts import ReviewReport
 from heare.mind import Mind
 
 logger = logging.getLogger("heare.brain")
@@ -340,7 +337,7 @@ class Brain:
         )
 
     def _build_proactive_loop(self) -> None:
-        """Loop 2 (background): attention, critic, proactive engine, and sleep."""
+        """Loop 2 (background): attention, critic, and proactive engine."""
         from heare.proactive.critic import Critic
         from heare.proactive.gate import LoopVerdictSchema
 
@@ -363,15 +360,6 @@ class Brain:
             attention_path=self.settings.intents_path.with_name("attention.json"),
             open_loop=lambda text: for_language(self.settings.language).open_loop(text),
             evaluator=self.critic.evaluate,
-        )
-        self.sleep = Sleep(
-            settings=self.settings,
-            facts=self.facts,
-            journal=self.journal,
-            profile=self.memory.profile,
-            model=self.core.model,
-            chat=self._chat,
-            skills_dir=lambda: self._skills_dir,
         )
 
     def _attach_reactive_tools(self) -> None:
@@ -458,6 +446,20 @@ class Brain:
             )
 
         self._job_store = JobStore(Path(self.settings.memory_dir).parent / "jobs.json")
+        if self._job_store.get("daily-review") is None:
+            self._job_store.create(
+                id="daily-review",
+                name="Daily review",
+                schedule=f"0 {int(self.settings.review_hour) % 24} * * *",
+                deliver="silent",
+                toolset="review",
+                enabled=bool(self.settings.review_enabled),
+                prompt=(
+                    "Review yesterday's sessions via session_search and save any durable facts, "
+                    "user preferences, or reusable workflow skills using memory and skills. "
+                    "If nothing new stands out, reply NO_REPLY."
+                ),
+            )
         self.jobs = JobScheduler(
             self._job_store,
             skills_dir=self._skills_dir,
@@ -519,17 +521,8 @@ class Brain:
             tier = _gate_tier(name, args)
         return await self.core.ask_child(name.rsplit("__", 1)[-1], detail, tier)
 
-    async def consolidate_once(self) -> ReviewReport:
-        return await self.sleep.consolidate_once()
-
-    async def review_once(self) -> ReviewRun:
-        return await self.sleep.review_once()
-
-    async def reflect_once(self) -> Any:
-        return await self.sleep.reflect_once()
-
-    async def review_now(self, day: date | None = None) -> ReviewReport:
-        return await self.sleep.review_now(day)
+    async def review_now(self) -> Job | None:
+        return await self.jobs.run_job("daily-review")
 
     async def run(self) -> None:
         """Live until cancelled: open the door, answer, hold intents."""
@@ -548,7 +541,6 @@ class Brain:
         try:
             await asyncio.gather(
                 self.core.run(), self.engine.run(), self.journal.run(self.core.state),
-                self.sleep.run_consolidate(), self.sleep.run_review(),
             )
         finally:
             await self.jobs.stop()

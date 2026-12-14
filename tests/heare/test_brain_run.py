@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import logging
-from datetime import date, datetime, time
 
-import pytest
-
-from heare import brain, sleep
+from heare import brain
 from heare.config import Settings
 from heare.core import Message, i18n
 from tests.heare.fakes import Page, Script
@@ -72,37 +68,31 @@ async def test_a_language_switch_changes_words_and_judge_without_a_restart(tmp_p
         i18n.choose(lambda: "en")
 
 
-async def test_a_bad_review_hour_does_not_kill_the_brain(tmp_path, monkeypatch, caplog):
-    path = tmp_path / "config.toml"
-    settings = Settings(path=path)
-    with pytest.raises(ValueError):
-        settings.set("review_hour", 25)
-    assert settings.review_hour == 4
+async def test_brain_seeds_daily_review_job(tmp_path):
+    settings = _settings(tmp_path, review_hour=6, review_enabled=True)
+    subject = brain.Brain(settings)
+    try:
+        job = subject.jobs.store.get("daily-review")
+        assert job is not None
+        assert job.name == "Daily review"
+        assert job.schedule == "0 6 * * *"
+        assert job.deliver == "silent"
+        assert job.toolset == "review"
+        assert job.enabled is True
+        assert "session_search" in job.prompt
+    finally:
+        subject.memory.close()
 
-    path.write_text("review_hour = 25\n", encoding="utf-8")
-    settings = Settings(path=path, memory_dir=tmp_path / "memory")
-    noon = datetime.combine(date.today(), time(hour=12)).timestamp()
-    monkeypatch.setattr(sleep.clock, "time", lambda: noon)
-
-    class Loop:
-        def __init__(self) -> None:
-            self._settings = settings
-            self.calls = 0
-
-        async def review_once(self):
-            self.calls += 1
-            return sleep.ReviewRun(already=True)
-
-    loop = Loop()
-    with caplog.at_level(logging.WARNING, logger="heare.sleep"):
-        task = asyncio.create_task(sleep.Sleep.run_review(loop))
-        await asyncio.sleep(0.05)
-        assert not task.done()
-        assert loop.calls >= 1
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-
-    assert any("review_hour" in record.message for record in caplog.records)
+    # Existing daily-review job is preserved on restart.
+    subject.jobs.store.update("daily-review", schedule="0 9 * * *", enabled=False)
+    restarted = brain.Brain(_settings(tmp_path, review_hour=4, review_enabled=True))
+    try:
+        kept = restarted.jobs.store.get("daily-review")
+        assert kept is not None
+        assert kept.schedule == "0 9 * * *"
+        assert kept.enabled is False
+    finally:
+        restarted.memory.close()
 
 
 async def test_announce_delegate_strips_markdown_for_tts(tmp_path):

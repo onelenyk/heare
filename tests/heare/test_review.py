@@ -9,7 +9,6 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from heare.sleep import next_review_at, next_review_day
 from heare.memory.book import Book
 from heare.memory.contracts import (
     CONFIRMED,
@@ -191,30 +190,6 @@ async def test_malformed_json_is_an_error_and_adds_nothing(tmp_path):
     assert report.error
     assert report.added == 0
     assert store.current(include_pending=True) == []
-
-
-def test_next_review_is_today_when_the_hour_is_ahead():
-    now = _stamp(DAY, 3)
-
-    when = next_review_at(now, 4)
-
-    assert when == _stamp(DAY, 4)
-    assert datetime.fromtimestamp(when).hour == 4
-
-
-def test_next_review_is_tomorrow_when_the_hour_has_passed():
-    now = _stamp(DAY, 5)
-
-    when = next_review_at(now, 4)
-
-    assert when == _stamp(DAY + timedelta(days=1), 4)
-    assert datetime.fromtimestamp(when).hour == 4
-
-
-def test_next_review_is_tomorrow_at_the_exact_hour():
-    now = _stamp(DAY, 4)
-
-    assert next_review_at(now, 4) == _stamp(DAY + timedelta(days=1), 4)
 
 
 def test_the_review_marker_round_trips_privately(tmp_path):
@@ -458,129 +433,6 @@ async def test_a_late_fact_survives_the_character_cap(tmp_path):
     prompt = model.asked[0][1]["content"]
     assert "user: Мій улюблений колір — синій." in prompt
     assert prompt.rstrip().endswith("user: Мій улюблений колір — синій.")
-
-
-def test_next_review_day_without_a_marker_is_yesterday():
-    today = date(2026, 5, 10)
-
-    assert next_review_day(None, today) == date(2026, 5, 9)
-
-
-def test_next_review_day_moves_one_day_forward():
-    today = date(2026, 5, 10)
-
-    assert next_review_day(date(2026, 5, 7), today) == date(2026, 5, 8)
-
-
-def test_next_review_day_after_yesterday_is_none():
-    today = date(2026, 5, 10)
-
-    assert next_review_day(date(2026, 5, 9), today) is None
-
-
-def test_next_review_day_caps_the_catch_up():
-    today = date(2026, 5, 10)
-
-    assert next_review_day(date(2026, 4, 1), today) == date(2026, 5, 3)
-
-
-def test_next_review_day_with_a_future_marker_is_none():
-    today = date(2026, 5, 10)
-
-    assert next_review_day(date(2026, 5, 11), today) is None
-
-
-async def test_review_once_reviews_yesterday_and_marks_it(tmp_path, monkeypatch):
-    from heare.brain import Brain
-    from heare.config import Settings
-    from heare.sleep import Sleep
-
-    brain = object.__new__(Brain)
-    brain.settings = Settings(memory_dir=tmp_path, review_hour=4)
-    brain.sleep = Sleep(
-        settings=brain.settings, facts=None, journal=None,
-        profile=None, model=None, chat=None,
-    )
-    asked: list[date | None] = []
-
-    async def fake(day: date | None = None) -> ReviewReport:
-        asked.append(day)
-        return ReviewReport(considered=1, added=1)
-
-    monkeypatch.setattr(brain.sleep, "review_now", fake)
-
-    run = await brain.review_once()
-
-    yesterday = date.today() - timedelta(days=1)
-    assert run.day == yesterday
-    assert run.report == ReviewReport(considered=1, added=1)
-    assert run.already is False
-    assert asked == [yesterday]
-    assert last_reviewed(tmp_path) == yesterday
-    again = await brain.review_once()
-    assert again.already is True and again.report is None
-    assert asked == [yesterday]
-
-
-async def test_review_now_says_when_today_was_already_reviewed(tmp_path):
-    from types import SimpleNamespace
-
-    from heare.brain import Brain
-    from heare.config import Settings
-    from heare.core.i18n import _ as said
-    from heare.features import build_features
-    from heare.sleep import Sleep
-
-    brain = object.__new__(Brain)
-    brain.settings = Settings(memory_dir=tmp_path, review_hour=4)
-    brain.sleep = Sleep(
-        settings=brain.settings, facts=None, journal=None,
-        profile=None, model=None, chat=None,
-    )
-    brain.core = SimpleNamespace(
-        state=SimpleNamespace(emit=lambda kind, **data: None))
-    today = date.today()
-    mark_reviewed(tmp_path, today)
-
-    run = await brain.review_once()
-
-    assert run.already is True
-    assert run.report is None
-    assert run.day == today
-
-    features = build_features(brain)
-    await features.act("review", "run", True)
-    await features._running["review"]
-    assert features.list()["features"][0]["note"] == said("Already reviewed today.")
-
-
-async def test_a_failed_review_is_retried_and_not_marked(tmp_path, monkeypatch):
-    from heare.brain import Brain
-    from heare.config import Settings
-    from heare.sleep import Sleep
-
-    brain = object.__new__(Brain)
-    brain.settings = Settings(memory_dir=tmp_path, review_hour=4)
-    brain.sleep = Sleep(
-        settings=brain.settings, facts=None, journal=None,
-        profile=None, model=None, chat=None,
-    )
-    asked: list[date | None] = []
-
-    async def fake(day: date | None = None) -> ReviewReport:
-        asked.append(day)
-        return ReviewReport(error="boom")
-
-    monkeypatch.setattr(brain.sleep, "review_now", fake)
-
-    first = await brain.review_once()
-    second = await brain.review_once()
-
-    yesterday = date.today() - timedelta(days=1)
-    assert first.report is not None and first.report.error == "boom"
-    assert second.report is not None and second.report.error == "boom"
-    assert asked == [yesterday, yesterday]
-    assert last_reviewed(tmp_path) is None
 
 
 async def test_conflicting_values_are_not_both_current(tmp_path):

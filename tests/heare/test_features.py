@@ -142,8 +142,6 @@ class _Brain:
             path=tmp_path / "config.toml", memory_dir=tmp_path / "memory")
         self.core = SimpleNamespace(
             state=SimpleNamespace(emit=lambda kind, **data: None))
-        self.reviewed = 0
-        self.consolidated = 0
 
     def _run_store(self):
         from heare.reactive.agent.run_store import RunStore
@@ -154,15 +152,6 @@ class _Brain:
             self._runs = store
         return store
 
-    async def review_once(self):
-        from heare.brain import ReviewRun
-
-        self.reviewed += 1
-        return ReviewRun()
-
-    async def consolidate_once(self) -> None:
-        self.consolidated += 1
-
 
 def test_the_first_slice_has_two_memory_features_and_the_run_tree(tmp_path):
     features = build_features(_Brain(tmp_path))
@@ -170,28 +159,11 @@ def test_the_first_slice_has_two_memory_features_and_the_run_tree(tmp_path):
     listed = features.list()
 
     assert [item["id"] for item in listed["features"]] == [
-        "review", "consolidation", "runs", "jobs", "role_models", "logs"]
+        "runs", "jobs", "role_models", "logs"]
     assert listed["groups"] == [
-        {"id": "memory", "title": "Memory", "order": 10},
         {"id": "work", "title": "Work", "order": 20},
         {"id": "system", "title": "System", "order": 30},
     ]
-    review = listed["features"][0]
-    assert review["title"] == "Daily review"
-    assert review["group"] == "memory" and review["order"] == 10
-    assert review["state"] == "ready" and review["note"] == "ще не було"
-    assert [control["name"] for control in review["controls"]] == [
-        "enabled", "hour", "run", "last"]
-    hour = review["controls"][1]
-    assert hour == {
-        "kind": "slider", "name": "hour", "label": "hour", "value": 4,
-        "min": 0, "max": 23, "step": 1, "unit": "h",
-    }
-    consolidation = listed["features"][1]
-    assert consolidation["title"] == "Remembering"
-    assert consolidation["note"] == "ще не було"
-    assert [control["name"] for control in consolidation["controls"]] == [
-        "run", "last"]
 
 
 def test_the_run_tree_shows_roles_states_and_children(tmp_path):
@@ -288,63 +260,6 @@ def test_the_logs_feature_shows_what_the_parts_reported(tmp_path):
 
     assert next(item for item in build_features(_Brain(tmp_path)).list()["features"]
                 if item["id"] == "logs")["logs"] == []
-
-
-async def test_review_settings_are_validated_and_saved(tmp_path):
-    brain = _Brain(tmp_path)
-    features = build_features(brain)
-
-    view = await features.act("review", "hour", "5")
-    assert brain.settings.review_hour == 5
-    assert view["feature"]["controls"][1]["value"] == 5
-
-    off = await features.act("review", "enabled", False)
-    assert brain.settings.review_enabled is False
-    assert off["feature"]["state"] == "off"
-    assert off["feature"]["note"] == "вимкнено"
-
-    for bad in (True, 24, -1, 4.5, "x"):
-        with pytest.raises(ValueError):
-            await features.act("review", "hour", bad)
-    with pytest.raises(ValueError):
-        await features.act("review", "enabled", "true")
-
-
-async def test_the_run_action_starts_the_shared_pass(tmp_path):
-    brain = _Brain(tmp_path)
-    features = build_features(brain)
-
-    running = await features.act("review", "run", True)
-    task = features._running["review"]
-    assert running["feature"]["state"] == "running"
-    await task
-
-    running = await features.act("consolidation", "run", True)
-    task = features._running["consolidation"]
-    await task
-
-    assert brain.reviewed == 1
-    assert brain.consolidated == 1
-
-
-async def test_a_failed_review_is_kept_as_a_note(tmp_path):
-    from heare.memory.contracts import ReviewReport
-
-    brain = _Brain(tmp_path)
-
-    async def failed():
-        from heare.brain import ReviewRun
-
-        return ReviewRun(report=ReviewReport(error="model is down"))
-
-    brain.review_once = failed
-    features = build_features(brain)
-
-    await features.act("review", "run", True)
-    task = features._running["review"]
-    await task
-
-    assert features.list()["features"][0]["note"] == "model is down"
 
 
 def test_feature_exposes_valid_ui_and_css_assets_and_rejects_traversal():
