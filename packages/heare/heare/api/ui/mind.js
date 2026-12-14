@@ -13,7 +13,7 @@ let mind = null, mindOpen = false, mindTimer = null, mindSeq = 0;
 let mindTab = "facts", mindJournalSeq = 0, mindSearchSeq = 0;
 const mindDirty = {user: false, threads: false, goals: false};
 const MIND_PROFILE = ["user", "threads", "goals"];
-const MIND_TABS = ["facts", "reminders", "journal", "search", "profile", "sources", "backups", "skills"];
+const MIND_TABS = ["facts", "reminders", "journal", "search", "profile", "backups", "skills"];
 const MIND_SOURCE = {
   legacy: tr("from the old memory"),
   consolidated: tr("from words"),
@@ -413,7 +413,6 @@ export function mindShow(tab) {
   if (tab === "profile" && mind) mindProfile(mind);
   if (tab === "journal") mindJournalLoad();
   if (tab === "backups") backupsLoad();
-  if (tab === "sources") sourcesLoad();
   if (tab === "skills") skillsLoad();
 }
 let skillsSeq = 0;
@@ -481,95 +480,6 @@ function skillsLoad() {
     box.replaceChildren(mindSec(tr("Skills")), el("p", "mind-err", tr("could not read the skills.")));
   });
 }
-const sourceNotes = {};
-const sourceRunning = {};
-const sourceAbout = () => ({
-  "claude-code": tr("Notes Claude Code keeps about you and your projects."),
-  "engram": tr("Engram's records of your work with coding agents."),
-  "claude-mem": tr("Observations claude-mem made during coding sessions."),
-});
-const sourceKinds = () => ({
-  user: [tr("Who you are"), tr("Notes about you: role, habits, preferences.")],
-  feedback: [tr("How you like to work"), tr("What you asked agents to do differently.")],
-  decision: [tr("Your decisions"), tr("Choices you made and why.")],
-});
-function sourceImport(name, kind, n, busy) {
-  const about = sourceKinds()[kind] || [kind, ""];
-  const row = el("div", "source-row");
-  const words = el("div", "source-words");
-  words.append(el("strong", "", about[0]));
-  if (about[1]) words.append(el("span", "", about[1]));
-  const go = el("button", "btn", trn(n, "Import {n} note", "Import {n} notes"));
-  go.type = "button";
-  go.disabled = busy;
-  go.onclick = () => { go.disabled = true; api(`mind/sources/${encodeURIComponent(name)}/import`, {method: "POST", body: {kinds: [kind]}}).catch(() => { go.disabled = false; }); };
-  row.append(words, go);
-  return row;
-}
-function sourceWorking(run) {
-  const box = el("div", "source-working");
-  box.append(el("strong", "", run.total ? tr("Importing: {done} of {total} notes", run) : tr("Importing: getting started")));
-  box.append(el("span", "", tr("You can close this. It keeps going, and what it finds will wait under Facts.")));
-  const bar = el("div", "source-bar");
-  const fill = el("i");
-  fill.style.width = run.total ? `${Math.round(run.done / run.total * 100)}%` : "4%";
-  bar.append(fill);
-  box.append(bar);
-  return box;
-}
-function sourceBanner() {
-  const running = Object.entries(sourceRunning);
-  const line = $("imports-now");
-  line.hidden = !running.length;
-  line.textContent = running.map(([name, run]) => tr("Importing {name}: {done} of {total}", {name, done: run.done, total: run.total || "…"})).join(" · ");
-}
-function sourceUndo(s) {
-  const row = el("div", "source-row undo");
-  const words = el("div", "source-words");
-  words.append(el("strong", "", trn(s.imported, "{n} fact came from here", "{n} facts came from here")));
-  words.append(el("span", "", tr("Removes them from heare, even the ones you confirmed. {name} itself stays as it is.", {name: s.name})));
-  const undo = el("button", "btn quiet", tr("Remove from heare"));
-  undo.type = "button";
-  undo.onclick = () => {
-    if (!undo.dataset.sure) { undo.dataset.sure = "1"; undo.textContent = tr("Press again to remove"); return; }
-    api(`mind/sources/${encodeURIComponent(s.name)}/undo`, {method: "POST"}).then(sourcesLoad).catch(() => {});
-  };
-  row.append(words, undo);
-  return row;
-}
-async function sourcesLoad() {
-  const list = await api("mind/sources").catch(() => []);
-  for (const s of list) {
-    if (s.running) sourceRunning[s.name] = s.running; else delete sourceRunning[s.name];
-  }
-  sourceBanner();
-  const panel = $("mind-panel-sources");
-  panel.replaceChildren(el("p", "mind-said", tr("Other tools keep notes too. Importing reads their notes and sends them to your model, {model}. Nothing is saved until you confirm it under Facts. The tools' own notes never change.", {model: $("model")?.textContent?.trim() || tr("the current model")})));
-  for (const s of list) {
-    const block = el("section", "mind-block");
-    block.append(el("h3", "", s.name));
-    if (sourceAbout()[s.name]) block.append(el("p", "mind-count", sourceAbout()[s.name]));
-    if (!s.found) { block.append(el("p", "mind-count", tr("not on this machine"))); panel.append(block); continue; }
-    block.append(el("p", "mind-count", tr("{n} records", {n: s.records})));
-    const kinds = Object.entries(s.waiting);
-    const run = sourceRunning[s.name];
-    if (run) block.append(sourceWorking(run));
-    kinds.forEach(([kind, n]) => block.append(sourceImport(s.name, kind, n, Boolean(run))));
-    if (!kinds.length && !run) block.append(el("p", "mind-count", s.read ? trn(s.read, "All imported: {n} note read.", "All imported: {n} notes read.") : tr("Nothing to import: no notes here are about you.")));
-    if (s.imported && !run) block.append(sourceUndo(s));
-    if (sourceNotes[s.name] && !run) block.append(el("p", "mind-count", sourceNotes[s.name]));
-    panel.append(block);
-  }
-}
-export function sourceProgress(e) {
-  if (e.finished) {
-    delete sourceRunning[e.name];
-    sourceNotes[e.name] = e.error ? tr("It stopped: {why}", {why: e.error}) : tr("Read {read}, found {added}", {read: e.read, added: e.added});
-  } else sourceRunning[e.name] = {done: e.done, total: e.total};
-  sourceBanner();
-  if (mindTab === "sources" && mindOpen) sourcesLoad();
-}
-api("mind/sources").then(list => { list.forEach(s => { if (s.running) sourceRunning[s.name] = s.running; }); sourceBanner(); }).catch(() => {});
 export function mindLoad(force) {
   if (!force && !mindOpen) return Promise.resolve();
   const seq = ++mindSeq;
@@ -651,6 +561,5 @@ export function initMind() {
         });
     };
   }
-  on("sources", sourceProgress);
   on("mind", () => { mindSummary(); if (mindOpen) mindLoad(); });
 }

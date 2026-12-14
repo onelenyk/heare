@@ -11,7 +11,7 @@
 - **памʼять** — єдине SQLite-сховище (`heare-memory`: `heare.db`, профіль, типізовані факти, журнал) спільне для всіх тіл.
 - **розмову** — ядро (`heare-core`: поточний хід і дві черги — від людини, що перебиває все, і тиха черга від решти джерел) та реактивний контур ([`reactive/`](../../packages/heare/heare/reactive/)).
 - **справи** — `Task` (`running` · `done` · `failed` · `stopped`) зі згодою (`allowed`), `Permission` (запит «так/ні») і `Question` (уточнення від виконавця посеред роботи).
-- **проактивність і сон** — [`proactive/`](../../packages/heare/heare/proactive/) (`Attention`, двофазний `Engine`, `MergeGate`, `Critic`, `Intents`) та [`sleep.py`](../../packages/heare/heare/sleep.py) (фонова консолідація, щоденний огляд памʼяті й рефлексія).
+- **планувальник і самонавчання** — [`jobs.py`](../../packages/heare/heare/jobs.py) (`JobScheduler`, тул `cron`, дефолтний `daily-review`) та [`background_review.py`](../../packages/heare/heare/reactive/agent/background_review.py) (траєкторне самонавчання).
 - **стан** — журнал подій і знімок: `phase`, `parts`, `tasks`, `permission`, `question`, `approval`, `around` ([`core/state.py`](../../packages/heare/heare/core/state.py)).
 - **канвас і стрічку** — те, що мозок показує людині: html-картки й артефакти в стрічці сесії ([`api/timeline.py`](../../packages/heare/heare/api/timeline.py)). Це **вміст, не частина**: сторінка є лише екраном, а правки й відображення в стрічці проходять через маршрути сесії (`/api/sessions*`) та синхронізуються між відкритими вікнами.
 
@@ -42,7 +42,7 @@
 - **[`heare-core`](../../packages/heare/heare/core/)** — чиста мова розмови й форми протоколу (імпортує лише себе та stdlib);
 - **[`heare-hub`](../../packages/heare/heare/api/)** — HTTP-двері (`server.py`), SSE, реєстр частин (`registry.py`), автентифікація й видача тимчасових ключів (`auth.py`, `grants.py`), пульт, машини й бекапи (без логіки розмови й без імпорту частин);
 - **[`heare-memory`](../../packages/heare/heare/memory/)** — єдине SQLite-сховище, FTS5-пошук, факти, профіль і журнал;
-- **[`heare-brain`](../../packages/heare/heare/)** — когнітивна збірка: [`reactive/`](../../packages/heare/heare/reactive/) (тонкий LangGraph-агент, `Toolbox`, `Router`, системний промпт, мовні правила), [`proactive/`](../../packages/heare/heare/proactive/) (`Attention`, `Engine`, `MergeGate`, `Critic`, `Intents`) та [`sleep.py`](../../packages/heare/heare/sleep.py). Деталі еволюції цього шару — у [brain-v2.md](brain-v2.md).
+- **[`heare`](../../packages/heare/heare/)** — когнітивна збірка: [`reactive/`](../../packages/heare/heare/reactive/) (`AgentLoop`, `Chat`, `Delegator`, `Toolbox`, `background_review.py`, системний промпт, мовні правила) та [`jobs.py`](../../packages/heare/heare/jobs.py) (`JobScheduler` і тул `cron`). Деталі еволюції цього шару — у [brain-v2.md](brain-v2.md).
 
 Частини (`heare-voice`, `heare-eyes`, `heare-native-hands`, `heare-chat`, `heare-gateway`, `heare-sources`) підключаються ззовні як окремі процеси. Мозок не тримає дочірніх процесів частин і не імпортує їх; межі автоматично охороняє [`test_dependencies.py`](../../tests/heare/test_dependencies.py).
 

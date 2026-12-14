@@ -110,7 +110,7 @@ POST /api/features/{id}/act
 
 Перш ніж давати кнопку, перевір, що вона не бреше:
 
-- `review_once()` і `consolidate_once()` у [`sleep.py`](../../packages/heare/heare/sleep.py) — спільні для планувальника й
+- `run_job()` і `JobStore` у [`jobs.py`](../../packages/heare/heare/jobs.py) — спільні для планувальника й UI-фічі `jobs`.
   сторінки, під `asyncio.Lock`; інакше два кліки або планувальник і клік
   роблять одну роботу двічі.
 - Ручний огляд **позначає** день (`mark_reviewed`) лише після успіху.

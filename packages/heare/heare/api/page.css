@@ -748,20 +748,6 @@ body.compact-work .worklog-body { gap:2px; }
 .mind-foot { display:flex; align-items:center; gap:10px; margin-top:6px; flex-wrap:wrap; }
 .mind-count { color:var(--soft); font:10.5px var(--mono); }
 .mind-count.over { color:var(--bad); }
-#mind-panel-sources .mind-block { background:var(--card-2); border:1px solid var(--line); border-radius:10px; padding:12px; margin:0 0 12px; }
-#mind-panel-sources .mind-block > h3 { margin:0 0 4px; }
-#mind-panel-sources .mind-block > .mind-count { margin:2px 0 0; line-height:1.45; }
-#mind-panel-sources .source-row { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-top:8px; }
-#mind-panel-sources .source-row.undo { border-style:dashed; }
-.source-working { display:flex; flex-direction:column; gap:4px; padding:10px 12px; margin:8px 0; border:1px solid var(--accent); border-radius:8px; font-size:13px; }
-.source-working span { color:var(--soft); font-size:12px; }
-.source-bar { height:4px; background:var(--line); border-radius:2px; overflow:hidden; margin-top:4px; }
-.source-bar i { display:block; height:100%; background:var(--accent); animation:pulse 1.4s infinite; transition:width .3s; }
-#imports-now { color:var(--accent); font:11px var(--mono); margin:8px 0 0; animation:pulse 1.4s infinite; }
-.source-row { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
-.source-words { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; font-size:13px; }
-.source-words span { color:var(--soft); font-size:12px; }
-.source-row .btn { flex:none; padding:7px 12px; font-size:12px; }
 .mind-foot .btn { margin-left:auto; padding:6px 11px; font-size:12px; }
 /* journal and search: one quiet row per remembered thing */
 .mind-item { border:1px solid var(--line); border-radius:12px; padding:11px 12px; margin-bottom:8px; background:var(--card-2); min-width:0; }

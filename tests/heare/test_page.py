@@ -47,9 +47,9 @@ def test_every_element_the_script_reaches_for_is_in_the_page():
 
 def test_the_mind_drawer_has_journal_and_search_before_profile():
     tabs = re.findall(r'id="mind-tab-(\w+)"', PAGE)
-    assert tabs == ["facts", "reminders", "journal", "search", "profile", "sources", "backups", "skills"]
+    assert tabs == ["facts", "reminders", "journal", "search", "profile", "backups", "skills"]
     assert ('const MIND_TABS = ["facts", "reminders", "journal", "search", '
-            '"profile", "sources", "backups", "skills"]' in SCRIPT)
+            '"profile", "backups", "skills"]' in SCRIPT)
     for tab in ("journal", "search", "backups", "skills"):
         assert f'id="mind-panel-{tab}"' in PAGE
         assert f'aria-controls="mind-panel-{tab}"' in PAGE

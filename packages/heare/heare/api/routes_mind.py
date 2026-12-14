@@ -80,43 +80,6 @@ def register_mind_routes(
     async def mind_snapshot(request: web.Request) -> web.Response:
         return web.json_response(await asyncio.to_thread(hand().snapshot))
 
-    async def sources_list(request: web.Request) -> web.Response:
-        return web.json_response(await asyncio.to_thread(hand().sources))
-
-    async def source_import(request: web.Request) -> web.Response:
-        name = request.match_info["name"]
-        known = await asyncio.to_thread(hand().sources)
-        if not any(s["name"] == name and s["found"] for s in known):
-            raise web.HTTPNotFound(text="no such source")
-        if hand().importing(name):
-            raise web.HTTPConflict(text="already reading it")
-        kinds = (await read_body(request)).get("kinds")
-
-        def told(done: int, total: int) -> None:
-            core.state.emit("sources", name=name, done=done, total=total)
-
-        def ended(report: Any) -> None:
-            core.state.emit(
-                "sources",
-                name=name,
-                finished=True,
-                added=report.added,
-                read=report.read,
-                error=report.error,
-            )
-            core.state.emit("mind", what="fact", action="imported")
-
-        hand().start_import(
-            name, set(kinds) if isinstance(kinds, list) else None, core.model, told, ended
-        )
-        told(0, 0)
-        return web.json_response({"started": True}, status=202)
-
-    async def source_undo(request: web.Request) -> web.Response:
-        gone = await asyncio.to_thread(hand().undo_source, request.match_info["name"])
-        core.state.emit("mind", what="fact", action="undone")
-        return web.json_response({"gone": gone})
-
     async def confirm_fact(request: web.Request) -> web.Response:
         fact_id = int(request.match_info["id"])
         if not await asyncio.to_thread(hand().confirm, fact_id):
@@ -384,9 +347,6 @@ def register_mind_routes(
             web.get(f"/api/backups/{{name:{backup.NAME}}}", backups_get),
             web.post(f"/api/backups/{{name:{backup.NAME}}}/restore", backups_restore),
             web.post("/api/mind/facts/{id:\\d+}/confirm", confirm_fact),
-            web.get("/api/mind/sources", sources_list),
-            web.post("/api/mind/sources/{name}/import", source_import),
-            web.post("/api/mind/sources/{name}/undo", source_undo),
             web.post("/api/mind/facts/{id:\\d+}/reject", reject_fact),
             web.post("/api/mind/reminders/{id:[a-zA-Z0-9_-]+}/cancel", cancel_reminder),
             web.put("/api/mind/profile", save_profile),

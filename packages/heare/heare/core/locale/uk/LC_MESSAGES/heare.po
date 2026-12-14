@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 00:36+0200\n"
+"POT-Creation-Date: 2026-12-15 00:45+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -670,9 +670,6 @@ msgstr "Пошук"
 msgid "Profile"
 msgstr "Профіль"
 
-msgid "Sources"
-msgstr "Джерела"
-
 msgid "Backups"
 msgstr "Копії"
 
@@ -1060,8 +1057,8 @@ msgstr "читає вебсторінку"
 msgid "looking at a part"
 msgstr "дивлюсь на частину"
 
-msgid "scheduling a wakeup"
-msgstr "планує пробудження"
+msgid "managing scheduled jobs"
+msgstr "керує розкладом задач"
 
 msgid "Teach a new local skill from this conversation"
 msgstr "Навчити новій локальній навичці з цієї розмови"
@@ -1740,82 +1737,6 @@ msgstr "локальних навичок ще немає — напиши /lear
 msgid "could not read the skills."
 msgstr "не вдалося прочитати навички."
 
-msgid "Notes Claude Code keeps about you and your projects."
-msgstr "Нотатки Claude Code про тебе і твої проєкти."
-
-msgid "Engram's records of your work with coding agents."
-msgstr "Записи Engram про твою роботу з агентами."
-
-msgid "Observations claude-mem made during coding sessions."
-msgstr "Спостереження claude-mem із робочих сесій."
-
-msgid "Who you are"
-msgstr "Хто ти"
-
-msgid "Notes about you: role, habits, preferences."
-msgstr "Нотатки про тебе: роль, звички, уподобання."
-
-msgid "How you like to work"
-msgstr "Як ти любиш працювати"
-
-msgid "What you asked agents to do differently."
-msgstr "Що ти просив агентів робити інакше."
-
-msgid "Your decisions"
-msgstr "Твої рішення"
-
-msgid "Choices you made and why."
-msgstr "Що ти обрав і чому."
-
-#, python-brace-format
-msgid "Importing: {done} of {total} notes"
-msgstr "Імпорт: {done} із {total} нотаток"
-
-msgid "Importing: getting started"
-msgstr "Імпорт: починаю"
-
-msgid "You can close this. It keeps going, and what it finds will wait under Facts."
-msgstr "Це можна закрити. Імпорт триватиме, а знайдене чекатиме у «Фактах»."
-
-#, python-brace-format
-msgid "Importing {name}: {done} of {total}"
-msgstr "Імпорт {name}: {done} із {total}"
-
-#, python-brace-format
-msgid "Removes them from heare, even the ones you confirmed. {name} itself stays as it is."
-msgstr "Прибирає їх із heare, навіть ті, що ти підтвердив. Сам {name} лишається без змін."
-
-msgid "Remove from heare"
-msgstr "Прибрати з heare"
-
-msgid "Press again to remove"
-msgstr "Натисни ще раз, щоб прибрати"
-
-#, python-brace-format
-msgid "Other tools keep notes too. Importing reads their notes and sends them to your model, {model}. Nothing is saved until you confirm it under Facts. The tools' own notes never change."
-msgstr "Інші інструменти теж ведуть нотатки. Імпорт читає їх і надсилає твоїй моделі, {model}. Нічого не збережеться, доки ти не підтвердиш це у «Фактах». Нотатки самих інструментів не змінюються."
-
-msgid "the current model"
-msgstr "поточна модель"
-
-msgid "not on this machine"
-msgstr "на цьому маку немає"
-
-#, python-brace-format
-msgid "{n} records"
-msgstr "записів: {n}"
-
-msgid "Nothing to import: no notes here are about you."
-msgstr "Імпортувати нічого: тут немає нотаток про тебе."
-
-#, python-brace-format
-msgid "It stopped: {why}"
-msgstr "Зупинилось: {why}"
-
-#, python-brace-format
-msgid "Read {read}, found {added}"
-msgstr "Прочитано {read}, знайдено {added}"
-
 msgid "memory is unavailable now"
 msgstr "памʼять зараз недоступна"
 
@@ -1849,27 +1770,6 @@ msgid_plural "{n} reminders"
 msgstr[0] "{n} нагадування"
 msgstr[1] "{n} нагадування"
 msgstr[2] "{n} нагадувань"
-
-#, python-brace-format
-msgid "Import {n} note"
-msgid_plural "Import {n} notes"
-msgstr[0] "Імпортувати {n} нотатку"
-msgstr[1] "Імпортувати {n} нотатки"
-msgstr[2] "Імпортувати {n} нотаток"
-
-#, python-brace-format
-msgid "{n} fact came from here"
-msgid_plural "{n} facts came from here"
-msgstr[0] "Звідси прийшов {n} факт"
-msgstr[1] "Звідси прийшло {n} факти"
-msgstr[2] "Звідси прийшло {n} фактів"
-
-#, python-brace-format
-msgid "All imported: {n} note read."
-msgid_plural "All imported: {n} notes read."
-msgstr[0] "Усе імпортовано: прочитано {n} нотатку."
-msgstr[1] "Усе імпортовано: прочитано {n} нотатки."
-msgstr[2] "Усе імпортовано: прочитано {n} нотаток."
 
 msgid "no key for any model"
 msgstr "немає ключа жодної моделі"
@@ -2028,18 +1928,6 @@ msgstr "Підказано."
 msgid "That run could not be steered."
 msgstr "Не вдалося підказати цьому запуску."
 
-msgid "unfinished"
-msgstr "не завершено"
-
-msgid "a reminder"
-msgstr "нагадування"
-
-msgid "say now"
-msgstr "скажи зараз"
-
-msgid "not now"
-msgstr "не зараз"
-
 msgid "Hear the reply"
 msgstr "Чути відповідь"
 
@@ -2054,6 +1942,9 @@ msgstr "виконавець"
 
 msgid "CLI hands"
 msgstr "Руки CLI"
+
+msgid "Sources"
+msgstr "Джерела"
 
 msgid "Native hands"
 msgstr "Нативні руки"
@@ -2330,19 +2221,6 @@ msgstr "ніхто не відповів вчасно"
 msgid "redacted: secret material was not kept"
 msgstr "приховано: секретний вміст не збережено"
 
-#, python-brace-format
-msgid "last pass: {when}"
-msgstr "останній прохід: {when}"
-
-msgid "Remember now"
-msgstr "Запамʼятати зараз"
-
-msgid "Remembering"
-msgstr "Запамʼятовування"
-
-msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
-msgstr "Кожні 5 хвилин читає нове сказане і запамʼятовує факти про тебе."
-
 msgid "script"
 msgstr "скрипт"
 
@@ -2424,28 +2302,6 @@ msgstr "Системні журнали"
 
 msgid "What the parts reported about their own processes."
 msgstr "Що частини повідомили про власні процеси."
-
-#, python-brace-format
-msgid "last: {when}"
-msgstr "останній: {when}"
-
-msgid "hour"
-msgstr "година"
-
-msgid "h"
-msgstr "год"
-
-msgid "Review now"
-msgstr "Оглянути зараз"
-
-msgid "Already reviewed today."
-msgstr "Сьогодні вже переглянуто."
-
-msgid "Daily review"
-msgstr "Щоденний огляд"
-
-msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
-msgstr "Раз на добу перечитує вчорашню розмову і запамʼятовує пропущене."
 
 msgid "research"
 msgstr "дослідник"
@@ -2555,24 +2411,11 @@ msgstr "Відхилено."
 msgid "Forgot {n}."
 msgstr "Забув {n}."
 
-#, python-brace-format
-msgid "Reminder: {what}"
-msgstr "Нагадування: {what}"
-
 msgid "as asked"
 msgstr "як просили"
 
 msgid "not sure"
 msgstr "не впевнений"
-
-msgid "No plans are open."
-msgstr "Немає відкритих справ."
-
-msgid "Merged."
-msgstr "Злито."
-
-msgid "No such plan."
-msgstr "Немає такої справи."
 
 msgid "Deliver"
 msgstr "Доставляти"
@@ -3910,4 +3753,151 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 #~ msgstr[0] "{n} шматок"
 #~ msgstr[1] "{n} шматки"
 #~ msgstr[2] "{n} шматків"
+
+#~ msgid "scheduling a wakeup"
+#~ msgstr "планує пробудження"
+
+#~ msgid "Notes Claude Code keeps about you and your projects."
+#~ msgstr "Нотатки Claude Code про тебе і твої проєкти."
+
+#~ msgid "Engram's records of your work with coding agents."
+#~ msgstr "Записи Engram про твою роботу з агентами."
+
+#~ msgid "Observations claude-mem made during coding sessions."
+#~ msgstr "Спостереження claude-mem із робочих сесій."
+
+#~ msgid "Who you are"
+#~ msgstr "Хто ти"
+
+#~ msgid "Notes about you: role, habits, preferences."
+#~ msgstr "Нотатки про тебе: роль, звички, уподобання."
+
+#~ msgid "How you like to work"
+#~ msgstr "Як ти любиш працювати"
+
+#~ msgid "What you asked agents to do differently."
+#~ msgstr "Що ти просив агентів робити інакше."
+
+#~ msgid "Your decisions"
+#~ msgstr "Твої рішення"
+
+#~ msgid "Choices you made and why."
+#~ msgstr "Що ти обрав і чому."
+
+#~ msgid "Importing: {done} of {total} notes"
+#~ msgstr "Імпорт: {done} із {total} нотаток"
+
+#~ msgid "Importing: getting started"
+#~ msgstr "Імпорт: починаю"
+
+#~ msgid "You can close this. It keeps going, and what it finds will wait under Facts."
+#~ msgstr "Це можна закрити. Імпорт триватиме, а знайдене чекатиме у «Фактах»."
+
+#~ msgid "Importing {name}: {done} of {total}"
+#~ msgstr "Імпорт {name}: {done} із {total}"
+
+#~ msgid "Removes them from heare, even the ones you confirmed. {name} itself stays as it is."
+#~ msgstr "Прибирає їх із heare, навіть ті, що ти підтвердив. Сам {name} лишається без змін."
+
+#~ msgid "Remove from heare"
+#~ msgstr "Прибрати з heare"
+
+#~ msgid "Press again to remove"
+#~ msgstr "Натисни ще раз, щоб прибрати"
+
+#~ msgid "Other tools keep notes too. Importing reads their notes and sends them to your model, {model}. Nothing is saved until you confirm it under Facts. The tools' own notes never change."
+#~ msgstr "Інші інструменти теж ведуть нотатки. Імпорт читає їх і надсилає твоїй моделі, {model}. Нічого не збережеться, доки ти не підтвердиш це у «Фактах». Нотатки самих інструментів не змінюються."
+
+#~ msgid "the current model"
+#~ msgstr "поточна модель"
+
+#~ msgid "not on this machine"
+#~ msgstr "на цьому маку немає"
+
+#~ msgid "{n} records"
+#~ msgstr "записів: {n}"
+
+#~ msgid "Nothing to import: no notes here are about you."
+#~ msgstr "Імпортувати нічого: тут немає нотаток про тебе."
+
+#~ msgid "It stopped: {why}"
+#~ msgstr "Зупинилось: {why}"
+
+#~ msgid "Read {read}, found {added}"
+#~ msgstr "Прочитано {read}, знайдено {added}"
+
+#~ msgid "Import {n} note"
+#~ msgid_plural "Import {n} notes"
+#~ msgstr[0] "Імпортувати {n} нотатку"
+#~ msgstr[1] "Імпортувати {n} нотатки"
+#~ msgstr[2] "Імпортувати {n} нотаток"
+
+#~ msgid "{n} fact came from here"
+#~ msgid_plural "{n} facts came from here"
+#~ msgstr[0] "Звідси прийшов {n} факт"
+#~ msgstr[1] "Звідси прийшло {n} факти"
+#~ msgstr[2] "Звідси прийшло {n} фактів"
+
+#~ msgid "All imported: {n} note read."
+#~ msgid_plural "All imported: {n} notes read."
+#~ msgstr[0] "Усе імпортовано: прочитано {n} нотатку."
+#~ msgstr[1] "Усе імпортовано: прочитано {n} нотатки."
+#~ msgstr[2] "Усе імпортовано: прочитано {n} нотаток."
+
+#~ msgid "unfinished"
+#~ msgstr "не завершено"
+
+#~ msgid "a reminder"
+#~ msgstr "нагадування"
+
+#~ msgid "say now"
+#~ msgstr "скажи зараз"
+
+#~ msgid "not now"
+#~ msgstr "не зараз"
+
+#~ msgid "last pass: {when}"
+#~ msgstr "останній прохід: {when}"
+
+#~ msgid "Remember now"
+#~ msgstr "Запамʼятати зараз"
+
+#~ msgid "Remembering"
+#~ msgstr "Запамʼятовування"
+
+#~ msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
+#~ msgstr "Кожні 5 хвилин читає нове сказане і запамʼятовує факти про тебе."
+
+#~ msgid "last: {when}"
+#~ msgstr "останній: {when}"
+
+#~ msgid "hour"
+#~ msgstr "година"
+
+#~ msgid "h"
+#~ msgstr "год"
+
+#~ msgid "Review now"
+#~ msgstr "Оглянути зараз"
+
+#~ msgid "Already reviewed today."
+#~ msgstr "Сьогодні вже переглянуто."
+
+#~ msgid "Daily review"
+#~ msgstr "Щоденний огляд"
+
+#~ msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
+#~ msgstr "Раз на добу перечитує вчорашню розмову і запамʼятовує пропущене."
+
+#~ msgid "Reminder: {what}"
+#~ msgstr "Нагадування: {what}"
+
+#~ msgid "No plans are open."
+#~ msgstr "Немає відкритих справ."
+
+#~ msgid "Merged."
+#~ msgstr "Злито."
+
+#~ msgid "No such plan."
+#~ msgstr "Немає такої справи."
 

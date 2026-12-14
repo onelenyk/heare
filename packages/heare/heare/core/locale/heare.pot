@@ -654,9 +654,6 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-msgid "Sources"
-msgstr ""
-
 msgid "Backups"
 msgstr ""
 
@@ -1044,7 +1041,7 @@ msgstr ""
 msgid "looking at a part"
 msgstr ""
 
-msgid "scheduling a wakeup"
+msgid "managing scheduled jobs"
 msgstr ""
 
 msgid "Teach a new local skill from this conversation"
@@ -1723,82 +1720,6 @@ msgstr ""
 msgid "could not read the skills."
 msgstr ""
 
-msgid "Notes Claude Code keeps about you and your projects."
-msgstr ""
-
-msgid "Engram's records of your work with coding agents."
-msgstr ""
-
-msgid "Observations claude-mem made during coding sessions."
-msgstr ""
-
-msgid "Who you are"
-msgstr ""
-
-msgid "Notes about you: role, habits, preferences."
-msgstr ""
-
-msgid "How you like to work"
-msgstr ""
-
-msgid "What you asked agents to do differently."
-msgstr ""
-
-msgid "Your decisions"
-msgstr ""
-
-msgid "Choices you made and why."
-msgstr ""
-
-#, python-brace-format
-msgid "Importing: {done} of {total} notes"
-msgstr ""
-
-msgid "Importing: getting started"
-msgstr ""
-
-msgid "You can close this. It keeps going, and what it finds will wait under Facts."
-msgstr ""
-
-#, python-brace-format
-msgid "Importing {name}: {done} of {total}"
-msgstr ""
-
-#, python-brace-format
-msgid "Removes them from heare, even the ones you confirmed. {name} itself stays as it is."
-msgstr ""
-
-msgid "Remove from heare"
-msgstr ""
-
-msgid "Press again to remove"
-msgstr ""
-
-#, python-brace-format
-msgid "Other tools keep notes too. Importing reads their notes and sends them to your model, {model}. Nothing is saved until you confirm it under Facts. The tools' own notes never change."
-msgstr ""
-
-msgid "the current model"
-msgstr ""
-
-msgid "not on this machine"
-msgstr ""
-
-#, python-brace-format
-msgid "{n} records"
-msgstr ""
-
-msgid "Nothing to import: no notes here are about you."
-msgstr ""
-
-#, python-brace-format
-msgid "It stopped: {why}"
-msgstr ""
-
-#, python-brace-format
-msgid "Read {read}, found {added}"
-msgstr ""
-
 msgid "memory is unavailable now"
 msgstr ""
 
@@ -1826,24 +1747,6 @@ msgstr[1] ""
 #, python-brace-format
 msgid "{n} reminder"
 msgid_plural "{n} reminders"
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-brace-format
-msgid "Import {n} note"
-msgid_plural "Import {n} notes"
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-brace-format
-msgid "{n} fact came from here"
-msgid_plural "{n} facts came from here"
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-brace-format
-msgid "All imported: {n} note read."
-msgid_plural "All imported: {n} notes read."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -2004,18 +1907,6 @@ msgstr ""
 msgid "That run could not be steered."
 msgstr ""
 
-msgid "unfinished"
-msgstr ""
-
-msgid "a reminder"
-msgstr ""
-
-msgid "say now"
-msgstr ""
-
-msgid "not now"
-msgstr ""
-
 msgid "Hear the reply"
 msgstr ""
 
@@ -2029,6 +1920,9 @@ msgid "executor"
 msgstr ""
 
 msgid "CLI hands"
+msgstr ""
+
+msgid "Sources"
 msgstr ""
 
 msgid "Native hands"
@@ -2306,19 +2200,6 @@ msgstr ""
 msgid "redacted: secret material was not kept"
 msgstr ""
 
-#, python-brace-format
-msgid "last pass: {when}"
-msgstr ""
-
-msgid "Remember now"
-msgstr ""
-
-msgid "Remembering"
-msgstr ""
-
-msgid "Every 5 minutes it reads what was newly said and remembers facts about you."
-msgstr ""
-
 msgid "script"
 msgstr ""
 
@@ -2399,28 +2280,6 @@ msgid "System logs"
 msgstr ""
 
 msgid "What the parts reported about their own processes."
-msgstr ""
-
-#, python-brace-format
-msgid "last: {when}"
-msgstr ""
-
-msgid "hour"
-msgstr ""
-
-msgid "h"
-msgstr ""
-
-msgid "Review now"
-msgstr ""
-
-msgid "Already reviewed today."
-msgstr ""
-
-msgid "Daily review"
-msgstr ""
-
-msgid "Once a day it rereads yesterday's conversation and remembers what was missed."
 msgstr ""
 
 msgid "research"
@@ -2530,23 +2389,10 @@ msgstr ""
 msgid "Forgot {n}."
 msgstr ""
 
-#, python-brace-format
-msgid "Reminder: {what}"
-msgstr ""
-
 msgid "as asked"
 msgstr ""
 
 msgid "not sure"
-msgstr ""
-
-msgid "No plans are open."
-msgstr ""
-
-msgid "Merged."
-msgstr ""
-
-msgid "No such plan."
 msgstr ""
 
 msgid "Deliver"
