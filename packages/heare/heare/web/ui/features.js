@@ -94,7 +94,11 @@ function featureCard(f) {
 
 export function featureDraw() {
   const box = $("features");
-  if (!box) return;
+  const slotIds = ["role_models", "jobs", "runs", "logs"];
+  for (const id of slotIds) {
+    const slot = $("feat-slot-" + id);
+    if (slot) slot.replaceChildren();
+  }
   if (!featureList.length) {
     for (const [id, entry] of mountedHosts) {
       if (typeof entry.mod?.unmount === "function") {
@@ -102,11 +106,12 @@ export function featureDraw() {
       }
       mountedHosts.delete(id);
     }
-    box.replaceChildren();
-    box.hidden = true;
+    if (box) {
+      box.replaceChildren();
+      box.hidden = true;
+    }
     return;
   }
-  box.hidden = false;
   const activeIds = new Set(featureList.map(f => f.id));
   for (const [id, entry] of mountedHosts) {
     if (!activeIds.has(id)) {
@@ -116,11 +121,27 @@ export function featureDraw() {
       mountedHosts.delete(id);
     }
   }
+  const slotted = new Set();
+  for (const f of featureList) {
+    const slot = $("feat-slot-" + f.id);
+    if (slot) {
+      slot.append(featureCard(f));
+      slotted.add(f.id);
+    }
+  }
+  if (!box) return;
+  const remaining = featureList.filter(f => !slotted.has(f.id));
+  if (!remaining.length) {
+    box.replaceChildren();
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
   const frag = document.createDocumentFragment();
   const seen = new Set();
   const groups = [...featureGroups].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   for (const g of groups) {
-    const items = featureList
+    const items = remaining
       .filter(f => f.group === g.id)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     if (!items.length) continue;
@@ -128,7 +149,7 @@ export function featureDraw() {
     frag.append(el("h3", "", tr(g.title || g.id)));
     for (const f of items) frag.append(featureCard(f));
   }
-  const rest = featureList
+  const rest = remaining
     .filter(f => !seen.has(f.group))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   if (rest.length) {

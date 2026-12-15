@@ -230,24 +230,42 @@
       <div class="page" id="page-context" hidden></div>
     </section>
 
-    <!-- Tab: General (Language, Audio, Features) -->
+    <!-- Tab: General (Preferences, Jobs, Runs, Logs) -->
     <div id="set-general" class="dpanel set-panel" hidden>
-      <div class="set-sections">
-        <section class="set-card">
-          <div class="set-head"><h3 data-t>Language</h3></div>
-          <div class="field"><label for="lang" data-t>what you hear and see</label><select id="lang"><option value="uk">Українська</option><option value="en">English</option></select></div>
-        </section>
+      <div class="mind-tabs gen-tabs" role="tablist">
+        <button type="button" class="mind-tab on" id="gen-tab-prefs" role="tab" aria-selected="true" data-gentab="prefs" data-t>Preferences</button>
+        <button type="button" class="mind-tab" id="gen-tab-jobs" role="tab" aria-selected="false" data-gentab="jobs" data-t>Jobs</button>
+        <button type="button" class="mind-tab" id="gen-tab-runs" role="tab" aria-selected="false" data-gentab="runs" data-t>Runs</button>
+        <button type="button" class="mind-tab" id="gen-tab-logs" role="tab" aria-selected="false" data-gentab="logs" data-t>Logs</button>
+      </div>
+      <div class="gen-panel" id="gen-panel-prefs" role="tabpanel" aria-labelledby="gen-tab-prefs">
+        <div class="set-sections">
+          <section class="set-card">
+            <div class="set-head"><h3 data-t>Language</h3></div>
+            <div class="field"><label for="lang" data-t>what you hear and see</label><select id="lang"><option value="uk">Українська</option><option value="en">English</option></select></div>
+          </section>
 
-        <section class="set-card">
-          <div class="set-head"><h3 data-t>Audio</h3></div>
-          <div class="set-grid">
-            <div class="field"><label for="audio-in" data-t>audio input</label><select id="audio-in"><option value="web" data-t>Web page</option><option value="voice" data-t>Voice part</option></select></div>
-            <div class="field"><label for="audio-out" data-t>audio output</label><select id="audio-out"><option value="web" data-t>Web page</option><option value="voice" data-t>Voice part</option></select></div>
-          </div>
-          <p class="note" id="audionote"></p>
-        </section>
+          <section class="set-card">
+            <div class="set-head"><h3 data-t>Audio</h3></div>
+            <div class="set-grid">
+              <div class="field"><label for="audio-in" data-t>audio input</label><select id="audio-in"><option value="web" data-t>Web page</option><option value="voice" data-t>Voice part</option></select></div>
+              <div class="field"><label for="audio-out" data-t>audio output</label><select id="audio-out"><option value="web" data-t>Web page</option><option value="voice" data-t>Voice part</option></select></div>
+            </div>
+            <p class="note" id="audionote"></p>
+          </section>
 
-        <div id="features" class="features"></div>
+          <div id="feat-slot-role_models" class="features"></div>
+          <div id="features" class="features" hidden></div>
+        </div>
+      </div>
+      <div class="gen-panel" id="gen-panel-jobs" role="tabpanel" aria-labelledby="gen-tab-jobs" hidden>
+        <div id="feat-slot-jobs" class="features"></div>
+      </div>
+      <div class="gen-panel" id="gen-panel-runs" role="tabpanel" aria-labelledby="gen-tab-runs" hidden>
+        <div id="feat-slot-runs" class="features"></div>
+      </div>
+      <div class="gen-panel" id="gen-panel-logs" role="tabpanel" aria-labelledby="gen-tab-logs" hidden>
+        <div id="feat-slot-logs" class="features"></div>
       </div>
     </div>
 

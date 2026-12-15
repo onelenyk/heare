@@ -467,6 +467,19 @@ export function initSettings() {
   $("dock-sys").onclick = () => openDialog("sys");
   $("detbtn").onclick = () => deps.openDetails();
   $("setbtn").onclick = () => openSettings("general");
+  for (const tab of document.querySelectorAll("[data-gentab]")) {
+    tab.onclick = () => {
+      const target = tab.dataset.gentab;
+      for (const b of document.querySelectorAll("[data-gentab]")) {
+        const on = b.dataset.gentab === target;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      }
+      for (const p of document.querySelectorAll("#set-general .gen-panel")) {
+        p.hidden = p.id !== "gen-panel-" + target;
+      }
+    };
+  }
   if ($("modelchip")) $("modelchip").onclick = () => openSettings("model");
   $("chatbtn").onclick = () => openDialog("sessions", tr("Chats"));
 

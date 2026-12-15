@@ -1004,6 +1004,12 @@ msgstr ""
 msgid "Bring a backup…"
 msgstr ""
 
+msgid "Preferences"
+msgstr ""
+
+msgid "Logs"
+msgstr ""
+
 msgid "Language"
 msgstr ""
 
