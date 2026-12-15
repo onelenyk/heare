@@ -1,4 +1,4 @@
-import { $, DEMO, api, el, on, tr } from "./core.js";
+import { $, DEMO, api, el, on, tr, twice } from "./core.js";
 
 let session = "";
 let sessionList = [];
@@ -27,6 +27,7 @@ let deps = {
   clearPending: () => {},
   loadPins: () => {},
   previewHide: () => {},
+  exitSelectMode: () => {},
   demoSession: () => {},
 };
 
@@ -253,7 +254,7 @@ function makeDialogRow(s) {
   return row;
 }
 
-export async function loadSessions() {
+export async function loadSessions(force = false) {
   const now = await api("sessions");
   const changed = now.active !== session;
   session = now.active;
@@ -268,9 +269,10 @@ export async function loadSessions() {
   }
   setChatTitle();
   drawSessionRows();
-  if (!changed) return;
+  if (!changed && !force) return;
+  deps.exitSelectMode();
   deps.clearPending();
-  const turns = await api(`sessions/${session}/turns`);
+  const turns = await api(`sessions/${encodeURIComponent(session)}/turns`);
   deps.feedClear();
   if (!turns.length) deps.feedEmpty();
   turns.forEach(t => deps.feedAppend(deps.chipped(deps.turnMsg(t), t.text, session, t.files)));
@@ -413,6 +415,27 @@ export function initSessions() {
   }
   if ($("sessions-new")) $("sessions-new").onclick = newSession;
   if ($("hdr-new")) $("hdr-new").onclick = newSession;
+  if ($("clear-chat")) {
+    const clearBtn = $("clear-chat");
+    twice(clearBtn, tr("Sure?"), async () => {
+      deps.exitSelectMode();
+      if (DEMO) {
+        deps.feedClear();
+        deps.feedEmpty();
+        return;
+      }
+      if (!session) return;
+      clearBtn.disabled = true;
+      try {
+        await api(`sessions/${encodeURIComponent(session)}/clear`, {method: "POST"});
+        await loadSessions(true);
+      } catch {
+        deps.aside(tr("Wait for the reply to end."));
+      } finally {
+        clearBtn.disabled = false;
+      }
+    });
+  }
 
   if ($("conv-act-pin")) {
     $("conv-act-pin").onclick = async () => {

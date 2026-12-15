@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 00:45+0200\n"
+"POT-Creation-Date: 2026-12-15 11:41+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -568,14 +568,320 @@ msgstr "{minutes} хв, один раз. ⚙ → Пристрої на стор�
 msgid "heare: entry code"
 msgstr "heare: код входу"
 
+msgid "Nothing to show."
+msgstr "Нема чого показати."
+
+msgid "It is on the page."
+msgstr "Це вже на сторінці."
+
+msgid "That link cannot be shown."
+msgstr "Це посилання не можна показати."
+
+msgid "That file cannot be shown."
+msgstr "Цей файл не можна показати."
+
+msgid "That file is not in this conversation."
+msgstr "Цього файлу немає в цій розмові."
+
+msgid "could not ask about a new version"
+msgstr "не вдалося спитати про нову версію"
+
+msgid "there is no new version — check first"
+msgstr "нової версії немає — спершу перевір"
+
+msgid "this brain was not started by the app — install the new version from the release page"
+msgstr "цей мозок запущено не застосунком — постав нову версію зі сторінки релізу"
+
+#, python-brace-format
+msgid "the release has no {dmg} or {sums}"
+msgstr "у релізі немає {dmg} або {sums}"
+
+msgid "the app could not install the new version"
+msgstr "застосунок не зміг поставити нову версію"
+
+msgid "Something went wrong — I could not answer."
+msgstr "Щось пішло не так — не зміг відповісти."
+
+msgid "Okay."
+msgstr "Добре."
+
+msgid "Okay, I won't."
+msgstr "Добре, не буду."
+
+msgid "Stopped."
+msgstr "Зупинив."
+
+msgid "I do not know that action."
+msgstr "Такої дії я не знаю."
+
+msgid "That did not work. Try again."
+msgstr "Не вийшло. Спробуй ще раз."
+
+msgid "Interrupted."
+msgstr "Перервано."
+
+msgid "the judge did not answer"
+msgstr "суддя не відповів"
+
+#, python-brace-format
+msgid "{who} wants to: {what}. I ask because {why}. Allow?"
+msgstr "{who} хоче: {what}. Питаю, бо {why}. Дозволяєш?"
+
+#, python-brace-format
+msgid "{who} asks leave to make changes for this work. It starts with: {what}. Allow?"
+msgstr "{who} просить дозволу на зміни для цієї справи. Почне з: {what}. Дозволяєш?"
+
+#, python-brace-format
+msgid "Still waiting: {who} asks leave. Allow?"
+msgstr "Ще чекаю: {who} просить дозволу. Дозволяєш?"
+
+msgid "nobody answered in time"
+msgstr "ніхто не відповів вчасно"
+
+#, python-brace-format
+msgid "{who} asks: {what}"
+msgstr "{who} питає: {what}"
+
+msgid "redacted: secret material was not kept"
+msgstr "приховано: секретний вміст не збережено"
+
+msgid "Memory"
+msgstr "Пам'ять"
+
+msgid "Work"
+msgstr "Справа"
+
 msgid "System"
 msgstr "Система"
+
+msgid "could not read it"
+msgstr "не вдалося прочитати"
+
+msgid "error"
+msgstr "Помилка"
+
+msgid "script"
+msgstr "скрипт"
+
+msgid "direct"
+msgstr "прямий"
+
+msgid "agent"
+msgstr "агент"
+
+msgid "active"
+msgstr "активне"
+
+msgid "paused"
+msgstr "пауза"
+
+#, python-brace-format
+msgid "next: {when}"
+msgstr "далі: {when}"
+
+#, python-brace-format
+msgid "last: {status}"
+msgstr "останнє: {status}"
+
+msgid "Run"
+msgstr "Запустити"
+
+msgid "Pause"
+msgstr "Пауза"
+
+msgid "Resume"
+msgstr "Відновити"
+
+msgid "Delete"
+msgstr "Видалити"
+
+msgid "no jobs yet"
+msgstr "завдань ще немає"
+
+#, python-brace-format
+msgid "jobs: {n}"
+msgstr "завдань: {n}"
+
+msgid "Jobs"
+msgstr "Завдання"
+
+msgid "Scheduled tasks, reminders, and background automations."
+msgstr "Заплановані завдання, нагадування та фонова автоматизація."
+
+msgid "debug"
+msgstr "налагодження"
+
+msgid "info"
+msgstr "інформація"
+
+msgid "warning"
+msgstr "попередження"
+
+#, python-brace-format
+msgid "events: {n}"
+msgstr "Подій: {n}"
+
+msgid "nothing yet"
+msgstr "поки нічого"
+
+msgid "kind"
+msgstr "тип"
+
+msgid "part"
+msgstr "частина"
+
+msgid "level"
+msgstr "рівень"
+
+msgid "when"
+msgstr "коли"
+
+msgid "Clear"
+msgstr "Очистити"
+
+msgid "System logs"
+msgstr "Системні журнали"
+
+msgid "What the parts reported about their own processes."
+msgstr "Що частини повідомили про власні процеси."
+
+msgid "research"
+msgstr "дослідник"
+
+msgid "same as conversation"
+msgstr "як у розмові"
+
+msgid "provider default"
+msgstr "типова для провайдера"
+
+msgid "the cost cap must be a number of dollars"
+msgstr "ліміт витрат має бути числом у доларах"
+
+msgid "the cost cap cannot be negative"
+msgstr "ліміт витрат не може бути відʼємним"
+
+msgid "provider"
+msgstr "провайдер"
+
+msgid "model"
+msgstr "модель"
+
+msgid "cost cap, USD"
+msgstr "ліміт витрат, USD"
+
+msgid "0 — no cap"
+msgstr "0 — без ліміту"
+
+msgid "reset"
+msgstr "скинути"
+
+msgid "Each role follows the conversation until you pick a model."
+msgstr "Кожна роль успадковує модель розмови, доки не вибереш іншу."
+
+#, python-brace-format
+msgid "unknown provider: {provider}"
+msgstr "невідомий провайдер: {provider}"
+
+#, python-brace-format
+msgid "{model} is not allowed for {provider}"
+msgstr "{model} не дозволена для {provider}"
+
+#, python-brace-format
+msgid "unknown action: {name}"
+msgstr "невідома дія: {name}"
+
+msgid "Models per role"
+msgstr "Моделі за ролями"
+
+msgid "Separate models and cost caps for delegated tasks: work and research."
+msgstr "Окремі моделі й ліміти витрат для делегованих завдань: справа й дослідник."
+
+#, python-brace-format
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] "{n} файл"
+msgstr[1] "{n} файли"
+msgstr[2] "{n} файлів"
+
+msgid "queued"
+msgstr "у черзі"
+
+msgid "running"
+msgstr "виконується"
+
+msgid "done"
+msgstr "готово"
+
+msgid "failed"
+msgstr "не вдалося"
+
+msgid "stopped"
+msgstr "зупинено"
+
+msgid "interrupted"
+msgstr "перервано"
+
+msgid "partial"
+msgstr "частково"
+
+msgid "worktree"
+msgstr "робоче дерево"
+
+msgid "read-only"
+msgstr "лише читання"
+
+#, python-brace-format
+msgid "runs: {n}"
+msgstr "Запусків: {n}"
+
+msgid "no runs yet"
+msgstr "Запусків ще не було"
+
+msgid "files"
+msgstr "файли"
+
+msgid "Runs"
+msgstr "Запуски"
+
+msgid "What the brain's children did, and how each one ended."
+msgstr "Що робили дочірні запуски мозку і чим кожен закінчився."
+
+msgid "you were saying"
+msgstr "ти казав"
+
+msgid "(empty profile)"
+msgstr "(порожній профіль)"
+
+msgid "Say which fact."
+msgstr "Скажи, який факт."
+
+msgid "Confirmed."
+msgstr "Підтверджено."
+
+msgid "Not found."
+msgstr "Не знайдено."
+
+msgid "Rejected."
+msgstr "Відхилено."
+
+#, python-brace-format
+msgid "Forgot {n}."
+msgstr "Забув {n}."
+
+msgid "as asked"
+msgstr "як просили"
+
+msgid "not sure"
+msgstr "не впевнений"
 
 msgid "Chats"
 msgstr "Розмови"
 
 msgid "New session"
 msgstr "Нова сесія"
+
+msgid "Clear chat"
+msgstr "Очистити чат"
 
 msgid "Model"
 msgstr "Модель"
@@ -588,9 +894,6 @@ msgstr "Вартість"
 
 msgid "Work log density"
 msgstr "Щільність журналу"
-
-msgid "Memory"
-msgstr "Пам'ять"
 
 msgid "Details"
 msgstr "Деталі"
@@ -742,12 +1045,6 @@ msgstr "аудіовихід"
 msgid "Model for the conversation"
 msgstr "Модель для розмови"
 
-msgid "provider"
-msgstr "провайдер"
-
-msgid "model"
-msgstr "модель"
-
 msgid "or a model id"
 msgstr "або id моделі"
 
@@ -802,9 +1099,6 @@ msgstr "Нова"
 msgid "Rename"
 msgstr "Назва"
 
-msgid "Delete"
-msgstr "Видалити"
-
 msgid "＋ New conversation"
 msgstr "＋ Нова розмова"
 
@@ -850,37 +1144,6 @@ msgstr "немає зв'язку з heare"
 msgid "This is a mock"
 msgstr "Це макет"
 
-msgid "Nothing to show."
-msgstr "Нема чого показати."
-
-msgid "It is on the page."
-msgstr "Це вже на сторінці."
-
-msgid "That link cannot be shown."
-msgstr "Це посилання не можна показати."
-
-msgid "That file cannot be shown."
-msgstr "Цей файл не можна показати."
-
-msgid "That file is not in this conversation."
-msgstr "Цього файлу немає в цій розмові."
-
-msgid "could not ask about a new version"
-msgstr "не вдалося спитати про нову версію"
-
-msgid "there is no new version — check first"
-msgstr "нової версії немає — спершу перевір"
-
-msgid "this brain was not started by the app — install the new version from the release page"
-msgstr "цей мозок запущено не застосунком — постав нову версію зі сторінки релізу"
-
-#, python-brace-format
-msgid "the release has no {dmg} or {sums}"
-msgstr "у релізі немає {dmg} або {sums}"
-
-msgid "the app could not install the new version"
-msgstr "застосунок не зміг поставити нову версію"
-
 msgid "No task to rerun."
 msgstr "Немає задачі для перезапуску."
 
@@ -898,6 +1161,31 @@ msgstr "Немає що повторити."
 
 msgid "Nothing to quote."
 msgstr "Немає що цитувати."
+
+msgid "Edit message"
+msgstr "Редагувати повідомлення"
+
+msgid "Save & resend"
+msgstr "Зберегти й надіслати"
+
+msgid "Cannot edit this message."
+msgstr "Не вдається редагувати це повідомлення."
+
+msgid "Cannot delete this message."
+msgstr "Не вдається видалити це повідомлення."
+
+msgid "Select"
+msgstr "Вибрати"
+
+msgid "Retry"
+msgstr "Повторити"
+
+msgid "Quote"
+msgstr "Цитувати"
+
+#, python-brace-format
+msgid "Selected: {n}"
+msgstr "Вибрано: {n}"
 
 msgid "waiting"
 msgstr "чекає"
@@ -1002,6 +1290,9 @@ msgstr "Дозволити"
 msgid "Not now"
 msgstr "Не зараз"
 
+msgid "More actions"
+msgstr "Інші дії"
+
 msgid "Pin"
 msgstr "Закріпити"
 
@@ -1029,12 +1320,6 @@ msgstr "Дока"
 
 msgid "pinned"
 msgstr "закріплено"
-
-msgid "Retry"
-msgstr "Повторити"
-
-msgid "Quote"
-msgstr "Цитувати"
 
 msgid "looking in memory"
 msgstr "шукаю в памʼяті"
@@ -1416,12 +1701,6 @@ msgstr "працює"
 msgid "failure"
 msgstr "збій"
 
-msgid "done"
-msgstr "готово"
-
-msgid "could not read it"
-msgstr "не вдалося прочитати"
-
 msgid "Other"
 msgstr "Інше"
 
@@ -1463,9 +1742,6 @@ msgstr "востаннє чули"
 
 msgid "a part did not start"
 msgstr "Частина не запустилася"
-
-msgid "error"
-msgstr "Помилка"
 
 msgid "starting"
 msgstr "вмикається…"
@@ -1893,18 +2169,8 @@ msgstr "Заборонити"
 msgid "HANDS"
 msgstr "HANDS"
 
-#, python-brace-format
-msgid "{who} asks: {what}"
-msgstr "{who} питає: {what}"
-
 msgid "Answer…"
 msgstr "Відповідь…"
-
-msgid "failed"
-msgstr "не вдалося"
-
-msgid "stopped"
-msgstr "зупинено"
 
 #, python-brace-format
 msgid "run {id}"
@@ -2079,9 +2345,6 @@ msgstr "Це повідомлення не завантажене."
 msgid "Go to the message"
 msgstr "До повідомлення"
 
-msgid "Work"
-msgstr "Справа"
-
 msgid "Home"
 msgstr "Дім"
 
@@ -2178,244 +2441,6 @@ msgstr "Ти говориш"
 
 msgid "heare is speaking"
 msgstr "heare говорить"
-
-msgid "Something went wrong — I could not answer."
-msgstr "Щось пішло не так — не зміг відповісти."
-
-msgid "Okay."
-msgstr "Добре."
-
-msgid "Okay, I won't."
-msgstr "Добре, не буду."
-
-msgid "Stopped."
-msgstr "Зупинив."
-
-msgid "I do not know that action."
-msgstr "Такої дії я не знаю."
-
-msgid "That did not work. Try again."
-msgstr "Не вийшло. Спробуй ще раз."
-
-msgid "Interrupted."
-msgstr "Перервано."
-
-msgid "the judge did not answer"
-msgstr "суддя не відповів"
-
-#, python-brace-format
-msgid "{who} wants to: {what}. I ask because {why}. Allow?"
-msgstr "{who} хоче: {what}. Питаю, бо {why}. Дозволяєш?"
-
-#, python-brace-format
-msgid "{who} asks leave to make changes for this work. It starts with: {what}. Allow?"
-msgstr "{who} просить дозволу на зміни для цієї справи. Почне з: {what}. Дозволяєш?"
-
-#, python-brace-format
-msgid "Still waiting: {who} asks leave. Allow?"
-msgstr "Ще чекаю: {who} просить дозволу. Дозволяєш?"
-
-msgid "nobody answered in time"
-msgstr "ніхто не відповів вчасно"
-
-msgid "redacted: secret material was not kept"
-msgstr "приховано: секретний вміст не збережено"
-
-msgid "script"
-msgstr "скрипт"
-
-msgid "direct"
-msgstr "прямий"
-
-msgid "agent"
-msgstr "агент"
-
-msgid "active"
-msgstr "активне"
-
-msgid "paused"
-msgstr "пауза"
-
-#, python-brace-format
-msgid "next: {when}"
-msgstr "далі: {when}"
-
-#, python-brace-format
-msgid "last: {status}"
-msgstr "останнє: {status}"
-
-msgid "Run"
-msgstr "Запустити"
-
-msgid "Pause"
-msgstr "Пауза"
-
-msgid "Resume"
-msgstr "Відновити"
-
-msgid "no jobs yet"
-msgstr "завдань ще немає"
-
-#, python-brace-format
-msgid "jobs: {n}"
-msgstr "завдань: {n}"
-
-msgid "Jobs"
-msgstr "Завдання"
-
-msgid "Scheduled tasks, reminders, and background automations."
-msgstr "Заплановані завдання, нагадування та фонова автоматизація."
-
-msgid "debug"
-msgstr "налагодження"
-
-msgid "info"
-msgstr "інформація"
-
-msgid "warning"
-msgstr "попередження"
-
-#, python-brace-format
-msgid "events: {n}"
-msgstr "Подій: {n}"
-
-msgid "nothing yet"
-msgstr "поки нічого"
-
-msgid "kind"
-msgstr "тип"
-
-msgid "part"
-msgstr "частина"
-
-msgid "level"
-msgstr "рівень"
-
-msgid "when"
-msgstr "коли"
-
-msgid "Clear"
-msgstr "Очистити"
-
-msgid "System logs"
-msgstr "Системні журнали"
-
-msgid "What the parts reported about their own processes."
-msgstr "Що частини повідомили про власні процеси."
-
-msgid "research"
-msgstr "дослідник"
-
-msgid "same as conversation"
-msgstr "як у розмові"
-
-msgid "provider default"
-msgstr "типова для провайдера"
-
-msgid "the cost cap must be a number of dollars"
-msgstr "ліміт витрат має бути числом у доларах"
-
-msgid "the cost cap cannot be negative"
-msgstr "ліміт витрат не може бути відʼємним"
-
-msgid "cost cap, USD"
-msgstr "ліміт витрат, USD"
-
-msgid "0 — no cap"
-msgstr "0 — без ліміту"
-
-msgid "reset"
-msgstr "скинути"
-
-msgid "Each role follows the conversation until you pick a model."
-msgstr "Кожна роль успадковує модель розмови, доки не вибереш іншу."
-
-#, python-brace-format
-msgid "unknown provider: {provider}"
-msgstr "невідомий провайдер: {provider}"
-
-#, python-brace-format
-msgid "{model} is not allowed for {provider}"
-msgstr "{model} не дозволена для {provider}"
-
-#, python-brace-format
-msgid "unknown action: {name}"
-msgstr "невідома дія: {name}"
-
-msgid "Models per role"
-msgstr "Моделі за ролями"
-
-msgid "Separate models and cost caps for delegated tasks: work and research."
-msgstr "Окремі моделі й ліміти витрат для делегованих завдань: справа й дослідник."
-
-#, python-brace-format
-msgid "{n} file"
-msgid_plural "{n} files"
-msgstr[0] "{n} файл"
-msgstr[1] "{n} файли"
-msgstr[2] "{n} файлів"
-
-msgid "queued"
-msgstr "у черзі"
-
-msgid "running"
-msgstr "виконується"
-
-msgid "interrupted"
-msgstr "перервано"
-
-msgid "partial"
-msgstr "частково"
-
-msgid "worktree"
-msgstr "робоче дерево"
-
-msgid "read-only"
-msgstr "лише читання"
-
-#, python-brace-format
-msgid "runs: {n}"
-msgstr "Запусків: {n}"
-
-msgid "no runs yet"
-msgstr "Запусків ще не було"
-
-msgid "files"
-msgstr "файли"
-
-msgid "Runs"
-msgstr "Запуски"
-
-msgid "What the brain's children did, and how each one ended."
-msgstr "Що робили дочірні запуски мозку і чим кожен закінчився."
-
-msgid "you were saying"
-msgstr "ти казав"
-
-msgid "(empty profile)"
-msgstr "(порожній профіль)"
-
-msgid "Say which fact."
-msgstr "Скажи, який факт."
-
-msgid "Confirmed."
-msgstr "Підтверджено."
-
-msgid "Not found."
-msgstr "Не знайдено."
-
-msgid "Rejected."
-msgstr "Відхилено."
-
-#, python-brace-format
-msgid "Forgot {n}."
-msgstr "Забув {n}."
-
-msgid "as asked"
-msgstr "як просили"
-
-msgid "not sure"
-msgstr "не впевнений"
 
 msgid "Deliver"
 msgstr "Доставляти"

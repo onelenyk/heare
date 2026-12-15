@@ -1,4 +1,4 @@
-import { $, LOCALE, api, el, on, tr, trn } from "./core.js";
+import { $, LOCALE, api, el, on, tr, trn, twice } from "./core.js";
 
 let deps = {
   openMemory: () => {},
@@ -95,15 +95,6 @@ function mindSec(title, count) {
 // A step that cannot be undone asks on the button itself: the second click
 // does it. window.confirm is not shown in the app's window — it answers «no»
 // in silence, and «Забути» did nothing there (24 October).
-function twice(button, asking, run) {
-  const label = button.textContent;
-  let armed = null;
-  button.onclick = () => {
-    if (armed) { clearTimeout(armed); armed = null; button.textContent = label; run(); return; }
-    button.textContent = asking;
-    armed = setTimeout(() => { armed = null; button.textContent = label; }, 4000);
-  };
-}
 function mindAction(button, path, opts, err) {
   button.disabled = true;
   err.textContent = "";

@@ -331,3 +331,66 @@ def test_concurrent_add_and_save_stay_consistent(tmp_path):
     # Atomic temp files should never be left behind.
     assert list(tmp_path.glob(".index.*")) == []
     assert json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))["items"][session]["turns"] == 40
+
+
+def test_clear_empties_turns_and_announces(tmp_path):
+    events: list[tuple[str, dict]] = []
+    sessions = Sessions(tmp_path, emit=lambda kind, **data: events.append((kind, data)))
+    session = sessions.new()
+    sessions.add(session, "user", "one")
+    sessions.add(session, "assistant", "two")
+
+    sessions.clear(session)
+
+    assert sessions.read(session) == []
+    assert sessions._counts[session] == 0
+    assert sessions.listed()[0]["turns"] == 0
+    assert ("message", {"op": "cleared", "session_id": session}) in events
+    nxt = sessions.add(session, "user", "fresh")
+    assert nxt["id"] == f"{session}/0"
+
+
+def test_delete_messages_renumbers_and_updates_count(tmp_path):
+    events: list[tuple[str, dict]] = []
+    sessions = Sessions(tmp_path, emit=lambda kind, **data: events.append((kind, data)))
+    session = sessions.new()
+    sessions.add(session, "user", "m0")
+    sessions.add(session, "assistant", "m1")
+    sessions.add(session, "user", "m2")
+    sessions.patch(session, 2, text="m2-patched")
+
+    remaining = sessions.delete_messages(session, [0, 1])
+
+    assert len(remaining) == 1
+    assert remaining[0]["id"] == f"{session}/0"
+    assert remaining[0]["text"] == "m2-patched"
+    assert sessions._counts[session] == 1
+    assert sessions.read(session) == remaining
+    assert any(k == "message" and d.get("op") == "deleted" for k, d in events)
+    nxt = sessions.add(session, "assistant", "m3")
+    assert nxt["id"] == f"{session}/1"
+
+
+def test_edit_message_and_truncate(tmp_path):
+    events: list[tuple[str, dict]] = []
+    sessions = Sessions(tmp_path, emit=lambda kind, **data: events.append((kind, data)))
+    session = sessions.new()
+    sessions.add(session, "user", "q1")
+    sessions.add(session, "assistant", "a1")
+    sessions.add(session, "user", "q2")
+
+    assert sessions.edit_message(session, 9, "nope") is None
+
+    updated = sessions.edit_message(session, 0, "q1-edited", truncate_after=False)
+    assert updated is not None and updated["text"] == "q1-edited"
+    assert [m["text"] for m in sessions.read(session)] == ["q1-edited", "a1", "q2"]
+
+    truncated = sessions.edit_message(session, 1, "a1-edited", truncate_after=True)
+    assert truncated is not None and truncated["text"] == "a1-edited"
+    assert [m["text"] for m in sessions.read(session)] == ["q1-edited", "a1-edited"]
+    assert sessions._counts[session] == 2
+
+    sessions.truncate(session, 1)
+    assert [m["text"] for m in sessions.read(session)] == ["q1-edited"]
+    assert sessions._counts[session] == 1
+    assert any(k == "message" and d.get("op") == "edited" for k, d in events)

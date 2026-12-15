@@ -79,6 +79,24 @@ class Sessions:
     def _log(self, session: str) -> Path:
         return self.root / session / "turns.jsonl"
 
+    def _rewrite_log_locked(self, session: str, messages: list[dict]) -> None:
+        log_path = self._log(session)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = "".join(
+            json.dumps(m, ensure_ascii=False) + "\n" for m in messages
+        ).encode("utf-8")
+        fd, tmp = tempfile.mkstemp(dir=log_path.parent, prefix=".turns.")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(payload)
+            os.replace(tmp, log_path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+
     @property
     def active(self) -> str:
         with self._lock:
@@ -284,6 +302,78 @@ class Sessions:
             target.update(patch)
         self._announce("patch", session_id=session, id=target["id"], patch=patch)
         return target
+
+    def clear(self, session: str) -> None:
+        """Erase all messages in a session while keeping the session itself."""
+        with self._lock:
+            self._rewrite_log_locked(session, [])
+            self._counts[session] = 0
+            item = self._index["items"].get(session)
+            if item is not None:
+                item["turns"] = 0
+                item["unread"] = 0
+                item["updated"] = time.time()
+                self._save()
+        self._announce("cleared", session_id=session)
+
+    def delete_messages(self, session: str, indices: list[int]) -> list[dict]:
+        """Remove messages at 0-based indices, re-number remaining ones, and rewrite the log."""
+        drop = set(indices)
+        with self._lock:
+            messages = self._read_messages(session)
+            remaining: list[dict] = []
+            for idx, msg in enumerate(messages):
+                if idx in drop:
+                    continue
+                updated = dict(msg)
+                updated["id"] = f"{session}/{len(remaining)}"
+                updated["session_id"] = session
+                remaining.append(updated)
+            self._rewrite_log_locked(session, remaining)
+            self._counts[session] = len(remaining)
+            item = self._index["items"].get(session)
+            if item is not None:
+                item["turns"] = sum(1 for m in remaining if m.get("kind", "text") == "text")
+                item["updated"] = time.time()
+                self._save()
+        self._announce("deleted", session_id=session, indices=sorted(drop))
+        return remaining
+
+    def edit_message(
+        self, session: str, n: int, text: str, *, truncate_after: bool = False
+    ) -> dict | None:
+        """Update message n's text, optionally dropping everything after it."""
+        with self._lock:
+            messages = self._read_messages(session)
+            if n < 0 or n >= len(messages):
+                return None
+            messages[n]["text"] = text
+            if truncate_after:
+                messages = messages[: n + 1]
+            self._rewrite_log_locked(session, messages)
+            self._counts[session] = len(messages)
+            item = self._index["items"].get(session)
+            if item is not None:
+                item["turns"] = sum(1 for m in messages if m.get("kind", "text") == "text")
+                item["updated"] = time.time()
+                self._save()
+            updated = messages[n]
+        self._announce("edited", session_id=session, message=updated, truncate_after=truncate_after)
+        return updated
+
+    def truncate(self, session: str, keep_count: int) -> None:
+        """Keep only the first keep_count messages in a session."""
+        keep = max(0, keep_count)
+        with self._lock:
+            messages = self._read_messages(session)[:keep]
+            self._rewrite_log_locked(session, messages)
+            self._counts[session] = len(messages)
+            item = self._index["items"].get(session)
+            if item is not None:
+                item["turns"] = sum(1 for m in messages if m.get("kind", "text") == "text")
+                item["updated"] = time.time()
+                self._save()
+        self._announce("truncated", session_id=session, count=len(messages))
 
     def for_model(self, session: str) -> list[dict]:
         """The newest text file comes back whole, because that is the one the

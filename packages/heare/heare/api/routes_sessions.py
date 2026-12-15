@@ -11,6 +11,7 @@ from aiohttp import web
 from heare.api.pins import PinStore
 from heare.api.sessions import Sessions
 from heare.core.conversation import Core
+from heare.core.forms import Message
 
 
 def register_session_routes(
@@ -150,6 +151,68 @@ def register_session_routes(
             raise web.HTTPNotFound(text="no such message")
         return web.json_response({"message": found})
 
+    async def session_clear(request: web.Request) -> web.Response:
+        session = session_of(request)
+        idle()
+        sessions.clear(session)
+        pins.drop_session(session)
+        core.history.clear()
+        core.state.emit("sessions", active=session)
+        return web.json_response({"ok": True})
+
+    async def session_message_delete(request: web.Request) -> web.Response:
+        session = session_of(request)
+        idle()
+        n = int(request.match_info["n"])
+        if sessions.message(session, n) is None:
+            raise web.HTTPNotFound(text="no such message")
+        sessions.delete_messages(session, [n])
+        pins.drop_session(session)
+        core.history.clear()
+        core.hydrate(sessions.for_model(session))
+        core.state.emit("sessions", active=session)
+        return web.json_response({"ok": True})
+
+    async def session_messages_delete(request: web.Request) -> web.Response:
+        session = session_of(request)
+        idle()
+        data = await read_body(request)
+        raw = data.get("indices")
+        if not isinstance(raw, list) or not all(
+            isinstance(i, int) and not isinstance(i, bool) for i in raw
+        ):
+            raise web.HTTPBadRequest(text="indices must be a list of integers")
+        sessions.delete_messages(session, raw)
+        pins.drop_session(session)
+        core.history.clear()
+        core.hydrate(sessions.for_model(session))
+        core.state.emit("sessions", active=session)
+        return web.json_response({"ok": True})
+
+    async def session_message_edit(request: web.Request) -> web.Response:
+        session = session_of(request)
+        idle()
+        n = int(request.match_info["n"])
+        data = await read_body(request)
+        text = str(data.get("text", "")).strip()
+        if not text:
+            raise web.HTTPBadRequest(text="nothing was said")
+        if sessions.message(session, n) is None:
+            raise web.HTTPNotFound(text="no such message")
+        if bool(data.get("resend", False)):
+            sessions.truncate(session, n)
+            core.history.clear()
+            core.hydrate(sessions.for_model(session))
+            core.state.emit("sessions", active=session)
+            person = sessions.add(session, "user", text, channel="screen")
+            core.hear(Message(text=text, channel="screen"))
+            return web.json_response({"ok": True, "session_id": session, "message": person})
+        updated = sessions.edit_message(session, n, text, truncate_after=False)
+        core.history.clear()
+        core.hydrate(sessions.for_model(session))
+        core.state.emit("sessions", active=session)
+        return web.json_response({"ok": True, "message": updated})
+
     async def session_upload(request: web.Request) -> web.Response:
         session = session_of(request)
         data = await request.read()
@@ -185,12 +248,16 @@ def register_session_routes(
             web.post("/api/sessions/{id}/rename", session_rename),
             web.post("/api/sessions/{id}/meta", session_meta),
             web.delete("/api/sessions/{id}", session_delete),
+            web.post("/api/sessions/{id}/clear", session_clear),
             web.get("/api/sessions/{id}/turns", session_turns),
             web.get("/api/pins", pins_list),
             web.post("/api/pins", pin_add),
             web.delete("/api/pins/{id}", pin_remove),
             web.get("/api/sessions/{id}/messages", session_messages),
+            web.post("/api/sessions/{id}/messages/delete", session_messages_delete),
             web.get("/api/sessions/{id}/messages/{n:\\d+}", session_message),
+            web.delete("/api/sessions/{id}/messages/{n:\\d+}", session_message_delete),
+            web.post("/api/sessions/{id}/messages/{n:\\d+}/edit", session_message_edit),
             web.post("/api/sessions/{id}/messages/{n:\\d+}/width", session_width),
             web.post("/api/sessions/{id}/files", session_upload),
             web.get("/api/sessions/{id}/files/{file}", session_file),

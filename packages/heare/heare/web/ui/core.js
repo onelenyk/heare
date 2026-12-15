@@ -123,3 +123,25 @@ export function emit(type, data) {
     try { fn(data); } catch (err) { console.error("ui bus error:", type, err); }
   }
 }
+
+export function twice(button, asking, run) {
+  const label = button.textContent;
+  let armed = null;
+  button.onclick = () => {
+    if (armed) {
+      clearTimeout(armed);
+      armed = null;
+      button.textContent = label;
+      button.classList.remove("armed");
+      run();
+      return;
+    }
+    button.textContent = asking;
+    button.classList.add("armed");
+    armed = setTimeout(() => {
+      armed = null;
+      button.textContent = label;
+      button.classList.remove("armed");
+    }, 4000);
+  };
+}

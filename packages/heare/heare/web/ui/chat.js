@@ -9,6 +9,7 @@ let deps = {
   isPinned: () => false,
   dockRender: () => {},
   loadPins: () => {},
+  loadSessions: () => Promise.resolve(),
   previewHide: () => {},
   PIN_TICO: {},
   turn: () => Promise.resolve(),
@@ -77,50 +78,285 @@ document.addEventListener("click", ev => {
   }
 });
 
-document.addEventListener("click", ev => {
-  const button = ev.target.closest("[data-copy-reply]");
-  if (!button) return;
-  const text = button.dataset.text || "";
-  const done = () => {
-    const old = button.textContent;
-    button.textContent = tr("Copied");
-    setTimeout(() => { button.textContent = old; }, 1200);
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(done).catch(() => {});
-  }
-});
+function copyText(text, button = null) {
+  if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+  navigator.clipboard.writeText(text).then(() => {
+    if (button) {
+      const old = button.textContent;
+      button.textContent = tr("Copied");
+      setTimeout(() => { button.textContent = old; }, 1200);
+    } else {
+      toast(tr("Copied"));
+    }
+  }).catch(() => {});
+}
 
 function previousQuestion(node) {
   let before = node?.previousElementSibling;
   while (before) {
     if (before.classList.contains("msg") && before.classList.contains("me")) {
-      return before.querySelector(".bubble")?.textContent || "";
+      return before.dataset.rawText || before.querySelector(".bubble")?.textContent || "";
     }
     before = before.previousElementSibling;
   }
   return "";
 }
 
-document.addEventListener("click", ev => {
-  const retry = ev.target.closest("[data-retry-reply]");
-  if (retry) {
-    const text = previousQuestion(retry.closest(".msg"));
-    if (!text) { toast(tr("Nothing to retry.")); return; }
-    api("message", {method: "POST", body: {text}}).catch(why => {
-      toast(String(why).slice(0, 140));
-    });
-    return;
+function msgIndexOf(node) {
+  if (!node) return null;
+  if (node.dataset.mn && /^\d+$/.test(node.dataset.mn)) return Number(node.dataset.mn);
+  const mid = node.dataset.mid || "";
+  const idx = mid.lastIndexOf("/");
+  if (idx !== -1) {
+    const tail = mid.slice(idx + 1);
+    if (/^\d+$/.test(tail)) return Number(tail);
   }
-  const quote = ev.target.closest("[data-quote-reply]");
-  if (!quote) return;
-  const text = previousQuestion(quote.closest(".msg"));
+  return null;
+}
+
+function msgTextOf(node) {
+  if (!node) return "";
+  return (node.dataset.rawText || node.querySelector(".bubble, .say")?.textContent || "").trim();
+}
+
+function retryMessage(node) {
+  const text = previousQuestion(node);
+  if (!text) { toast(tr("Nothing to retry.")); return; }
+  api("message", {method: "POST", body: {text}}).catch(why => {
+    toast(String(why).slice(0, 140));
+  });
+}
+
+function quoteMessage(node) {
+  const text = previousQuestion(node) || msgTextOf(node);
   const field = $("text");
   if (!text || !field) { toast(tr("Nothing to quote.")); return; }
   field.value = (field.value ? field.value + "\n" : "") +
     text.split("\n").map(line => "> " + line).join("\n") + "\n";
   field.focus();
-});
+}
+
+function editMessage(node) {
+  const content = node?.querySelector(".content");
+  if (!content) return;
+  const existing = content.querySelector(".msg-edit-wrap");
+  if (existing) {
+    existing.querySelector(".msg-edit-box")?.focus();
+    return;
+  }
+  const bubble = content.querySelector(".bubble");
+  const original = node.dataset.rawText || bubble?.textContent || "";
+  if (bubble) bubble.hidden = true;
+
+  const wrap = el("div", "msg-edit-wrap");
+  const box = el("textarea", "msg-edit-box");
+  box.value = original;
+  box.rows = Math.min(8, Math.max(2, original.split("\n").length));
+  box.setAttribute("aria-label", tr("Edit message"));
+
+  const actions = el("div", "msg-edit-actions");
+  const save = el("button", "btn primary msg-edit-save", tr("Save & resend"));
+  save.type = "button";
+  const cancel = el("button", "btn quiet msg-edit-cancel", tr("Cancel"));
+  cancel.type = "button";
+
+  const closeEditor = () => {
+    wrap.remove();
+    if (bubble) bubble.hidden = false;
+  };
+
+  const submitEdit = async () => {
+    const nextText = box.value.trim();
+    if (!nextText) { box.focus(); return; }
+    const n = msgIndexOf(node);
+    const active = deps.getSession();
+    if (n === null || !active) { toast(tr("Cannot edit this message.")); return; }
+    save.disabled = true;
+    cancel.disabled = true;
+    box.disabled = true;
+    try {
+      await api(`sessions/${encodeURIComponent(active)}/messages/${n}/edit`, {
+        method: "POST",
+        body: {text: nextText, resend: true},
+      });
+      await deps.loadSessions(true);
+    } catch (why) {
+      save.disabled = false;
+      cancel.disabled = false;
+      box.disabled = false;
+      toast(String(why).slice(0, 140));
+    }
+  };
+
+  cancel.onclick = closeEditor;
+  save.onclick = submitEdit;
+  box.onkeydown = ev => {
+    if (ev.key === "Escape") { ev.preventDefault(); closeEditor(); }
+    else if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") { ev.preventDefault(); submitEdit(); }
+  };
+
+  actions.append(cancel, save);
+  wrap.append(box, actions);
+  content.append(wrap);
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+}
+
+async function deleteMessage(node) {
+  const n = msgIndexOf(node);
+  const active = deps.getSession();
+  if (n === null || !active) { toast(tr("Cannot delete this message.")); return; }
+  try {
+    await api(`sessions/${encodeURIComponent(active)}/messages/${n}`, {method: "DELETE"});
+    await deps.loadSessions(true);
+  } catch (why) {
+    toast(String(why).slice(0, 140));
+  }
+}
+
+let msgMenuEl = null;
+let msgMenuTarget = null;
+
+function ensureMsgMenu() {
+  if (msgMenuEl) return msgMenuEl;
+  msgMenuEl = el("div", "msg-menu");
+  msgMenuEl.setAttribute("role", "menu");
+  msgMenuEl.hidden = true;
+  document.body.append(msgMenuEl);
+  return msgMenuEl;
+}
+
+export function closeMsgMenu() {
+  if (msgMenuEl) msgMenuEl.hidden = true;
+  if (msgMenuTarget) msgMenuTarget.classList.remove("menu-open");
+  msgMenuTarget = null;
+}
+
+function openMsgMenu(node, anchor) {
+  const menu = ensureMsgMenu();
+  if (msgMenuTarget === node && !menu.hidden) {
+    closeMsgMenu();
+    return;
+  }
+  closeMsgMenu();
+  msgMenuTarget = node;
+  node.classList.add("menu-open");
+
+  const isMe = node.classList.contains("me");
+  const hasIndex = msgIndexOf(node) !== null;
+  const addItem = (label, onClick, {cls = "", disabled = false} = {}) => {
+    const b = el("button", cls);
+    b.type = "button";
+    b.setAttribute("role", "menuitem");
+    b.textContent = label;
+    b.disabled = disabled;
+    b.onclick = ev => {
+      ev.stopPropagation();
+      closeMsgMenu();
+      onClick();
+    };
+    menu.append(b);
+  };
+
+  menu.replaceChildren();
+  if (isMe) {
+    addItem(tr("Edit"), () => editMessage(node), {disabled: !hasIndex});
+    addItem(tr("Copy"), () => copyText(msgTextOf(node)));
+    addItem(tr("Select"), () => enterSelectMode(node));
+  } else {
+    addItem(tr("Copy"), () => copyText(msgTextOf(node)));
+    addItem(tr("Retry"), () => retryMessage(node));
+    addItem(tr("Quote"), () => quoteMessage(node));
+    addItem(tr("Select"), () => enterSelectMode(node));
+  }
+  menu.append(el("div", "mm-sep"));
+  addItem(tr("Delete"), () => deleteMessage(node), {cls: "danger", disabled: !hasIndex});
+
+  menu.style.visibility = "hidden";
+  menu.hidden = false;
+  const ar = anchor.getBoundingClientRect();
+  const mr = menu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(ar.right - mr.width, window.innerWidth - mr.width - 8));
+  const preferTop = ar.bottom + 6;
+  const top = preferTop + mr.height > window.innerHeight - 8
+    ? Math.max(8, ar.top - mr.height - 6)
+    : preferTop;
+  menu.style.left = left + "px";
+  menu.style.top = top + "px";
+  menu.style.visibility = "";
+}
+
+function updateSelectBar() {
+  const flow = $("flow");
+  const count = flow ? flow.querySelectorAll(".msg.selected").length : 0;
+  if ($("select-count")) $("select-count").textContent = tr("Selected: {n}", {n: count});
+  if ($("select-copy")) $("select-copy").disabled = count === 0;
+  if ($("select-delete")) $("select-delete").disabled = count === 0;
+}
+
+export function enterSelectMode(initialNode = null) {
+  closeMsgMenu();
+  document.body.classList.add("selecting");
+  $("flow")?.querySelectorAll(".msg.selected").forEach(n => n.classList.remove("selected"));
+  if (initialNode && !initialNode.classList.contains("step")) {
+    initialNode.classList.add("selected");
+  }
+  if ($("select-bar")) $("select-bar").hidden = false;
+  updateSelectBar();
+}
+
+export function exitSelectMode() {
+  document.body.classList.remove("selecting");
+  $("flow")?.querySelectorAll(".msg.selected").forEach(n => n.classList.remove("selected"));
+  if ($("select-bar")) $("select-bar").hidden = true;
+}
+
+export function initChatActions() {
+  document.addEventListener("pointerdown", ev => {
+    if (!ev.target.closest(".msg-menu") && !ev.target.closest(".msg-more-btn")) {
+      closeMsgMenu();
+    }
+  });
+  document.addEventListener("keydown", ev => {
+    if (ev.key !== "Escape") return;
+    if (msgMenuEl && !msgMenuEl.hidden) closeMsgMenu();
+    else if (document.body.classList.contains("selecting")) exitSelectMode();
+  });
+  $("flow")?.addEventListener("click", ev => {
+    if (!document.body.classList.contains("selecting")) return;
+    const msg = ev.target.closest(".msg");
+    if (!msg || msg.classList.contains("step")) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    msg.classList.toggle("selected");
+    updateSelectBar();
+  }, true);
+  $("select-cancel")?.addEventListener("click", exitSelectMode);
+  $("select-copy")?.addEventListener("click", () => {
+    const selected = [...($("flow")?.querySelectorAll(".msg.selected") || [])];
+    const joined = selected.map(msgTextOf).filter(Boolean).join("\n\n");
+    if (joined) copyText(joined);
+  });
+  $("select-delete")?.addEventListener("click", async () => {
+    const selected = [...($("flow")?.querySelectorAll(".msg.selected") || [])];
+    const indices = selected.map(msgIndexOf).filter(n => n !== null);
+    const active = deps.getSession();
+    if (!indices.length || !active) return;
+    const delBtn = $("select-delete");
+    if (delBtn) delBtn.disabled = true;
+    try {
+      await api(`sessions/${encodeURIComponent(active)}/messages/delete`, {
+        method: "POST",
+        body: {indices},
+      });
+      exitSelectMode();
+      await deps.loadSessions(true);
+    } catch (why) {
+      toast(String(why).slice(0, 140));
+      updateSelectBar();
+    }
+  });
+}
 
 export const NOW = {idle: tr("waiting"), hearing: tr("listening to you"), thinking: tr("thinking"), speaking: tr("speaking")};
 const VIA = {voice: tr("by voice"), text: tr("by text"), screen: ""};
@@ -270,7 +506,7 @@ export function onMessage(e) {
 }
 export function turnMsg(t) {
   return msgEl({
-    id: t.id, session_id: t.session_id, who: t.role === "user" ? "me" : "it",
+    id: t.id, n: t.n, session_id: t.session_id, who: t.role === "user" ? "me" : "it",
     time: clock(t.at), kind: t.kind, artifact: t.artifact, text: t.text,
     channel: t.channel || "", thinking: t.thinking || "", steps: t.steps || [], trace: t.trace || [],
     html: t.kind === "html" && t.html ? t.html : "",
@@ -444,6 +680,19 @@ export function renderContent(m) {
   if (m.who === "me") return `<div class="bubble">${escapeHtml(m.text || "")}</div>`;
   return `<div class="say">${m.html || renderMarkdown(m.text || "", {copyLabel: tr("Copy")})}</div>`;
 }
+const MORE_SVG = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>`;
+function moreButton(wrap) {
+  const b = el("button", "msg-more-btn");
+  b.type = "button";
+  b.title = tr("More actions");
+  b.setAttribute("aria-label", tr("More actions"));
+  b.innerHTML = MORE_SVG;
+  b.onclick = ev => {
+    ev.stopPropagation();
+    openMsgMenu(wrap, b);
+  };
+  return b;
+}
 function pinButton(m) {
   const b = el("button", "pinbtn" + (deps.isPinned(m.id) ? " on" : ""));
   b.type = "button"; b.title = tr("Pin"); b.setAttribute("aria-label", tr("Pin"));
@@ -594,8 +843,12 @@ function traceEl(m) {
 
 export function msgEl(m) {
   const wrap = el("div", "msg " + (m.who === "me" ? "me" : "it") + (m.wide ? " wide" : "") + (deps.isPinned(m.id) ? " pinned" : ""));
-  wrap.dataset.mid = m.id;
+  wrap.dataset.mid = m.id || "";
+  if (m.n != null) wrap.dataset.mn = String(m.n);
+  wrap.dataset.rawText = m.text || "";
   if (m.kind === "step") { wrap.innerHTML = renderContent(m); return wrap; }
+  const check = el("span", "msg-check");
+  check.setAttribute("aria-hidden", "true");
   const meta = el("div", "meta");
   if (m.who !== "me") {
     const avatar = el("span", "avatar");
@@ -614,6 +867,7 @@ export function msgEl(m) {
   meta.append(el("time", "", m.time || ""));
   meta.append(el("span", "pinstate", tr("pinned")));
   if (m.id && m.kind !== "ask") meta.append(pinButton(m));
+  meta.append(moreButton(wrap));
   if (m.wide) {
     const w = el("button", "widebtn", "⤢"); w.type = "button"; w.title = tr("full width");
     w.onclick = () => { wrap.classList.toggle("wide"); dockMeasure(); };
@@ -626,23 +880,7 @@ export function msgEl(m) {
   body.innerHTML = renderContent(m);
   while (body.firstChild) content.append(body.firstChild);
   probeWebCards(content);
-  if (m.who !== "me" && m.text) {
-    const actions = el("div", "msg-actions");
-    const copy = el("button", "msg-action", tr("Copy"));
-    copy.type = "button";
-    copy.dataset.copyReply = "1";
-    copy.dataset.text = m.text;
-    copy.title = tr("Copy");
-    const retry = el("button", "msg-action", tr("Retry"));
-    retry.type = "button";
-    retry.dataset.retryReply = "1";
-    const quote = el("button", "msg-action", tr("Quote"));
-    quote.type = "button";
-    quote.dataset.quoteReply = "1";
-    actions.append(copy, retry, quote);
-    content.append(actions);
-  }
-  wrap.append(meta, content);
+  wrap.append(check, meta, content);
   return wrap;
 }
 

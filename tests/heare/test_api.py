@@ -1065,12 +1065,16 @@ LOCAL_ONLY = frozenset({
     ("POST", "/api/sessions/{id}/rename"),
     ("POST", "/api/sessions/{id}/meta"),
     ("DELETE", "/api/sessions/{id}"),
+    ("POST", "/api/sessions/{id}/clear"),
     ("GET", "/api/sessions/{id}/turns"),
     ("GET", "/api/pins"),
     ("POST", "/api/pins"),
     ("DELETE", "/api/pins/{id}"),
     ("GET", "/api/sessions/{id}/messages"),
+    ("POST", "/api/sessions/{id}/messages/delete"),
     ("GET", "/api/sessions/{id}/messages/{n}"),
+    ("DELETE", "/api/sessions/{id}/messages/{n}"),
+    ("POST", "/api/sessions/{id}/messages/{n}/edit"),
     ("POST", "/api/sessions/{id}/messages/{n}/width"),
     ("POST", "/api/sessions/{id}/files"),
     ("GET", "/api/sessions/{id}/files/{file}"),
@@ -3235,4 +3239,108 @@ async def test_local_skills_list_lock_and_delete(tmp_path):
     assert (await client.delete("/api/skills/e2e?category=ops", headers=master)).status == 404
     assert (await client.post("/api/skills/bad..name/lock", json={}, headers=master)).status == 400
 
+    await _close(room, client)
+
+
+async def test_session_clear_drops_turns_pins_and_history(tmp_path):
+    room, client, auth, _ = await _open(tmp_path)
+    room.model.will_say("Відповідь.")
+    await client.post("/api/message", json={"text": "Привіт"}, headers=auth)
+    await room.settled()
+    active = (await (await client.get("/api/sessions", headers=auth)).json())["active"]
+    await client.post("/api/pins", json={"message": f"{active}/0"}, headers=auth)
+    assert len((await (await client.get("/api/pins", headers=auth)).json())["pins"]) == 1
+
+    room.core.state.phase = "thinking"
+    assert (await client.post(f"/api/sessions/{active}/clear", headers=auth)).status == 409
+    room.core.state.phase = "idle"
+
+    cleared = await client.post(f"/api/sessions/{active}/clear", headers=auth)
+    assert cleared.status == 200
+    assert (await cleared.json()) == {"ok": True}
+    assert await (await client.get(f"/api/sessions/{active}/turns", headers=auth)).json() == []
+    assert (await (await client.get("/api/pins", headers=auth)).json())["pins"] == []
+    assert room.core.history == []
+    await _close(room, client)
+
+
+async def test_delete_single_and_multiple_messages_renumbers_and_hydrates(tmp_path):
+    room, client, auth, _ = await _open(tmp_path)
+    room.model.will_say("Один.", "Два.")
+    await client.post("/api/message", json={"text": "перше"}, headers=auth)
+    await room.settled()
+    await client.post("/api/message", json={"text": "друге"}, headers=auth)
+    await room.settled()
+    active = (await (await client.get("/api/sessions", headers=auth)).json())["active"]
+
+    assert (await client.delete(f"/api/sessions/{active}/messages/99", headers=auth)).status == 404
+    deleted = await client.delete(f"/api/sessions/{active}/messages/0", headers=auth)
+    assert deleted.status == 200
+    turns = await (await client.get(f"/api/sessions/{active}/turns", headers=auth)).json()
+    assert [t["id"] for t in turns] == [f"{active}/0", f"{active}/1", f"{active}/2"]
+    assert [t["text"] for t in turns] == ["Один.", "друге", "Два."]
+    assert [m["content"] for m in room.core.history] == ["Один.", "друге", "Два."]
+
+    bad = await client.post(
+        f"/api/sessions/{active}/messages/delete", json={"indices": ["x"]}, headers=auth
+    )
+    assert bad.status == 400
+    bulk = await client.post(
+        f"/api/sessions/{active}/messages/delete", json={"indices": [0, 2]}, headers=auth
+    )
+    assert bulk.status == 200
+    turns_after = await (await client.get(f"/api/sessions/{active}/turns", headers=auth)).json()
+    assert [t["text"] for t in turns_after] == ["друге"]
+    assert [m["content"] for m in room.core.history] == ["друге"]
+    await _close(room, client)
+
+
+async def test_edit_message_without_and_with_resend(tmp_path):
+    room, client, auth, _ = await _open(tmp_path)
+    room.model.will_say("Перша відповідь.", "Друга відповідь.", "Переслана відповідь.")
+    await client.post("/api/message", json={"text": "перше питання"}, headers=auth)
+    await room.settled()
+    await client.post("/api/message", json={"text": "друге питання"}, headers=auth)
+    await room.settled()
+    active = (await (await client.get("/api/sessions", headers=auth)).json())["active"]
+
+    assert (
+        await client.post(
+            f"/api/sessions/{active}/messages/0/edit",
+            json={"text": "   ", "resend": False},
+            headers=auth,
+        )
+    ).status == 400
+    assert (
+        await client.post(
+            f"/api/sessions/{active}/messages/99/edit",
+            json={"text": "нове", "resend": False},
+            headers=auth,
+        )
+    ).status == 404
+
+    edited = await client.post(
+        f"/api/sessions/{active}/messages/0/edit",
+        json={"text": "перше виправлене", "resend": False},
+        headers=auth,
+    )
+    assert edited.status == 200
+    assert (await edited.json())["message"]["text"] == "перше виправлене"
+    assert room.core.history[0]["content"] == "перше виправлене"
+
+    asked_before = len(room.model.asked)
+    resent = await client.post(
+        f"/api/sessions/{active}/messages/2/edit",
+        json={"text": "друге переслане", "resend": True},
+        headers=auth,
+    )
+    assert resent.status == 200
+    await room.until(lambda: len(room.model.asked) > asked_before and room.core.state.phase == "idle")
+    turns = await (await client.get(f"/api/sessions/{active}/turns", headers=auth)).json()
+    assert [t["text"] for t in turns] == [
+        "перше виправлене",
+        "Перша відповідь.",
+        "друге переслане",
+        "Переслана відповідь.",
+    ]
     await _close(room, client)

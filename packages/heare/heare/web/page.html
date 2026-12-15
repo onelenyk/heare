@@ -22,6 +22,7 @@
       <i class="chev" aria-hidden="true">▾</i>
     </button>
     <button type="button" class="hdr-add" id="hdr-new" data-t-title title="New session" data-t-aria aria-label="New session">+</button>
+    <button type="button" class="hdr-clear" id="clear-chat" data-t-title title="Clear chat" data-t-aria aria-label="Clear chat" data-t>Clear</button>
 
     <div class="dock-cap">
       <button type="button" class="dock-sys" id="dock-sys" data-t-title title="System">
@@ -88,6 +89,14 @@
           <div class="voice-last" id="voice-last"></div>
         </div>
         <div class="slash-menu" id="slash-menu" role="listbox" hidden></div>
+        <div class="select-bar" id="select-bar" hidden>
+          <span class="select-count" id="select-count"></span>
+          <div class="select-actions">
+            <button type="button" class="btn" id="select-copy" data-t>Copy</button>
+            <button type="button" class="btn danger" id="select-delete" data-t>Delete</button>
+            <button type="button" class="btn quiet" id="select-cancel" data-t>Cancel</button>
+          </div>
+        </div>
         <div class="composer-bar" id="composer-bar">
           <div id="chips"></div>
           <form id="say">

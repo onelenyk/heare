@@ -29,8 +29,8 @@ import {
 } from "./ui/pins.js";
 import {
   NOW, WHY, appendThinking, aside, chipped, clearPending, clock, configureChat,
-  drawLast, feedAppend, feedClear, feedEmpty, feedToEnd, finishTrace, getPending,
-  line, msgEl, noteActivity, onMessage, renderContent, step, turnMsg,
+  drawLast, exitSelectMode, feedAppend, feedClear, feedEmpty, feedToEnd, finishTrace, getPending,
+  initChatActions, line, msgEl, noteActivity, onMessage, renderContent, step, turnMsg,
   appendReply, beginReply, endReply, initDensity, initSlashMenu,
 } from "./ui/chat.js";
 import { configureContext, drawContext, openDetails } from "./ui/context.js";
@@ -54,11 +54,13 @@ configureChat({
   isPinned,
   dockRender,
   loadPins,
+  loadSessions,
   previewHide,
   PIN_TICO,
   turn,
 });
 initDensity();
+initChatActions();
 configurePins({
   getSession,
   renderContent,
@@ -108,6 +110,7 @@ configureSessions({
   clearPending,
   loadPins,
   previewHide,
+  exitSelectMode,
   demoSession: async id => {
     const { demoSession } = await import("./ui/demo.js");
     demoSession(id, {setSession, feedClear, feedAppend, msgEl, feedToEnd});
