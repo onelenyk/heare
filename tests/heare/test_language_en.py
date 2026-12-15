@@ -14,7 +14,6 @@ import pytest
 from heare.core import Task
 from heare.core import i18n
 from heare.reactive.agent.language import en, for_language, uk
-from heare.reactive.agent.language import promises_en
 from heare.reactive.agent.judge import Judge
 from heare.reactive.agent.prompt import persona
 
@@ -84,44 +83,6 @@ def test_english_consent_is_yes_no_or_neither(said: str, answer: bool | None) ->
     assert en.consent(said, frozenset({"doka"})) is answer
 
 
-@pytest.mark.parametrize(
-    "reply",
-    ["I'll check that now.", "Looking into it.", "On it.", "Let me see.",
-     "One second.", "I'll find it."],
-)
-def test_english_promises_of_work(reply: str) -> None:
-    assert en.promises_work(reply) is True
-
-
-@pytest.mark.parametrize(
-    "reply",
-    ["Today is Friday.", "I checked: Chrome eats the most.",
-     "I'll check this tomorrow morning, and until then the likeliest cause "
-     "is a setting in the network, because everything else works as it "
-     "should and nothing here is waiting on me."],
-)
-def test_english_answers_are_not_promises(reply: str) -> None:
-    assert en.promises_work(reply) is False
-
-
-@pytest.mark.parametrize(
-    "reply",
-    ["Done.", "Updated the panel.", "Added a note.", "Here it is.",
-     "Created the file.", "Fixed the tests."],
-)
-def test_english_claims_of_done_work(reply: str) -> None:
-    assert en.claims_done(reply) is True
-
-
-def test_english_ordinary_answers_are_not_claims() -> None:
-    assert en.claims_done("The weather is nice.") is False
-
-
-def test_english_promises_are_their_own_tables() -> None:
-    assert en.promises_work is promises_en.promises_work
-    assert en.claims_done is promises_en.claims_done
-
-
 def test_the_english_decide_table() -> None:
     words = for_language("en")
     assert words.decide("yeah", speech_ms=0) == "resume"
@@ -143,8 +104,6 @@ def test_ukrainian_still_understands_its_own_words() -> None:
     assert uk.is_stop_word("Досить!")
     assert uk.is_halt("Дока, стоп", frozenset({"дока"}))
     assert uk.consent("Та можна, можна.") is True
-    assert uk.promises_work("Гляну, секунду.")
-    assert uk.claims_done("Оновив погоду — тепер там і вологість")
 
 
 def test_the_room_judge_follows_the_chosen_language(monkeypatch) -> None:

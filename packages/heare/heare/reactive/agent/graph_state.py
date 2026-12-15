@@ -135,23 +135,16 @@ def canonical_tool_args(arguments: object) -> str:
     return json.dumps(arguments, sort_keys=True, ensure_ascii=False, default=str)
 
 
-def _is_tool_message(msg: Any) -> bool:
-    if isinstance(msg, dict):
-        return msg.get("role") == "tool"
-    return getattr(msg, "type", "") == "tool"
+def _is_tool_message(msg: dict[str, Any]) -> bool:
+    return msg.get("role") == "tool"
 
 
-def _message_role(msg: Any) -> str:
-    if isinstance(msg, dict):
-        return str(msg.get("role", "unknown"))
-    return str(getattr(msg, "type", "unknown"))
+def _message_role(msg: dict[str, Any]) -> str:
+    return str(msg.get("role", "unknown"))
 
 
-def _message_content(msg: Any) -> str:
-    if isinstance(msg, dict):
-        raw = msg.get("content", "")
-    else:
-        raw = getattr(msg, "content", "")
+def _message_content(msg: dict[str, Any]) -> str:
+    raw = msg.get("content", "")
     if isinstance(raw, list):
         parts: list[str] = []
         for item in raw:
@@ -163,45 +156,32 @@ def _message_content(msg: Any) -> str:
     return str(raw or "")
 
 
-def _tool_call_id(msg: Any) -> str:
-    if isinstance(msg, dict):
-        return str(msg.get("tool_call_id") or "")
-    return str(getattr(msg, "tool_call_id", "") or "")
+def _tool_call_id(msg: dict[str, Any]) -> str:
+    return str(msg.get("tool_call_id") or "")
 
 
-def _assistant_tool_calls(msg: Any) -> list[Any]:
-    if isinstance(msg, dict):
-        if msg.get("role") != "assistant":
-            return []
-        calls = msg.get("tool_calls")
-        return list(calls) if isinstance(calls, list) else []
-    if getattr(msg, "type", "") != "ai":
+def _assistant_tool_calls(msg: dict[str, Any]) -> list[dict[str, Any]]:
+    if msg.get("role") != "assistant":
         return []
-    calls = getattr(msg, "tool_calls", None)
+    calls = msg.get("tool_calls")
     return list(calls) if isinstance(calls, list) else []
 
 
-def _call_id(tc: Any) -> str:
-    if isinstance(tc, dict):
-        return str(tc.get("id") or "")
-    return str(getattr(tc, "id", "") or "")
+def _call_id(tc: dict[str, Any]) -> str:
+    return str(tc.get("id") or "")
 
 
-def _without_tool_calls(msg: Any) -> Any:
-    if isinstance(msg, dict):
-        return {k: v for k, v in msg.items() if k != "tool_calls"}
-    return msg
+def _without_tool_calls(msg: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in msg.items() if k != "tool_calls"}
 
 
-def _with_tool_calls(msg: Any, calls: list[Any]) -> Any:
-    if isinstance(msg, dict):
-        return {**msg, "tool_calls": calls}
-    return msg
+def _with_tool_calls(msg: dict[str, Any], calls: list[dict[str, Any]]) -> dict[str, Any]:
+    return {**msg, "tool_calls": calls}
 
 
-def _sanitize_tool_pairs(messages: list[Any]) -> list[Any]:
+def _sanitize_tool_pairs(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Drop orphaned tool results and unpaired assistant tool_calls."""
-    out: list[Any] = []
+    out: list[dict[str, Any]] = []
     i = 0
     n = len(messages)
     while i < n:
@@ -216,7 +196,7 @@ def _sanitize_tool_pairs(messages: list[Any]) -> list[Any]:
             continue
 
         j = i + 1
-        tool_run: list[Any] = []
+        tool_run: list[dict[str, Any]] = []
         while j < n and _is_tool_message(messages[j]):
             tool_run.append(messages[j])
             j += 1
@@ -246,25 +226,18 @@ def _sanitize_tool_pairs(messages: list[Any]) -> list[Any]:
     return out
 
 
-def _summarize_message(msg: Any) -> str:
+def _summarize_message(msg: dict[str, Any]) -> str:
     role = _message_role(msg)
     snippet = " ".join(_message_content(msg).split())
     if len(snippet) > 180:
         snippet = snippet[:177] + "..."
     if role == "tool":
-        name = (
-            msg.get("name", "tool")
-            if isinstance(msg, dict)
-            else (getattr(msg, "name", None) or "tool")
-        )
+        name = str(msg.get("name") or "tool")
         return f"[tool:{name}] {snippet}"
     calls = _assistant_tool_calls(msg)
     if role == "assistant" and not snippet and calls:
         names = ", ".join(
-            str(
-                ((tc.get("function") or {}).get("name") if isinstance(tc, dict) else getattr(tc, "name", ""))
-                or "tool"
-            )
+            str(((tc.get("function") or {}).get("name") or tc.get("name")) or "tool")
             for tc in calls
         )
         return f"[assistant] tool_calls: {names}"
@@ -293,11 +266,11 @@ def _save_pruned(cache_dir: Path | None, content: str) -> Path | None:
 
 
 def prune_tool_results(
-    messages: list[Any],
+    messages: list[dict[str, Any]],
     char_limit: int,
     *,
     cache_dir: Path | None = None,
-) -> list[Any]:
+) -> list[dict[str, Any]]:
     """Shrink old tool output to fit a mid-turn character budget.
 
     The head and tail stay, evidence lines (paths, commands, errors, exit codes)
@@ -306,14 +279,13 @@ def prune_tool_results(
     """
     if char_limit <= 0:
         return list(messages)
-    total = sum(len(str(m.get("content") or "")) for m in messages
-                if isinstance(m, dict))
+    total = sum(len(str(m.get("content") or "")) for m in messages)
     if total <= char_limit:
         return list(messages)
     excess = total - char_limit
-    out: list[Any] = []
+    out: list[dict[str, Any]] = []
     for msg in messages:
-        if not isinstance(msg, dict) or msg.get("role") != "tool" or excess <= 0:
+        if msg.get("role") != "tool" or excess <= 0:
             out.append(msg)
             continue
         if str(msg.get("name") or "") in _PROTECTED_TOOLS:
@@ -345,16 +317,16 @@ def prune_tool_results(
 
 
 def compact_messages(
-    messages: list[Any],
+    messages: list[dict[str, Any]],
     pinned_invariants: list[str] | tuple[str, ...] = (),
     existing_summary: str = "",
     max_keep: int = 8,
     char_limit: int = _SUMMARY_CHAR_LIMIT,
-) -> tuple[list[Any], str]:
+) -> tuple[list[dict[str, Any]], str]:
     """Zero-LLM compaction keeping the recent tail without splitting tool pairs.
 
-    Backs the cut index up before any ``ToolMessage`` so an assistant turn with
-    ``tool_calls`` and its ``ToolMessage`` responses are never separated.
+    Backs the cut index up before any tool message so an assistant turn with
+    ``tool_calls`` and its tool responses are never separated.
     """
     max_keep = max(max_keep, 0)
     if len(messages) <= max_keep:
@@ -424,7 +396,7 @@ def _detect_repeating_cycle(
 
 
 def build_handoff_summary(
-    messages: list[Any],
+    messages: list[dict[str, Any]],
     existing_summary: str = "",
     pinned_invariants: list[str] | tuple[str, ...] = (),
     char_limit: int = _HANDOFF_CHAR_LIMIT,
@@ -462,7 +434,7 @@ def _format_compaction_transcript(messages: list[dict[str, Any]], existing_summa
         if len(snippet) > 500:
             snippet = snippet[:497] + "..."
         if role == "tool":
-            name = str(msg.get("name") or "tool") if isinstance(msg, dict) else "tool"
+            name = str(msg.get("name") or "tool")
             lines.append(f"[tool:{name}] {snippet}")
         elif role == "assistant" and not snippet and _assistant_tool_calls(msg):
             lines.append(_summarize_message(msg))

@@ -38,12 +38,125 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from heare.memory import db
-from heare.memory.storage import (
-    SCHEMA,
-    SCHEMA_VERSION,
-    TRANSCRIPTS_FTS_SCHEMA,
-    TRANSCRIPTS_TURN_INDEX,
+
+SCHEMA_VERSION = 8
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS transcripts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    text TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    agent_mode TEXT,
+    agent_spoken INTEGER,
+    turn_id INTEGER REFERENCES turns(id),
+    source TEXT
+);
+
+CREATE TABLE IF NOT EXISTS displays (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    title TEXT,
+    format TEXT NOT NULL,
+    content_type TEXT,
+    content TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS actions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    decision_id INTEGER,
+    status TEXT NOT NULL,
+    result_summary TEXT,
+    tool TEXT,
+    args TEXT,
+    result_json TEXT,
+    intent_id INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_transcripts_ts ON transcripts(ts DESC);
+CREATE INDEX IF NOT EXISTS idx_actions_ts ON actions(ts DESC);
+
+CREATE TABLE IF NOT EXISTS conversations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    start_ts REAL NOT NULL,
+    end_ts REAL,
+    mode TEXT NOT NULL,
+    summary TEXT,
+    entity_map TEXT
+);
+
+CREATE TABLE IF NOT EXISTS turns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL,
+    start_ts REAL NOT NULL,
+    end_ts REAL NOT NULL,
+    aggregated_text TEXT NOT NULL,
+    utterance_count INTEGER NOT NULL,
+    topic_tags TEXT,
+    FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+);
+
+
+CREATE INDEX IF NOT EXISTS idx_conversations_mode ON conversations(mode);
+CREATE INDEX IF NOT EXISTS idx_conversations_active ON conversations(end_ts) WHERE end_ts IS NULL;
+CREATE INDEX IF NOT EXISTS idx_turns_conversation ON turns(conversation_id);
+
+CREATE TABLE IF NOT EXISTS user_profile (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS usage_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    kind TEXT NOT NULL,
+    provider TEXT,
+    model TEXT,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    audio_seconds REAL,
+    char_count INTEGER,
+    cost_usd REAL
+);
+
+CREATE INDEX IF NOT EXISTS idx_usage_events_ts ON usage_events(ts DESC);
+CREATE INDEX IF NOT EXISTS idx_usage_events_kind ON usage_events(kind);
+"""
+
+TRANSCRIPTS_TURN_INDEX = (
+    "CREATE INDEX IF NOT EXISTS idx_transcripts_turn ON transcripts(turn_id)"
 )
+
+TRANSCRIPTS_FTS_SCHEMA = """
+CREATE VIRTUAL TABLE IF NOT EXISTS transcripts_fts USING fts5(
+    text,
+    content='transcripts',
+    content_rowid='id'
+);
+
+CREATE TRIGGER IF NOT EXISTS transcripts_ai AFTER INSERT ON transcripts BEGIN
+    INSERT INTO transcripts_fts(rowid, text) VALUES (new.id, new.text);
+END;
+
+CREATE TRIGGER IF NOT EXISTS transcripts_ad AFTER DELETE ON transcripts BEGIN
+    INSERT INTO transcripts_fts(transcripts_fts, rowid, text)
+    VALUES ('delete', old.id, old.text);
+END;
+
+CREATE TRIGGER IF NOT EXISTS transcripts_au AFTER UPDATE ON transcripts BEGIN
+    INSERT INTO transcripts_fts(transcripts_fts, rowid, text)
+    VALUES ('delete', old.id, old.text);
+    INSERT INTO transcripts_fts(rowid, text) VALUES (new.id, new.text);
+END;
+"""
+
+CONVERSATION_IDLE_S = 30 * 60.0
 
 logger = logging.getLogger("heare.memory.persist")
 
@@ -110,36 +223,11 @@ RECENCY_WEIGHT = 0.5
 # lines than that over a year of conversation, so delete in chunks.
 _FORGET_CHUNK = 500
 
-# The one table the spine owns alone. It is NOT in storage.py's SCHEMA and
-# does NOT bump SCHEMA_VERSION: storage.py's `_check_schema_version` refuses
-# to open a DB whose recorded version is *newer* than the code opening it,
-# so raising the shared version to 9 here would make the same ~/.heare/heare.db
-# unopenable by the pipecat store (still compiled against 8) — a rollback to
-# `engine = "pipecat"` would then fail to boot. A plain additive
-# CREATE TABLE IF NOT EXISTS is invisible to every reader that does not ask
-# for it, needs no migration, and leaves the shared version alone.
-ROLE_SESSIONS_SCHEMA = """
-CREATE TABLE IF NOT EXISTS role_sessions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    role_name TEXT NOT NULL,
-    channel TEXT NOT NULL DEFAULT '',
-    started_ts REAL NOT NULL,
-    ended_ts REAL,                       -- NULL = still live
-    artifact_path TEXT,
-    turn_ids TEXT NOT NULL DEFAULT '[]', -- JSON array of turns.id
-    status TEXT NOT NULL DEFAULT 'live'  -- 'live' | 'done' | 'interrupted'
-);
-CREATE INDEX IF NOT EXISTS idx_role_sessions_live
-    ON role_sessions(ended_ts);
-"""
-
 # The durable link between a journal event and the row it became. The
 # journal is written first, the row second; a process killed between the
 # two leaves the event here without a row, and the next `Book` replays
 # it. The id is the journal's, so a replay after a successful insert is
-# a no-op rather than a duplicate turn. Spine-only, like
-# ROLE_SESSIONS_SCHEMA, and for the same reason: additive and invisible
-# to the shared schema version.
+# a no-op rather than a duplicate turn.
 JOURNAL_APPLIED_SCHEMA = """
 CREATE TABLE IF NOT EXISTS journal_applied (
     event_id TEXT PRIMARY KEY,
@@ -188,9 +276,6 @@ class SpinePersistence:
         # brand new or already at schema v8.
         self._conn.executescript(SCHEMA)
         self._ensure_transcripts_turn_index()
-        # Additive, spine-only (see ROLE_SESSIONS_SCHEMA): executed the same
-        # way — one idempotent script, right after the shared one.
-        self._conn.executescript(ROLE_SESSIONS_SCHEMA)
         self._conn.executescript(JOURNAL_APPLIED_SCHEMA)
         self._conn.executescript(JOURNAL_SEEN_SCHEMA)
         self._conn.commit()
@@ -449,16 +534,12 @@ class SpinePersistence:
             return None
         return (float(row[0]), str(row[1])) if row else None
 
-    def _active_conversation_id(self) -> int:
+    def _active_conversation_id(self, *, now: float | None = None) -> int:
         """Get-or-create the open (end_ts IS NULL) conversation.
 
-        `turns.conversation_id` is NOT NULL, so every turn needs one.
-        This mirrors storage.py's `get_active_conversation` /
-        `start_conversation` pair (storage.py:494-533) as raw sync SQL —
-        those methods are async (aiosqlite) and this module is
-        deliberately synchronous, so reusing them directly isn't
-        possible, but the read-then-insert logic and the table it
-        touches are identical to the daemon's.
+        If the open conversation has been quiet for at least
+        ``CONVERSATION_IDLE_S``, close it at its last turn timestamp and
+        start a new conversation so sessions stay bounded.
         """
         cur = self._conn.execute(
             "SELECT id FROM conversations WHERE end_ts IS NULL "
@@ -466,10 +547,26 @@ class SpinePersistence:
         )
         row = cur.fetchone()
         if row is not None:
+            conversation_id = int(row[0])
+            if now is not None:
+                last_row = self._conn.execute(
+                    "SELECT MAX(t.ts) FROM transcripts t JOIN turns tu "
+                    "ON t.turn_id = tu.id WHERE tu.conversation_id = ?",
+                    (conversation_id,),
+                ).fetchone()
+                last_ts = last_row[0] if last_row is not None else None
+                if last_ts is not None and now - float(last_ts) >= CONVERSATION_IDLE_S:
+                    self._conn.execute(
+                        "UPDATE conversations SET end_ts = ? WHERE id = ?",
+                        (float(last_ts), conversation_id),
+                    )
+                    row = None
+        if row is not None:
             return int(row[0])
+        start_ts = time.time() if now is None else now
         cur = self._conn.execute(
             "INSERT INTO conversations (start_ts, mode) VALUES (?, ?)",
-            (time.time(), "spine"),
+            (start_ts, "spine"),
         )
         assert cur.lastrowid is not None
         return cur.lastrowid
@@ -558,12 +655,14 @@ class SpinePersistence:
         return file, offset
 
     def remember_journal_baseline(self, file: str | None, offset: int) -> None:
-        with self._lock:
+        def work() -> None:
             self._conn.execute(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                 (JOURNAL_BASELINE_KEY, json.dumps({"file": file, "offset": offset})),
             )
             self._conn.commit()
+
+        self._write(work)
 
     def log_user_turn(
         self,
@@ -585,7 +684,7 @@ class SpinePersistence:
                 if applied is not None:
                     return applied
             now = time.time() if ts is None else ts
-            conversation_id = self._active_conversation_id()
+            conversation_id = self._active_conversation_id(now=now)
             cur = self._conn.execute(
                 "INSERT INTO turns "
                 "(conversation_id, start_ts, end_ts, aggregated_text, utterance_count) "
@@ -663,7 +762,7 @@ class SpinePersistence:
                 if applied is not None:
                     return applied
             now = time.time() if ts is None else ts
-            conversation_id = self._active_conversation_id()
+            conversation_id = self._active_conversation_id(now=now)
             cur = self._conn.execute(
                 "INSERT INTO turns "
                 "(conversation_id, start_ts, end_ts, aggregated_text, "
@@ -684,95 +783,6 @@ class SpinePersistence:
             return turn_id
 
         return self._write(work)
-
-    def last_turn_times(self) -> dict[str, float | None]:
-        """When anything was last said, and when the user last said it.
-
-        How long the two of you have been quiet was known to nothing:
-        the transcripts carry a timestamp per row, and no one had ever
-        needed to ask them the question. It is one query, and it is the
-        difference between a reply and a remark.
-        """
-        with self._lock:
-            cur = self._conn.execute("SELECT MAX(ts) FROM transcripts")
-            any_ts = (cur.fetchone() or [None])[0]
-            cur = self._conn.execute(
-                "SELECT MAX(ts) FROM transcripts WHERE agent_spoken = 0"
-            )
-            user_ts = (cur.fetchone() or [None])[0]
-        return {"any": any_ts, "user": user_ts}
-
-    # -- what was said near it, but not to it --------------------------
-    #
-    # The microphone already hears the room and Whisper already
-    # transcribes all of it — the wake gate decides whether to *act*, not
-    # whether to listen. Until now an unaddressed line was thrown away
-    # after being heard and paid for, which is why "he heard everything"
-    # was never true of the database.
-    #
-    # Kept apart rather than mixed in, because the two are not the same
-    # kind of record. Addressed speech is a conversation and stays.
-    # Overheard speech is working memory: it is marked, it is never a
-    # turn, and it expires.
-
-    def log_overheard(self, text: str) -> None:
-        """Write down something said near it. Never raises.
-
-        No `turns` row: a turn is one exchange, and nothing answered
-        this. It lands in `transcripts` alone, marked, so every reader
-        that does not ask for it does not see it.
-        """
-        text = (text or "").strip()
-        if not text:
-            return
-        try:
-            with self._lock:
-                self._conn.execute(
-                    "INSERT INTO transcripts "
-                    "(ts, text, mode, agent_spoken, source) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (time.time(), text, "spine", 0, OVERHEARD),
-                )
-                self._conn.commit()
-        except Exception:  # noqa: BLE001
-            logger.exception("persist: could not keep an overheard line")
-
-    def forget_overheard(self, *, before_ts: float) -> int:
-        """Drop overheard lines older than a moment. Returns how many.
-
-        This is the difference between working memory and a recording
-        you forgot you were making. Addressed speech is never touched:
-        that was a conversation, and deleting it would be deleting your
-        own words.
-        """
-        try:
-            with self._lock:
-                cur = self._conn.execute(
-                    "DELETE FROM transcripts WHERE source = ? AND ts < ?",
-                    (OVERHEARD, before_ts),
-                )
-                self._conn.commit()
-                return cur.rowcount or 0
-        except Exception:  # noqa: BLE001
-            logger.exception("persist: forgetting failed (non-fatal)")
-            return 0
-
-    def forget_overheard_since(self, *, after_ts: float) -> int:
-        """Drop overheard lines *newer* than a moment — "forget the last
-        hour". The other direction, and the one a person asks for out
-        loud, usually about something that has just been said in the
-        room by someone who did not know."""
-        try:
-            with self._lock:
-                cur = self._conn.execute(
-                    "DELETE FROM transcripts WHERE source = ? AND ts >= ?",
-                    (OVERHEARD, after_ts),
-                )
-                self._conn.commit()
-                return cur.rowcount or 0
-        except Exception:  # noqa: BLE001
-            logger.exception("persist: forgetting failed (non-fatal)")
-            return 0
 
     def forget_texts(self, texts: Iterable[str]) -> int:
         """Delete transcripts rows whose text is exactly one of `texts`,
@@ -896,41 +906,6 @@ class SpinePersistence:
                 int(max(0.0, float(last_ts) - start_ts) / 60),
             )
             return conversation_id, said
-
-    def save_summary(self, conversation_id: int, summary: str) -> None:
-        """Two sentences about what it was. Written once, never over a
-        summary that is already there."""
-        with self._lock:
-            self._conn.execute(
-                "UPDATE conversations SET summary = ? "
-                "WHERE id = ? AND (summary IS NULL OR summary = '')",
-                (summary.strip(), conversation_id),
-            )
-            self._conn.commit()
-
-    def recent_summaries(
-        self, since_ts: float, limit: int = 40
-    ) -> list[tuple[int, float, str]]:
-        """Closed conversations that got a summary, oldest first.
-
-        The whole point of writing summaries was that reading a week of
-        talk turn by turn is too expensive to do on a hunch, and reading
-        a dozen summaries is not. This is the reader that spends it.
-
-        Conversations with an empty summary are left out rather than
-        passed on blank: `summariser` deliberately writes nothing when
-        there was nothing to compress, and a blank line among the
-        numbered ones is a row the model can still cite as evidence.
-        """
-        with self._lock:
-            cur = self._conn.execute(
-                "SELECT id, end_ts, summary FROM conversations "
-                "WHERE end_ts IS NOT NULL AND end_ts >= ? "
-                "AND summary IS NOT NULL AND TRIM(summary) != '' "
-                "ORDER BY end_ts ASC LIMIT ?",
-                (float(since_ts), int(limit)),
-            )
-            return [(int(row[0]), float(row[1]), str(row[2])) for row in cur.fetchall()]
 
     def recent_exchanges(self, n: int = 6) -> list[dict]:
         """Last n closed turns as [{"user": ..., "agent": ...}] oldest
@@ -1087,146 +1062,6 @@ class SpinePersistence:
             for r in rows
         ]
 
-    # -- role sessions -------------------------------------------------
-    #
-    # A role session is a meeting: it starts on a voice trigger and ends
-    # on «закінчили», possibly an hour later. Held only in RoleManager's
-    # memory it does not survive a daemon restart — the turns stay in the
-    # DB as orphans and no artifact is ever built. These five methods are
-    # the on-disk mirror of that session, so a restart can at least see
-    # that a meeting was cut off instead of losing it in silence.
-
-    def open_role_session(self, role_name: str, channel: str = "") -> int:
-        """Record a session as live (ended_ts NULL). Returns its id."""
-        with self._lock:
-            cur = self._conn.execute(
-                "INSERT INTO role_sessions "
-                "(role_name, channel, started_ts, ended_ts, artifact_path, "
-                " turn_ids, status) VALUES (?, ?, ?, NULL, NULL, '[]', 'live')",
-                (role_name, channel or "", time.time()),
-            )
-            session_id = cur.lastrowid
-            assert session_id is not None
-            self._conn.commit()
-            return session_id
-
-    def note_role_turn(self, session_id: int, turn_id: int | None) -> None:
-        """Append a persisted turn id to the session's JSON array.
-
-        Read-modify-write rather than a child table: the array is the whole
-        membership list, it is written once per turn (never per audio
-        frame), and it is what makes a row self-contained for recovery.
-        Duplicates are dropped so a retried write cannot double-count.
-        """
-        if turn_id is None:
-            return
-        with self._lock:
-            cur = self._conn.execute(
-                "SELECT turn_ids FROM role_sessions WHERE id = ?", (session_id,)
-            )
-            row = cur.fetchone()
-            if row is None:
-                return
-            turn_ids = _decode_turn_ids(row[0])
-            if turn_id in turn_ids:
-                return
-            turn_ids.append(int(turn_id))
-            self._conn.execute(
-                "UPDATE role_sessions SET turn_ids = ? WHERE id = ?",
-                (json.dumps(turn_ids), session_id),
-            )
-            self._conn.commit()
-
-    def close_role_session(
-        self,
-        session_id: int,
-        artifact_path: str | None = None,
-        status: str = "done",
-    ) -> None:
-        """Stamp ended_ts (so the session stops being live), the artifact
-        path if one was written, and the final status."""
-        with self._lock:
-            self._conn.execute(
-                "UPDATE role_sessions SET ended_ts = ?, artifact_path = ?, "
-                "status = ? WHERE id = ?",
-                (time.time(), artifact_path or None, status, session_id),
-            )
-            self._conn.commit()
-
-    def set_role_session_artifact(self, session_id: int, artifact_path: str) -> None:
-        """Attach the artifact file to an already-closed session.
-
-        The path is only known after the caller has written the file, which
-        happens after finish() has closed the row."""
-        if not artifact_path:
-            return
-        with self._lock:
-            self._conn.execute(
-                "UPDATE role_sessions SET artifact_path = ? WHERE id = ?",
-                (artifact_path, session_id),
-            )
-            self._conn.commit()
-
-    def live_role_session(self) -> dict | None:
-        """The session left open by a previous run, or None.
-
-        Newest first: only one session can be live at a time, but a crash
-        during close() could in principle leave two, and the most recent
-        is the meeting the user was actually in.
-        """
-        with self._lock:
-            cur = self._conn.execute(
-                "SELECT id, role_name, channel, started_ts, ended_ts, "
-                "artifact_path, turn_ids, status FROM role_sessions "
-                "WHERE ended_ts IS NULL ORDER BY id DESC LIMIT 1"
-            )
-            row = cur.fetchone()
-            if row is None:
-                return None
-            return {
-                "id": int(row[0]),
-                "role_name": row[1],
-                "channel": row[2],
-                "started_ts": row[3],
-                "ended_ts": row[4],
-                "artifact_path": row[5],
-                "turn_ids": _decode_turn_ids(row[6]),
-                "status": row[7],
-            }
-
-    def role_session_turns(self, session_id: int) -> list[dict]:
-        """The session's exchanges, oldest first — the material an
-        artifact is built from. Same {"user", "agent"} shape as
-        recent_exchanges, plus the turn id, and in the order the session
-        recorded them (not the order the DB happens to return)."""
-        with self._lock:
-            cur = self._conn.execute(
-                "SELECT turn_ids FROM role_sessions WHERE id = ?", (session_id,)
-            )
-            row = cur.fetchone()
-            if row is None:
-                return []
-            turn_ids = _decode_turn_ids(row[0])
-
-            exchanges: list[dict] = []
-            for turn_id in turn_ids:
-                cur = self._conn.execute(
-                    "SELECT text, agent_spoken FROM transcripts "
-                    "WHERE turn_id = ? ORDER BY ts ASC",
-                    (turn_id,),
-                )
-                user_text: str | None = None
-                agent_text: str | None = None
-                for text, agent_spoken in cur.fetchall():
-                    if agent_spoken:
-                        agent_text = text
-                    else:
-                        user_text = text
-                exchanges.append(
-                    {"turn_id": turn_id, "user": user_text, "agent": agent_text}
-                )
-            return exchanges
-
     def close(self) -> None:
         with self._lock:
             self._conn.close()
@@ -1240,16 +1075,3 @@ def _looks_like_broken_index(exc: sqlite3.OperationalError) -> bool:
         or "disk image" in text
         or "corrupt" in text
     )
-
-
-def _decode_turn_ids(raw: str | None) -> list[int]:
-    """Never let one malformed row cost a whole meeting."""
-    if not raw:
-        return []
-    try:
-        value = json.loads(raw)
-    except (TypeError, ValueError):
-        return []
-    if not isinstance(value, list):
-        return []
-    return [int(v) for v in value if isinstance(v, (int, float))]

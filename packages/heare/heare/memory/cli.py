@@ -109,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "forget":
         from heare.memory.book import Book
 
-        book = Book(args.db, journal=Journal(args.events))
+        book = Book(args.db, journal=Journal(args.events), profile_dir=args.root)
         try:
             forgotten = asyncio.run(book.forget(args.ids))
         finally:

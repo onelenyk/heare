@@ -9,7 +9,6 @@ write is malformed.
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -22,7 +21,6 @@ from heare.memory.profile import (
     USER_LIMIT,
     Profile,
 )
-from heare.memory.review import last_reviewed
 from heare.core.i18n import N_, _
 
 if TYPE_CHECKING:
@@ -76,14 +74,6 @@ def _reminder_view(job: Job) -> dict[str, Any]:
         "enabled": job.enabled,
         "deliver": job.deliver,
     }
-
-
-def _consolidated(root: Path) -> str | None:
-    try:
-        moment = (root / "consolidate.json").stat().st_mtime
-        return datetime.fromtimestamp(moment).replace(microsecond=0).isoformat()
-    except (OSError, OverflowError, ValueError):
-        return None
 
 
 def _payload(event: dict) -> dict:
@@ -151,7 +141,6 @@ class Mind:
         store = self._job_store()
         held = [j for j in store.list() if j.enabled] if store is not None else []
         root = Path(self._settings.memory_dir)
-        last = last_reviewed(root)
         return {
             "counts": {
                 "pending": len(pending),
@@ -164,10 +153,10 @@ class Mind:
             },
             "reminders": [_reminder_view(i) for i in held],
             "review": {
-                "last": last.isoformat() if last is not None else None,
+                "last": None,
                 "hour": int(self._settings.review_hour),
             },
-            "consolidation": {"last": _consolidated(root)},
+            "consolidation": {"last": None},
             "profile": {
                 "blocks": Profile(root).blocks,
                 "limits": dict(LIMITS),

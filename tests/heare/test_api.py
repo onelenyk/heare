@@ -1732,7 +1732,6 @@ def test_an_installed_brain_does_not_invent_a_commit(monkeypatch):
 
 
 async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path):
-    import os
     from datetime import datetime, timedelta
 
     from heare.jobs import JobStore
@@ -1770,11 +1769,6 @@ async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path)
         deliver="voice",
     )
     Profile(memory_dir).write("user", "Олена.")
-    (memory_dir / "review.json").write_text(
-        '{"day": "2026-10-22"}', encoding="utf-8")
-    stamped = memory_dir / "consolidate.json"
-    stamped.write_text("{}", encoding="utf-8")
-    os.utime(stamped, (1690000000.0, 1690000000.0))
 
     room, client, auth, _ = await _open(
         tmp_path, facts=facts, jobs=jobs, memory_dir=memory_dir)
@@ -1796,9 +1790,8 @@ async def test_the_mind_snapshot_reads_facts_reminders_and_the_profile(tmp_path)
         "enabled": True,
         "deliver": "voice",
     }]
-    assert seen["review"] == {"last": "2026-10-22", "hour": 4}
-    assert seen["consolidation"]["last"] == datetime.fromtimestamp(
-        1690000000.0).replace(microsecond=0).isoformat()
+    assert seen["review"] == {"last": None, "hour": 4}
+    assert seen["consolidation"] == {"last": None}
     assert seen["profile"] == {
         "blocks": {"user": "Олена.", "threads": "", "goals": ""},
         "limits": {"user": 1200, "threads": 1000, "goals": 600},

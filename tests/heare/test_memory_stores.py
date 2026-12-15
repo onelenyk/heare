@@ -480,3 +480,30 @@ async def test_an_assistant_only_message_does_not_extend_a_previous_turn(tmp_pat
         assert exchanges[2]["agent"].strip() == "звісно"
     finally:
         book.close()
+
+
+def test_persist_splits_conversations_after_idle_gap(tmp_path):
+    store = SpinePersistence(tmp_path / "heare.db")
+    try:
+        t0 = 1_700_000_000.0
+        turn1 = store.log_user_turn("first session hello", ts=t0)
+        store.log_agent_reply("first reply", turn1, ts=t0 + 5.0)
+        # Within 30 min -> same conversation
+        turn2 = store.log_user_turn("still first session", ts=t0 + 600.0)
+        store.log_agent_reply("still first reply", turn2, ts=t0 + 605.0)
+        # After > 30 min gap -> new conversation
+        turn3 = store.log_user_turn("second session hello", ts=t0 + 605.0 + 31 * 60.0)
+        store.log_agent_reply("second reply", turn3, ts=t0 + 605.0 + 31 * 60.0 + 5.0)
+
+        sessions = store.list_sessions(limit=10)
+        assert len(sessions) == 2
+        assert sessions[0]["count"] == 2
+        assert sessions[1]["count"] == 4
+        assert sessions[0]["session_id"] != sessions[1]["session_id"]
+
+        around = store.messages_around(
+            sessions[0]["session_id"], sessions[0]["first_message_id"], window=10
+        )
+        assert [m["text"] for m in around] == ["second session hello", "second reply"]
+    finally:
+        store.close()

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import os
 import sqlite3
 import stat
@@ -153,65 +152,27 @@ def test_latest_hides_what_was_forgotten(tmp_path):
     ]
 
 
-def test_new_events_returns_only_what_the_cursor_has_not_seen(tmp_path):
+def test_tail_messages_reads_newest_days_first_and_respects_tombstones(tmp_path):
     journal = Journal(tmp_path / "events")
-    state_path = tmp_path / "memory" / "consolidate.json"
-    first = journal.append(
-        "heard", {"text": "привіт"}, source="voice", trust="user_said",
-    )
-    second = journal.append(
-        "said", {"text": "вітаю"}, source="engine", trust="system",
-    )
+    day1 = 1700000000.0
+    day2 = day1 + 86400.0
+    day3 = day2 + 86400.0
 
-    events, state = journal.new_events(state_path)
-    assert [event["id"] for event in events] == [first["id"], second["id"]]
-    assert not state_path.exists()
-    journal.save_state(state_path, state)
+    journal.append("heard", {"text": "old-1"}, source="voice", trust="user_said", at=day1)
+    journal.append("said", {"text": "old-2"}, source="engine", trust="system", at=day1 + 1)
+    kept_mid = journal.append("heard", {"text": "mid-1"}, source="voice", trust="user_said", at=day2)
+    buried = journal.append("said", {"text": "mid-buried"}, source="engine", trust="system", at=day2 + 1)
+    journal.append("heard", {"text": "new-1"}, source="voice", trust="user_said", at=day3)
+    journal.append("said", {"text": "new-2"}, source="engine", trust="system", at=day3 + 1)
+    journal.forget([buried["id"]])
 
-    path = next((tmp_path / "events").glob("*.jsonl"))
-    saved = json.loads(state_path.read_text(encoding="utf-8"))
-    assert saved == {"version": 1, "files": {path.name: path.stat().st_size}}
-
-    third = journal.append(
-        "heard", {"text": "ще"}, source="voice", trust="user_said",
-    )
-    events, state = journal.new_events(state_path)
-    assert [event["id"] for event in events] == [third["id"]]
-    journal.save_state(state_path, state)
-
-    events, state = journal.new_events(state_path)
-    assert events == []
-    assert state == {"version": 1, "files": {path.name: path.stat().st_size}}
-
-
-def test_a_torn_line_is_not_silently_skipped_by_the_cursor(tmp_path, caplog):
-    journal = Journal(tmp_path / "events")
-    state_path = tmp_path / "memory" / "consolidate.json"
-    first = journal.append(
-        "heard", {"text": "перше"}, source="voice", trust="user_said",
-    )
-    path = next((tmp_path / "events").glob("*.jsonl"))
-    torn = b'{"id": "ev_torn", "kind": "hea\n'
-    with path.open("ab") as file:
-        file.write(torn)
-
-    with caplog.at_level(logging.WARNING, logger="heare.memory.journal"):
-        events, state = journal.new_events(state_path)
-
-    assert [event["id"] for event in events] == [first["id"]]
-    first_line = path.read_bytes().splitlines(keepends=True)[0]
-    assert state["files"][path.name] == len(first_line)
-    assert any("unreadable line" in record.message for record in caplog.records)
-
-    second = journal.append(
-        "heard", {"text": "друге"}, source="voice", trust="user_said",
-    )
-
-    assert [row["id"] for row in journal.events()] == [
-        first["id"], second["id"],
+    assert kept_mid["id"] != buried["id"]
+    assert journal.tail_messages(limit=3) == [
+        {"role": "user", "content": "mid-1"},
+        {"role": "user", "content": "new-1"},
+        {"role": "assistant", "content": "new-2"},
     ]
-    _events, again = journal.new_events(state_path)
-    assert again["files"][path.name] == len(first_line)
+    assert journal.tail_messages(limit=0) == []
 
 
 def test_two_processes_appending_do_not_interleave_a_line(tmp_path):
@@ -237,44 +198,6 @@ def test_two_processes_appending_do_not_interleave_a_line(tmp_path):
     assert sorted(row["payload"]["text"].split("-")[0] for row in rows) == (
         ["0"] * 30 + ["1"] * 30
     )
-
-
-def test_new_events_restarts_a_truncated_file_from_zero(tmp_path):
-    journal = Journal(tmp_path / "events")
-    state_path = tmp_path / "memory" / "consolidate.json"
-    journal.append(
-        "heard", {"text": "перше"}, source="voice", trust="user_said",
-    )
-    _, state = journal.new_events(state_path)
-    journal.save_state(state_path, state)
-    path = next((tmp_path / "events").glob("*.jsonl"))
-
-    path.write_text("", encoding="utf-8")
-    events, state = journal.new_events(state_path)
-    assert events == []
-    assert state["files"][path.name] == 0
-    journal.save_state(state_path, state)
-
-    second = journal.append(
-        "heard", {"text": "друге"}, source="voice", trust="user_said",
-    )
-    events, _ = journal.new_events(state_path)
-    assert [event["id"] for event in events] == [second["id"]]
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
-def test_the_consolidation_state_is_private(tmp_path):
-    journal = Journal(tmp_path / "events")
-    state_path = tmp_path / "memory" / "consolidate.json"
-    journal.append(
-        "heard", {"text": "привіт"}, source="voice", trust="user_said",
-    )
-
-    _, state = journal.new_events(state_path)
-    journal.save_state(state_path, state)
-
-    assert stat.S_IMODE(state_path.stat().st_mode) == 0o600
-    assert stat.S_IMODE(state_path.parent.stat().st_mode) == 0o700
 
 
 def test_export_keeps_the_tombstone_but_not_the_forgotten_line(tmp_path):
@@ -473,35 +396,6 @@ def test_a_compaction_keeps_a_concurrent_append_whole(
     rows = [json.loads(line) for line in raw]
     assert [row["id"] for row in rows] == written
     assert all(f"remove-{n}" not in "\n".join(raw) for n in range(5))
-
-
-def test_a_compaction_does_not_stall_the_consolidation_cursor(tmp_path):
-    journal = Journal(tmp_path / "events")
-    state_path = tmp_path / "memory" / "consolidate.json"
-    journal.append(
-        "heard", {"text": "х" * 200}, source="voice", trust="user_said",
-    )
-    second = journal.append(
-        "heard", {"text": "друге"}, source="voice", trust="user_said",
-    )
-    _, state = journal.new_events(state_path)
-    journal.save_state(state_path, state)
-
-    third = journal.append(
-        "heard", {"text": "т" * 300}, source="voice", trust="user_said",
-    )
-    gone = next(
-        event
-        for event in journal.events()
-        if event["payload"].get("text") == "х" * 200
-    )
-    journal.forget([gone["id"]])
-    journal.compact([gone["id"]])
-
-    events, _ = journal.new_events(state_path)
-    assert [
-        event["id"] for event in events if event.get("kind") == "heard"
-    ] == [second["id"], third["id"]]
 
 
 def test_a_crash_mid_compaction_leaves_the_old_journal(

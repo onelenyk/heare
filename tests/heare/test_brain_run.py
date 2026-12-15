@@ -179,3 +179,65 @@ async def test_brain_prompt_renders_skills_index_up_to_1500_chars(tmp_path):
         assert "skill-09:" in prompt
     finally:
         subject.memory.close()
+
+
+async def test_daily_review_job_runs_with_review_context_and_skills_visible(tmp_path, monkeypatch):
+    from heare.reactive.tools import skills as skills_tool
+
+    seen_tools: list[set[str]] = []
+    seen_bg_review: list[bool] = []
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        seen_tools.append({t["function"]["name"] for t in (tools or [])})
+        seen_bg_review.append(skills_tool.is_background_review())
+        yield {"type": "delta", "text": "NO_REPLY"}
+
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+
+    settings = _settings(tmp_path, deepseek_api_key="test-key", review_enabled=True)
+    subject = brain.Brain(settings)
+    try:
+        ran = await subject.review_now()
+        assert ran is not None
+        assert ran.last_status == "ok"
+        assert ran.last_error == ""
+        assert seen_bg_review == [True]
+        assert seen_tools == [{"memory", "skills", "session_search"}]
+        assert skills_tool.is_background_review() is False
+    finally:
+        subject.memory.close()
+
+
+async def test_non_review_job_wires_child_approval_gate(tmp_path, monkeypatch):
+    from heare.reactive.agent.loop import AgentLoop
+
+    captured_gates: list[object] = []
+    orig_init = AgentLoop.__init__
+
+    def spy_init(self, *args, **kwargs):
+        captured_gates.append(kwargs.get("approval_gate"))
+        orig_init(self, *args, **kwargs)
+
+    async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+        yield {"type": "delta", "text": "job done"}
+
+    monkeypatch.setattr(AgentLoop, "__init__", spy_init)
+    monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
+
+    settings = _settings(tmp_path, deepseek_api_key="test-key")
+    subject = brain.Brain(settings)
+    try:
+        subject.jobs.store.create(
+            id="work-job",
+            name="Work",
+            schedule="every 1h",
+            prompt="Check repo",
+            toolset="work",
+            deliver="silent",
+        )
+        ran = await subject.jobs.run_job("work-job")
+        assert ran is not None
+        assert ran.last_status == "ok"
+        assert captured_gates[-1] == subject._child_gate
+    finally:
+        subject.memory.close()

@@ -34,16 +34,18 @@ async def _run_cron(arguments: dict[str, Any], ctx: ToolContext) -> str:
         schedule = str(arguments.get("schedule") or "").strip()
         prompt = str(arguments.get("prompt") or "").strip()
         script = str(arguments.get("script") or "").strip()
+        if script:
+            return "Shell scripts cannot be set via the cron tool for safety."
         if not schedule:
             return "Missing 'schedule' for cron create."
-        if not prompt and not script:
-            return "Missing 'prompt' or 'script' for cron create."
+        if not prompt:
+            return "Missing 'prompt' for cron create."
         name = str(arguments.get("name") or "").strip()
         kwargs: dict[str, Any] = {
             "name": name,
             "schedule": schedule,
             "prompt": prompt,
-            "script": script,
+            "script": "",
             "no_agent": bool(arguments.get("no_agent", False)),
             "deliver": str(arguments.get("deliver") or "chat").strip().lower(),
             "toolset": str(arguments.get("toolset") or "research").strip() or "research",
@@ -63,13 +65,14 @@ async def _run_cron(arguments: dict[str, Any], ctx: ToolContext) -> str:
         return f"Missing 'id' for cron {action}."
 
     if action == "update":
+        if "script" in arguments and str(arguments["script"] or "").strip():
+            return "Shell scripts cannot be set via the cron tool for safety."
         fields: dict[str, Any] = {}
         for key in (
             "name",
             "schedule",
             "prompt",
             "skills",
-            "script",
             "no_agent",
             "deliver",
             "toolset",
@@ -91,7 +94,10 @@ async def _run_cron(arguments: dict[str, Any], ctx: ToolContext) -> str:
         return f"Paused job {job_id}." if paused is not None else f"Job '{job_id}' not found."
 
     if action == "resume":
-        resumed = store.resume(job_id)
+        try:
+            resumed = store.resume(job_id)
+        except ValueError as exc:
+            return f"Invalid resume: {exc}"
         return f"Resumed job {job_id}." if resumed is not None else f"Job '{job_id}' not found."
 
     if action == "remove":
@@ -138,10 +144,9 @@ TOOLS: tuple[ToolSpec, ...] = (
                     "items": {"type": "string"},
                     "description": "Skill names whose SKILL.md bodies are injected into the prompt.",
                 },
-                "script": {"type": "string", "description": "Optional shell script to run."},
                 "no_agent": {
                     "type": "boolean",
-                    "description": "Deliver script stdout or prompt directly without invoking the LLM.",
+                    "description": "Deliver prompt directly without invoking the LLM.",
                 },
                 "deliver": {
                     "type": "string",

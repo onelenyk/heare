@@ -200,6 +200,7 @@ class SQLiteFacts:
         conn = db.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
         try:
             yield conn
         finally:
@@ -313,7 +314,10 @@ class SQLiteFacts:
     ) -> tuple[list[str], list[object]]:
         clauses = ["valid_from <= ?", "(valid_to IS NULL OR ? < valid_to)"]
         params: list[object] = [now, now]
-        if not include_pending:
+        if include_pending:
+            clauses.append("status != ?")
+            params.append(REJECTED)
+        else:
             clauses.append("status = ?")
             params.append(CONFIRMED)
         return clauses, params

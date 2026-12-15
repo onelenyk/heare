@@ -79,6 +79,22 @@ def test_prompt_selection_and_blocks():
     assert focused.startswith(_SKILL_REVIEW_PROMPT)
     assert "Focus specifically on: capture deploy workflow" in focused
 
+    # Memory routing uses real heare targets, not invalid target='memory'.
+    for target in ("target='user'", "target='threads'", "target='goals'", "target='facts'"):
+        assert target in _MEMORY_ROUTING_BLOCK
+    assert "target='memory'" not in _MEMORY_ROUTING_BLOCK
+
+    # Skill review prompts use real skills tool actions and mention locked+pinned protection.
+    for prompt in (_SKILL_REVIEW_PROMPT, _COMBINED_REVIEW_PROMPT):
+        assert 'skills(action="read"' in prompt
+        assert 'skills(action="list")' in prompt
+        assert 'skills(action="create"' in prompt
+        assert 'skills(action="patch"' in prompt
+        assert 'skills(action="write_file"' in prompt
+        assert "locked" in prompt and "pinned" in prompt
+        for stale in ("skill_view", "skills_list", "skill_manage"):
+            assert stale not in prompt
+
 
 def test_clone_review_messages_isolated_from_live_nested_messages():
     original = [

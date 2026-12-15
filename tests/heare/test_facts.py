@@ -346,3 +346,22 @@ def test_default_path_is_under_the_configured_home(tmp_path, monkeypatch):
 
     assert store.db_path == tmp_path / ".heare" / "memory" / "heare.db"
     assert store.db_path.is_relative_to(tmp_path)
+
+
+def test_rejected_fact_is_excluded_from_include_pending_and_can_be_reingested(tmp_path):
+    store = SQLiteFacts(tmp_path / "heare.db")
+    first_id, status1 = store.ingest(
+        _fact(value="tea", status=CONFIRMED, source_ids=("s1",))
+    )
+    assert status1 == "added"
+    assert store.reject(first_id)
+
+    assert store.current(include_pending=True) == []
+    assert store.search("tea", include_pending=True) == []
+
+    second_id, status2 = store.ingest(
+        _fact(value="tea", status=CONFIRMED, source_ids=("s2",))
+    )
+    assert status2 == "added"
+    assert second_id != first_id
+    assert [f.id for f in store.current()] == [second_id]

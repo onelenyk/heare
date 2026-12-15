@@ -6,14 +6,12 @@ root: this is the path the running app takes, not a unit of one module.
 
 from __future__ import annotations
 
-import json
 import time
 
 from heare.memory.book import Book
+from heare.memory.contracts import CONFIRMED, USER_SAID, Fact
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
-from heare.memory.review import notice
-from tests.heare.fakes import Script
 
 
 async def test_a_turn_becomes_a_confirmed_fact_and_can_be_forgotten(tmp_path):
@@ -36,21 +34,20 @@ async def test_a_turn_becomes_a_confirmed_fact_and_can_be_forgotten(tmp_path):
         ]
         assert len(ids) == 2
 
-        model = Script()
-        model.will_say(json.dumps([{
-            "predicate": "prefers",
-            "value": "каву",
-            "text": "You love coffee.",
-            "confidence": 0.9,
-        }]))
-        report = await notice(
-            facts,
-            journal,
-            model,
-            state_path=tmp_path / "memory" / "consolidate.json",
-            now=time.time(),
-        )
-        assert report.added == 1
+        now = time.time()
+        facts.add(Fact(
+            subject="owner",
+            predicate="prefers",
+            value="каву",
+            text="You love coffee.",
+            source="tool",
+            trust=USER_SAID,
+            status=CONFIRMED,
+            confidence=0.9,
+            valid_from=now,
+            created_at=now,
+            source_ids=(ids[0],),
+        ))
 
         confirmed = [
             fact

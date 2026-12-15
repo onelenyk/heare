@@ -1106,3 +1106,26 @@ async def test_reentrant_say_keeps_speaking_state_until_outer_finishes():
         assert room.core._speaking_depth == {}
     finally:
         await room.close()
+
+
+async def test_non_person_message_honors_registered_output_channel():
+    room = await open_room()
+    voice = Page("voice")
+    room.core.add_output(voice)
+    try:
+        # Last person channel is "page"
+        room.says("Hello", channel="page")
+        await room.settled()
+        assert room.core._last_channel == "page"
+
+        # Non-person message targeting registered "voice" channel routes to voice
+        room.core.hear(Message(text="Voice alert", channel="voice", person=False, verbatim=True))
+        await room.settled()
+        assert voice.said[-1] == "Voice alert"
+
+        # Non-person message targeting unregistered "loops" falls back to _last_channel ("page")
+        room.core.hear(Message(text="Chat note", channel="loops", person=False, verbatim=True))
+        await room.settled()
+        assert room.page.said[-1] == "Chat note"
+    finally:
+        await room.close()

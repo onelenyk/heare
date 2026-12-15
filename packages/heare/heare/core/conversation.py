@@ -41,14 +41,6 @@ DEFAULT_PROMPT = (
 # still ends with words.
 FAILURE_LINE = N_("Something went wrong — I could not answer.")
 
-# An instruction, not a label: as a bare tag a small model read a result
-# as more input and answered «зараз гляну» a second time.
-RESULT_PREFIX = (
-    "[work result] The work is done. Here is what came of it — retell it to "
-    "the person in one or two sentences, in their language. Do not say you will "
-    "check anything: it is checked. Do not say which hands did it. Result:"
-)
-
 # The word that means "I have nothing to say". The rule for when to say
 # it is text beside the core (``persona.JUDGE``), handed in as ``judge``.
 SILENCE = "SILENT"
@@ -60,7 +52,6 @@ JUDGE = (
 HISTORY_TURNS = 24
 CONTEXT_TURNS = 6
 CONTEXTS_KEPT = 20
-STOP_VERB = "stop_work"
 # An unanswered question about a change is said once more after this long,
 # and then waits as long as it takes: silence is not a no. Taken as one, it
 # refused work the person was busy saying yes to (24 October).
@@ -82,11 +73,6 @@ class NoWords:
 
     def decide(self, text: str, *, speech_ms: float) -> str:
         return "interrupt" if text.strip() else "resume"
-
-    def promises_work(self, reply: str) -> bool:
-        return False
-
-    claims_done = promises_work
 
     def tokens(self, text: str) -> list[str]:
         return text.lower().split()
@@ -501,12 +487,14 @@ class Core:
     # -- one exchange -----------------------------------------------------
 
     def _output_for(self, message: Message) -> Output | None:
-        """Where the question came from; for news nobody asked for, where
-        the person last was."""
-        name = (
-            message.reply_on or message.channel if message.person
-            else self._last_channel
-        )
+        """Where the question came from; for news nobody asked for, honor
+        an explicit registered output channel, else where the person last was."""
+        if message.person:
+            name = message.reply_on or message.channel
+        elif message.channel and message.channel in self.outputs:
+            name = message.channel
+        else:
+            name = self._last_channel
         return self.outputs.get(name) or next(iter(self.outputs.values()), None)
 
     async def _say_verbatim(self, message: Message, out: Output | None = None) -> None:
@@ -594,7 +582,7 @@ class Core:
                         continue
                     args = call.get("arguments")
                     worded = isinstance(args, dict) and args.get("say")
-                    if call.get("name") != STOP_VERB and not worded:
+                    if not worded:
                         continue
                 if spoken:
                     reply = f"{reply} {spoken}".strip()
@@ -639,7 +627,6 @@ class Core:
         held, decided = "", not may_be_silent
         schemas = self._schemas() if verbs is None else verbs
         (self.last_context or {})["verbs"] = schemas
-        self._acted_internally = False
 
         async def pieces() -> AsyncIterator[str]:
             nonlocal broke, held, decided

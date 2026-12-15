@@ -32,7 +32,6 @@ logger = logging.getLogger("heare.memory.journal")
 
 _DIR_MODE = 0o700
 _FILE_MODE = 0o600
-_STATE_VERSION = 1
 
 # One lock for every day file. Taking it before a file is opened is what
 # makes compaction safe: an appender blocked on this lock opens the day
@@ -301,91 +300,6 @@ class Journal:
                     return found
         return found
 
-    def new_events(self, state_path: str | Path) -> tuple[list[dict], dict]:
-        """The events this reader has not consumed yet, and the state that
-        records how far it got. Only whole lines are consumed, so a line
-        still being written is read next time rather than skipped."""
-        state = _read_state(Path(state_path))
-        offsets: dict[str, int] = state["files"]
-        events: list[dict] = []
-        files: dict[str, int] = {}
-        try:
-            paths = sorted(p for p in self._root.glob("*.jsonl") if p.is_file())
-        except OSError:
-            paths = []
-        for path in paths:
-            start = offsets.get(path.name, 0)
-            try:
-                size = path.stat().st_size
-                if start > size:
-                    start = 0
-                with path.open("rb") as handle:
-                    if start > 0:
-                        # A compaction moves every byte after a dropped
-                        # event. An old offset that is no longer on a line
-                        # boundary would read as damage and stop the
-                        # cursor for good, so the file is read again from
-                        # the start; the caller's own record makes the
-                        # repeat a no-op.
-                        handle.seek(start - 1)
-                        if handle.read(1) != b"\n":
-                            start = 0
-                    handle.seek(start)
-                    data = handle.read()
-            except OSError:
-                files[path.name] = start
-                continue
-            consumed = data.rfind(b"\n") + 1
-            if consumed < len(data):
-                logger.warning(
-                    "journal: a partial line waits at the end of %s; "
-                    "the cursor stops before it",
-                    path.name,
-                )
-            read = 0
-            for line in data[:consumed].splitlines(keepends=True):
-                row = _parse(line)
-                if row is None:
-                    # A complete but unreadable line is damage, not a
-                    # line still being written. Consuming it would drop a
-                    # real event without a trace, so the cursor stops
-                    # here and the warning names the place.
-                    logger.warning(
-                        "journal: unreadable line in %s at byte %d; "
-                        "the cursor stops before it",
-                        path.name,
-                        start + read,
-                    )
-                    break
-                events.append(row)
-                read += len(line)
-            files[path.name] = start + read
-        return events, {"version": _STATE_VERSION, "files": files}
-
-    def save_state(self, state_path: str | Path, state: dict) -> None:
-        """Write the cursor atomically and privately: a crash leaves the
-        old one, never a half-written file that reads as the start."""
-        path = Path(state_path)
-        parent = path.parent
-        parent.mkdir(parents=True, exist_ok=True, mode=_DIR_MODE)
-        os.chmod(parent, _DIR_MODE)
-        fd, tmp = tempfile.mkstemp(
-            dir=parent, prefix=".consolidate-", suffix=".json"
-        )
-        try:
-            os.fchmod(fd, _FILE_MODE)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(state, handle)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(tmp, path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-
     def forgotten_ids(self, events: Iterable[dict] | None = None) -> set[str]:
         """Ids under a ``forget`` tombstone, read from ``events`` or all.
 
@@ -434,21 +348,56 @@ class Journal:
         )
 
     def tail_messages(self, limit: int = 12) -> list[dict]:
-        """The last turns as the core's model expects them. Read once, so
-        a line appended while building this tail is not half the answer."""
-        messages: list[dict] = []
-        for row in self.visible_events():
-            kind = row.get("kind")
-            if kind not in ("heard", "said"):
+        """The last turns as the core's model expects them.
+
+        Reads day files newest-first and stops once ``limit`` messages are
+        collected. A tombstone is always newer than what it buries, so it
+        is met first and the buried event is skipped on the way.
+        """
+        if limit <= 0:
+            return []
+        try:
+            paths = sorted(
+                (p for p in self._root.glob("*.jsonl") if p.is_file()),
+                reverse=True,
+            )
+        except OSError:
+            return []
+        forgotten: set[str] = set()
+        found: list[dict] = []
+        for path in paths:
+            try:
+                lines = path.read_bytes().splitlines()
+            except OSError:
                 continue
-            text = _payload(row).get("text", "")
-            if not isinstance(text, str) or not text.strip():
-                continue
-            messages.append({
-                "role": "user" if kind == "heard" else "assistant",
-                "content": text,
-            })
-        return messages[-limit:] if limit > 0 else []
+            for line in reversed(lines):
+                row = _parse(line)
+                if row is None:
+                    continue
+                kind = row.get("kind")
+                if kind == "forget":
+                    forgotten.update(
+                        ident
+                        for ident in _payload(row).get("ids", ())
+                        if isinstance(ident, str)
+                    )
+                    continue
+                if row.get("id") in forgotten:
+                    continue
+                if kind not in ("heard", "said"):
+                    continue
+                text = _payload(row).get("text", "")
+                if not isinstance(text, str) or not text.strip():
+                    continue
+                found.append({
+                    "role": "user" if kind == "heard" else "assistant",
+                    "content": text,
+                })
+                if len(found) == limit:
+                    found.reverse()
+                    return found
+        found.reverse()
+        return found
 
     def forget(self, ids: Iterable[str], *, by: str = "user") -> dict:
         """A tombstone, not a deletion: the originals stay on disk, but
@@ -568,29 +517,6 @@ def _payload(row: dict) -> dict:
     have the shape this version writes."""
     found = row.get("payload")
     return found if isinstance(found, dict) else {}
-
-
-def _read_state(path: Path) -> dict:
-    """The saved offsets, or none. A missing, broken or future-version
-    state means "read everything", never a reason to fail a pass."""
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"version": _STATE_VERSION, "files": {}}
-    if not isinstance(raw, dict) or raw.get("version") != _STATE_VERSION:
-        return {"version": _STATE_VERSION, "files": {}}
-    saved = raw.get("files")
-    if not isinstance(saved, dict):
-        return {"version": _STATE_VERSION, "files": {}}
-    files = {
-        name: offset
-        for name, offset in saved.items()
-        if isinstance(name, str)
-        and isinstance(offset, int)
-        and not isinstance(offset, bool)
-        and offset >= 0
-    }
-    return {"version": _STATE_VERSION, "files": files}
 
 
 def _parse(line: bytes) -> dict | None:

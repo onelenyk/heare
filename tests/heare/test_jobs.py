@@ -315,3 +315,137 @@ async def test_cron_tool_actions(tmp_path):
     removed = await cron({"action": "remove", "id": job_id})
     assert f"Removed job {job_id}" in removed
     assert store.list() == []
+
+
+async def test_cron_tool_rejects_shell_script(tmp_path):
+    store = JobStore(tmp_path / "jobs.json", now=lambda: 100.0)
+    scheduler = JobScheduler(store, now=lambda: 100.0)
+    box = Toolbox(memory=None, state=State(), jobs=scheduler, now=lambda: 100.0)
+    cron = box.verbs()["cron"][1]
+
+    res = await cron({
+        "action": "create",
+        "name": "Evil",
+        "schedule": "every 1m",
+        "prompt": "hi",
+        "script": "rm -rf /",
+    })
+    assert "Shell scripts cannot be set via the cron tool for safety." in res
+    assert store.list() == []
+
+    created = await cron({
+        "action": "create",
+        "name": "Safe",
+        "schedule": "every 1m",
+        "prompt": "hi",
+    })
+    job_id = created.split()[2]
+    upd = await cron({"action": "update", "id": job_id, "script": "echo pwn"})
+    assert "Shell scripts cannot be set via the cron tool for safety." in upd
+    assert store.get(job_id).script == ""
+
+
+def test_corrupt_jobs_json_starts_empty(tmp_path, caplog):
+    path = tmp_path / "jobs.json"
+    path.write_text("{not valid json", encoding="utf-8")
+    with caplog.at_level("WARNING", logger="heare.jobs"):
+        store = JobStore(path)
+    assert store.list() == []
+    assert any("Failed to load" in rec.message for rec in caplog.records)
+
+
+def test_past_at_iso_raises_on_create_update_and_resume(tmp_path):
+    now = [1_800_000_000.0]
+    store = JobStore(tmp_path / "jobs.json", now=lambda: now[0])
+    past = "at 2020-01-01T00:00:00+00:00"
+
+    with pytest.raises(ValueError, match="Schedule time is in the past"):
+        store.create(id="past1", name="Past", schedule=past, prompt="hi")
+
+    store.create(id="j1", name="Future", schedule="every 1h", prompt="hi")
+    with pytest.raises(ValueError, match="Schedule time is in the past"):
+        store.update("j1", schedule=past)
+    assert store.get("j1").schedule == "every 1h"
+
+    # Invalid deliver mode is rejected on create and update.
+    with pytest.raises(ValueError, match="Invalid deliver mode"):
+        store.create(id="bad_deliver", name="Bad", schedule="every 1h", prompt="hi", deliver="sms")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Invalid deliver mode"):
+        store.update("j1", deliver="sms")
+
+    # Pausing and re-enabling via update(enabled=True) recomputes next_run_at.
+    store.pause("j1")
+    now[0] = 1_800_001_000.0
+    updated = store.update("j1", enabled=True)
+    assert updated is not None
+    assert updated.next_run_at == 1_800_001_000.0 + 3600.0
+
+    # Resume on a past one-shot at ISO raises ValueError.
+    future_iso = "at 2027-06-01T00:00:00+00:00"
+    store.create(id="once", name="Once", schedule=future_iso, prompt="hi")
+    store.pause("once")
+    now[0] = datetime.fromisoformat("2028-01-01T00:00:00+00:00").timestamp()
+    with pytest.raises(ValueError, match="Schedule time is in the past"):
+        store.resume("once")
+    assert store.get("once").enabled is False
+
+
+async def test_mode2_gate_script_nonzero_exit_records_error(tmp_path):
+    store = JobStore(tmp_path / "jobs.json", now=lambda: 100.0)
+    store.create(
+        id="fail_gate",
+        name="Fail Gate",
+        schedule="every 1m",
+        prompt="Summarize",
+        script="echo 'boom failure' >&2; exit 2",
+        no_agent=False,
+    )
+    scheduler = JobScheduler(store, now=lambda: 100.0)
+    ran = await scheduler.run_job("fail_gate")
+    assert ran is not None
+    assert ran.last_status == "error"
+    assert "boom failure" in ran.last_error
+
+
+async def test_per_job_concurrency_guard_prevents_double_run(tmp_path):
+    import asyncio
+
+    now = [100.0]
+    store = JobStore(tmp_path / "jobs.json", now=lambda: now[0])
+    started = asyncio.Event()
+    release = asyncio.Event()
+    runs = 0
+
+    async def slow_agent(prompt: str, toolset: str = "research") -> str:
+        nonlocal runs
+        runs += 1
+        started.set()
+        await release.wait()
+        return "done"
+
+    store.create(id="slow", name="Slow", schedule="every 1m", prompt="work")
+    scheduler = JobScheduler(store, run_agent=slow_agent, now=lambda: now[0])
+    now[0] = 200.0
+
+    first = asyncio.create_task(scheduler.run_job("slow"))
+    await asyncio.wait_for(started.wait(), timeout=2.0)
+
+    # Concurrent tick and run_job must skip while already running.
+    assert await scheduler.tick() == []
+    await scheduler.run_job("slow")
+    assert runs == 1
+
+    release.set()
+    await first
+    assert runs == 1
+
+
+def test_features_jobs_serialize_has_script():
+    from heare.features.jobs import _serialize
+    from heare.jobs import Job
+
+    with_script = Job(id="a", name="A", schedule="every 1m", prompt="", script="echo hi")
+    without_script = Job(id="b", name="B", schedule="every 1m", prompt="hi", script="")
+    assert _serialize(with_script)["has_script"] is True
+    assert _serialize(without_script)["has_script"] is False
+    assert _serialize({"id": "c", "has_script": True})["has_script"] is True

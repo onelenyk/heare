@@ -83,33 +83,3 @@ class FactStore(Protocol):
     def supersede(self, old_id: int, new: Fact) -> int: ...
 
     def forget(self, fact_id: int) -> bool: ...
-
-
-@dataclass(frozen=True)
-class ConsolidationReport:
-    """One pass over the journal: what was read, added, already known."""
-
-    considered: int = 0
-    added: int = 0
-    skipped: int = 0
-
-
-@dataclass(frozen=True)
-class ReviewReport:
-    """One day read by the model: what it saw, proposed, already knew."""
-
-    considered: int = 0
-    added: int = 0
-    skipped: int = 0
-    error: str | None = None
-
-
-@dataclass(frozen=True)
-class MigrationReport:
-    """One pass over the old ``memories`` table."""
-
-    read: int = 0
-    imported: int = 0
-    archived: int = 0
-    duplicates: int = 0
-    dry_run: bool = False

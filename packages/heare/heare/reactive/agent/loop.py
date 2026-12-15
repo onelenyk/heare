@@ -28,7 +28,6 @@ from heare.reactive.agent.graph_state import (
     split_system_context,
     summarize_compaction,
 )
-from heare.reactive.agent.journal import RunJournal
 from heare.reactive.agent.llm import estimate_cost, resolve_llm, stream_chat_events
 from heare.reactive.agent.ttsr import StreamGuard
 
@@ -230,9 +229,6 @@ class AgentLoop:
     ) -> None:
         self._settings = settings
         self._paused_store = _PausedStore(checkpoint_db) if checkpoint_db else None
-        self._journal = RunJournal(checkpoint_db) if checkpoint_db else None
-        self._recovered = self._journal.recover() if self._journal is not None else []
-        self._context_chars = max(8_000, int(context_chars or 0))
         self._provider = provider
         self._model = model
         self._max_cost = max(0.0, float(max_cost or 0.0))
@@ -501,8 +497,6 @@ class AgentLoop:
             saw_tools = True
             if not work:
                 work = any(is_coding_tool(str(tc.get("name") or "")) for tc in tool_calls)
-            if work and self._journal is not None:
-                self._journal.start(thread_id, thread_id, session_id, toolset)
 
             verbs_map = self._verbs_map(toolset)
             internal_calls = [
@@ -547,8 +541,6 @@ class AgentLoop:
                             work=work,
                         )
                         self._remember_paused(thread_id, paused)
-                        if work and self._journal is not None:
-                            self._journal.update(thread_id, status="paused")
                         yield {
                             "type": "interrupt",
                             "thread_id": thread_id,
@@ -592,8 +584,6 @@ class AgentLoop:
                 self._max_work_steps if work else self._max_tool_steps
             )
 
-        if work and self._journal is not None:
-            self._journal.update(thread_id, status="done")
         handoff = await self._maybe_handoff(
             wire_messages,
             session_epoch=session_epoch,
@@ -822,6 +812,53 @@ class AgentLoop:
         ):
             yield ev
 
+    async def complete(
+        self,
+        raw_messages: list[dict[str, Any]],
+        verbs: list[dict[str, Any]] | None = None,
+        *,
+        thread_id: str = "complete",
+        session_id: str = "default",
+        session_epoch: int = 0,
+        handoff_summary: str = "",
+        pinned_invariants: list[str] | None = None,
+        channel: str = "",
+        toolset: str | None = None,
+        is_urgent_voice: bool = False,
+        is_background: bool = True,
+        guard: StreamGuard | None = None,
+        ttsr_retried: bool = False,
+        on_iteration: Callable[[], None] | None = None,
+        on_skill_write: Callable[[], None] | None = None,
+    ) -> str:
+        """Consume ``run()`` to completion and return the accumulated text."""
+        resolved_verbs = (
+            [schema for schema, _fn in self._verbs_map(toolset).values()]
+            if verbs is None
+            else list(verbs)
+        )
+        parts: list[str] = []
+        async for ev in self.run(
+            raw_messages,
+            resolved_verbs,
+            thread_id=thread_id,
+            session_id=session_id,
+            session_epoch=session_epoch,
+            handoff_summary=handoff_summary,
+            pinned_invariants=list(pinned_invariants or []),
+            channel=channel,
+            toolset=toolset,
+            is_urgent_voice=is_urgent_voice,
+            is_background=is_background,
+            guard=guard,
+            ttsr_retried=ttsr_retried,
+            on_iteration=on_iteration,
+            on_skill_write=on_skill_write,
+        ):
+            if ev.get("type") == "delta":
+                parts.append(str(ev.get("text") or ""))
+        return "".join(parts).strip()
+
     def _remember_paused(self, thread_id: str, run: _PausedRun) -> None:
         self._paused[thread_id] = run
         if self._paused_store is not None:
@@ -843,8 +880,6 @@ class AgentLoop:
             paused = self._paused_store.load(thread_id)
         if paused is None:
             return
-        if self._journal is not None:
-            self._journal.update(thread_id, status="running")
         verbs_map = self._verbs_map(paused.toolset)
         internal_calls = paused.internal_calls
         external_calls = paused.external_calls

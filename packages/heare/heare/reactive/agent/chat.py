@@ -97,15 +97,6 @@ class Chat:
     def current_run_id(self) -> str:
         return f"{self._session_id}:{self._session_epoch}"
 
-    @property
-    def recovered_runs(self) -> list[dict[str, Any]]:
-        """Runs a previous process left mid-flight, marked interrupted."""
-        return list(getattr(self._runtime, "_recovered", []))
-
-    def add_stream_rule(self, rule: StreamRule) -> None:
-        """Register an additional TTSR stream guardrail."""
-        self._stream_rules = (*self._stream_rules, rule)
-
     def set_session(self, session_id: str) -> None:
         """Switch active session thread id and reset per-session epoch state."""
         clean = (session_id or "default").strip() or "default"

@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
+import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -52,35 +55,49 @@ class Sessions:
         root.mkdir(parents=True, exist_ok=True)
         self._index_file = root / "index.json"
         self._index: dict = {"active": "", "items": {}}
+        self._lock = threading.Lock()
+        self._counts: dict[str, int] = {}
         try:
             self._index = json.loads(self._index_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
 
     def _save(self) -> None:
-        temporary = self._index_file.with_suffix(".tmp")
-        temporary.write_text(json.dumps(self._index, ensure_ascii=False), encoding="utf-8")
-        temporary.replace(self._index_file)
+        payload = json.dumps(self._index, ensure_ascii=False).encode("utf-8")
+        fd, tmp = tempfile.mkstemp(dir=self._index_file.parent, prefix=".index.")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(payload)
+            os.replace(tmp, self._index_file)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
 
     def _log(self, session: str) -> Path:
         return self.root / session / "turns.jsonl"
 
     @property
     def active(self) -> str:
-        return self._index["active"]
+        with self._lock:
+            return self._index["active"]
 
     def has(self, session: str) -> bool:
-        return session in self._index["items"]
+        with self._lock:
+            return session in self._index["items"]
 
     def seed(self, turns: list[dict]) -> None:
         """The talk from before sessions becomes the first one, «Earlier»."""
-        if self._index["items"]:
-            return
-        session = self.new(earlier=True)
+        with self._lock:
+            if self._index["items"]:
+                return
+            session = self._new_locked(earlier=True)
         for turn in turns:
             self.add(session, turn["role"], turn["content"])
 
-    def new(self, earlier: bool = False) -> str:
+    def _new_locked(self, earlier: bool = False) -> str:
         session = uuid.uuid4().hex
         (self.root / session).mkdir()
         now = time.time()
@@ -91,40 +108,54 @@ class Sessions:
         self._save()
         return session
 
+    def new(self, earlier: bool = False) -> str:
+        with self._lock:
+            return self._new_locked(earlier=earlier)
+
     def open(self, session: str) -> list[dict]:
-        self._index["active"] = session
-        self._index["items"][session]["unread"] = 0
-        self._save()
+        with self._lock:
+            self._index["active"] = session
+            self._index["items"][session]["unread"] = 0
+            self._save()
         return self.read(session)
 
     def rename(self, session: str, title: str) -> None:
-        self._index["items"][session]["title"] = title[:TITLE_CHARS]
-        self._save()
+        with self._lock:
+            self._index["items"][session]["title"] = title[:TITLE_CHARS]
+            self._save()
 
     def update(self, session: str, *, pinned: bool | None = None,
                archived: bool | None = None, project: str | None = None) -> None:
-        item = self._index["items"][session]
-        if pinned is not None:
-            item["pinned"] = bool(pinned)
-        if archived is not None:
-            item["archived"] = bool(archived)
-        if project is not None:
-            item["project"] = project[:32]
-        self._save()
+        with self._lock:
+            item = self._index["items"][session]
+            if pinned is not None:
+                item["pinned"] = bool(pinned)
+            if archived is not None:
+                item["archived"] = bool(archived)
+            if project is not None:
+                item["project"] = project[:32]
+            self._save()
 
     def delete(self, session: str) -> None:
         """Gone with its files. The memory's copy of the talk stays: forgetting
         is a separate act with its own door."""
-        del self._index["items"][session]
-        shutil.rmtree(self.root / session, ignore_errors=True)
-        if self._index["active"] == session:
-            rest = [s for s in self.listed() if not s.get("archived")] or self.listed()
-            self._index["active"] = rest[0]["id"] if rest else ""
-        self._save()
+        with self._lock:
+            del self._index["items"][session]
+            self._counts.pop(session, None)
+            shutil.rmtree(self.root / session, ignore_errors=True)
+            if self._index["active"] == session:
+                listed = self._listed_locked()
+                rest = [s for s in listed if not s.get("archived")] or listed
+                self._index["active"] = rest[0]["id"] if rest else ""
+            self._save()
 
-    def listed(self) -> list[dict]:
+    def _listed_locked(self) -> list[dict]:
         return sorted(self._index["items"].values(),
                       key=lambda s: (not bool(s.get("pinned")), -s["updated"]))
+
+    def listed(self) -> list[dict]:
+        with self._lock:
+            return self._listed_locked()
 
     def add(self, session: str, role: str, text: str, files: list[dict] | None = None,
             unread: bool = False, *, kind: str = "text", html: str = "",
@@ -134,38 +165,44 @@ class Sessions:
             trace: list[dict] | None = None) -> dict:
         """One message, appended. The id is its place among messages, so a
         patch row never moves the ones after it."""
-        item = self._index["items"].get(session)
-        if item is None:
-            return {}
-        words = text.split(ATTACHED, 1)[0]
-        message = {
-            "id": f"{session}/{len(self.read(session))}", "session_id": session,
-            "role": role, "at": at if at is not None else time.time(),
-            "kind": kind, "text": words, "width": width, "status": status,
-            "files": files or [],
-        }
-        if channel:
-            message["channel"] = channel
-        if thinking:
-            message["thinking"] = thinking
-        if steps:
-            message["steps"] = steps
-        if trace:
-            message["trace"] = trace
-        if html:
-            message["html"] = html
-        if artifact:
-            message["artifact"] = artifact
-        with self._log(session).open("a", encoding="utf-8") as log:
-            log.write(json.dumps(message, ensure_ascii=False) + "\n")
-        item["updated"] = message["at"]
-        if kind == "text":
-            item["turns"] += 1
-        if not item["title"] and role == "user":
-            item["title"] = " ".join(words.split())[:TITLE_CHARS]
-        if unread:
-            item["unread"] += 1
-        self._save()
+        with self._lock:
+            item = self._index["items"].get(session)
+            if item is None:
+                return {}
+            words = text.split(ATTACHED, 1)[0]
+            count = self._counts.get(session)
+            if count is None:
+                count = len(self._read_messages(session))
+                self._counts[session] = count
+            message = {
+                "id": f"{session}/{count}", "session_id": session,
+                "role": role, "at": at if at is not None else time.time(),
+                "kind": kind, "text": words, "width": width, "status": status,
+                "files": files or [],
+            }
+            if channel:
+                message["channel"] = channel
+            if thinking:
+                message["thinking"] = thinking
+            if steps:
+                message["steps"] = steps
+            if trace:
+                message["trace"] = trace
+            if html:
+                message["html"] = html
+            if artifact:
+                message["artifact"] = artifact
+            with self._log(session).open("a", encoding="utf-8") as log:
+                log.write(json.dumps(message, ensure_ascii=False) + "\n")
+            self._counts[session] = count + 1
+            item["updated"] = message["at"]
+            if kind == "text":
+                item["turns"] += 1
+            if not item["title"] and role == "user":
+                item["title"] = " ".join(words.split())[:TITLE_CHARS]
+            if unread:
+                item["unread"] += 1
+            self._save()
         self._announce("add", session_id=session, message=message)
         return message
 
@@ -177,9 +214,7 @@ class Sessions:
         except Exception:
             logger.exception("the message event failed")
 
-    def read(self, session: str) -> list[dict]:
-        """The messages, patches folded in. Old rows get their id, kind and
-        width here, at read time, so nothing has to be migrated."""
+    def _read_messages(self, session: str) -> list[dict]:
         try:
             lines = self._log(session).read_text(encoding="utf-8").splitlines()
         except OSError:
@@ -220,6 +255,15 @@ class Sessions:
             by_id[message["id"]] = message
         return messages
 
+    def read(self, session: str) -> list[dict]:
+        """The messages, patches folded in. Old rows get their id, kind and
+        width here, at read time, so nothing has to be migrated."""
+        with self._lock:
+            messages = self._read_messages(session)
+            if session in self._index["items"]:
+                self._counts[session] = len(messages)
+            return messages
+
     def message(self, session: str, n: int) -> dict | None:
         messages = self.read(session)
         return messages[n] if 0 <= n < len(messages) else None
@@ -227,17 +271,17 @@ class Sessions:
     def patch(self, session: str, n: int, **fields: object) -> dict | None:
         """A later line that changes one message; the log itself is never
         rewritten."""
-        target = self.message(session, n)
-        if target is None:
-            return None
         patch = {k: v for k, v in fields.items()
                  if k in ("text", "html", "artifact", "width", "status")}
-        if not patch:
-            return target
-        row = {"patch": patch, "for": target["id"], "at": time.time()}
-        with self._log(session).open("a", encoding="utf-8") as log:
-            log.write(json.dumps(row, ensure_ascii=False) + "\n")
-        target.update(patch)
+        with self._lock:
+            messages = self._read_messages(session)
+            target = messages[n] if 0 <= n < len(messages) else None
+            if target is None or not patch:
+                return target
+            row = {"patch": patch, "for": target["id"], "at": time.time()}
+            with self._log(session).open("a", encoding="utf-8") as log:
+                log.write(json.dumps(row, ensure_ascii=False) + "\n")
+            target.update(patch)
         self._announce("patch", session_id=session, id=target["id"], patch=patch)
         return target
 

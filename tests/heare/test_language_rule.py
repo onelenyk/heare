@@ -36,7 +36,6 @@ PLACE = re.compile(r"\{(\w+)\}")
 MAY_SPEAK = {
     # Understanding the person: a dictionary per language, never a translation.
     "heare/heare/reactive/agent/language/uk.py": "words of the person's language",
-    "heare/heare/reactive/agent/language/promises.py": "how the person's language promises",
     "heare/heare/memory/when.py": "dates as the person says them",
     "heare/heare/memory/fts.py": "how the person's words decline, for search",
     "heare-voice/heare/channels/voice/hallucinations.py": "what the recogniser makes up in that language",
@@ -47,7 +46,6 @@ MAY_SPEAK = {
     "heare/heare/reactive/agent/prompt/persona.py": "the default name, a word the person says",
     # Examples of the owner's words and of the answer in their language.
     "heare/heare/reactive/agent/judge.py": "examples of the owner's words",
-    "heare/heare/memory/review.py": "examples of the owner's words",
     # Data, as it is.
     "heare/heare/memory/persist.py": "the mark old rows still carry",
     # Not yet: the recall answer is built with when.py's Ukrainian dates.

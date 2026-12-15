@@ -265,3 +265,69 @@ async def test_identical_calls_keep_their_own_results(tmp_path):
     trace = sessions.read(session)[0]["trace"]
     assert [(item["result"], item["ms"]) for item in trace] == [
         ("first", 1.0), ("second", 2.0)]
+
+
+def test_add_tracks_message_count_without_rereading_log(tmp_path, monkeypatch):
+    sessions = Sessions(tmp_path)
+    session = sessions.new()
+    reads = 0
+    real_read = sessions._read_messages
+
+    def counting_read(sid: str) -> list[dict]:
+        nonlocal reads
+        reads += 1
+        return real_read(sid)
+
+    monkeypatch.setattr(sessions, "_read_messages", counting_read)
+
+    for i in range(20):
+        msg = sessions.add(session, "user", f"msg {i}")
+        assert msg["id"] == f"{session}/{i}"
+    assert reads == 1
+
+    # Patching does not shift the next message id.
+    sessions.patch(session, 0, text="patched 0")
+    after_patch = sessions.add(session, "assistant", "msg 20")
+    assert after_patch["id"] == f"{session}/20"
+
+    # After a restart, the count is populated lazily once and subsequent adds are O(1).
+    restarted = Sessions(tmp_path)
+    restarted_reads = 0
+    real_restarted_read = restarted._read_messages
+
+    def counting_restarted_read(sid: str) -> list[dict]:
+        nonlocal restarted_reads
+        restarted_reads += 1
+        return real_restarted_read(sid)
+
+    monkeypatch.setattr(restarted, "_read_messages", counting_restarted_read)
+    for i in range(21, 25):
+        msg = restarted.add(session, "user", f"msg {i}")
+        assert msg["id"] == f"{session}/{i}"
+    assert restarted_reads == 1
+    rows = restarted.read(session)
+    assert len(rows) == 25 and rows[0]["text"] == "patched 0"
+
+
+def test_concurrent_add_and_save_stay_consistent(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    sessions = Sessions(tmp_path)
+    session = sessions.new()
+
+    def worker(i: int) -> str:
+        msg = sessions.add(session, "user", f"hello {i}")
+        if i % 5 == 0:
+            sessions.rename(session, f"title {i}")
+        return msg["id"]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        ids = list(pool.map(worker, range(40)))
+
+    assert sorted(ids) == sorted(f"{session}/{i}" for i in range(40))
+    rows = sessions.read(session)
+    assert [row["id"] for row in rows] == [f"{session}/{i}" for i in range(40)]
+    assert sessions.listed()[0]["turns"] == 40
+    # Atomic temp files should never be left behind.
+    assert list(tmp_path.glob(".index.*")) == []
+    assert json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))["items"][session]["turns"] == 40

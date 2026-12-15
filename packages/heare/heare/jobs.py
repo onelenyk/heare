@@ -7,6 +7,7 @@ import contextlib
 import logging
 import os
 import re
+import signal
 import tempfile
 import time
 import uuid
@@ -278,13 +279,23 @@ class JobStore:
             return
         import json
 
-        raw = self.path.read_text(encoding="utf-8").strip()
-        if not raw:
-            return
-        items = json.loads(raw)
-        for item in items:
-            job = Job.from_dict(item)
-            self._jobs[job.id] = job
+        try:
+            raw = self.path.read_text(encoding="utf-8").strip()
+            if not raw:
+                return
+            items = json.loads(raw)
+            if not isinstance(items, list):
+                raise ValueError("jobs.json root must be a list")
+            loaded: dict[str, Job] = {}
+            for item in items:
+                if not isinstance(item, dict):
+                    raise ValueError("job entry must be an object")
+                job = Job.from_dict(item)
+                loaded[job.id] = job
+            self._jobs = loaded
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            logger.warning("Failed to load %s (%s); starting with empty job store", self.path, exc)
+            self._jobs = {}
 
     def save(self) -> None:
         import json
@@ -348,9 +359,14 @@ class JobStore:
             )
         if job.id in self._jobs:
             raise ValueError(f"Job '{job.id}' already exists")
+        if job.deliver not in ("silent", "chat", "voice"):
+            raise ValueError(f"Invalid deliver mode '{job.deliver}'")
         parse_schedule(job.schedule, now=self._now())
         if job.enabled and job.next_run_at is None:
-            job.next_run_at = compute_next_run(job.schedule, after=self._now())
+            nxt = compute_next_run(job.schedule, after=self._now())
+            if nxt is None:
+                raise ValueError("Schedule time is in the past")
+            job.next_run_at = nxt
         self._jobs[job.id] = job
         self.save()
         return job
@@ -363,18 +379,38 @@ class JobStore:
             "name", "schedule", "prompt", "skills", "script",
             "no_agent", "deliver", "toolset", "repeat_left", "enabled",
         }
-        for key, value in fields.items():
+        for key in fields:
             if key not in allowed:
                 raise ValueError(f"Cannot update field '{key}'")
+        if "deliver" in fields and str(fields["deliver"]) not in ("silent", "chat", "voice"):
+            raise ValueError(f"Invalid deliver mode '{fields['deliver']}'")
+
+        now_ts = self._now()
+        new_schedule = str(fields["schedule"]) if "schedule" in fields else job.schedule
+        if "schedule" in fields:
+            parse_schedule(new_schedule, now=now_ts)
+        new_enabled = bool(fields["enabled"]) if "enabled" in fields else job.enabled
+        need_recompute = (
+            ("schedule" in fields and new_enabled)
+            or (fields.get("enabled") is True and (not job.enabled or job.next_run_at is None))
+        )
+        new_next: float | None = job.next_run_at
+        if need_recompute:
+            new_next = compute_next_run(new_schedule, after=now_ts)
+            if new_next is None:
+                raise ValueError("Schedule time is in the past")
+
+        for key, value in fields.items():
             if key == "schedule":
-                parse_schedule(str(value), now=self._now())
-                setattr(job, key, str(value))
-                if job.enabled:
-                    job.next_run_at = compute_next_run(job.schedule, after=self._now())
+                job.schedule = str(value)
             elif key == "skills":
                 job.skills = [str(s) for s in (value or [])]
+            elif key == "enabled":
+                job.enabled = bool(value)
             else:
                 setattr(job, key, value)
+        if need_recompute:
+            job.next_run_at = new_next
         self.save()
         return job
 
@@ -390,8 +426,11 @@ class JobStore:
         job = self._jobs.get(job_id)
         if job is None:
             return None
+        nxt = compute_next_run(job.schedule, after=self._now())
+        if nxt is None:
+            raise ValueError("Schedule time is in the past")
         job.enabled = True
-        job.next_run_at = compute_next_run(job.schedule, after=self._now())
+        job.next_run_at = nxt
         self.save()
         return job
 
@@ -457,18 +496,22 @@ class JobScheduler:
         self._interval = interval
         self._script_timeout = script_timeout
         self._task: asyncio.Task[None] | None = None
+        self._running: set[str] = set()
 
     async def _run_script(self, script: str) -> tuple[int, str, str]:
         proc = await asyncio.create_subprocess_shell(
             script,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
         )
         try:
             stdout_b, stderr_b = await asyncio.wait_for(
                 proc.communicate(), timeout=self._script_timeout
             )
         except TimeoutError:
+            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                os.killpg(proc.pid, signal.SIGKILL)
             with contextlib.suppress(ProcessLookupError):
                 proc.kill()
             await proc.wait()
@@ -498,74 +541,85 @@ class JobScheduler:
         job = self.store.get(job_id)
         if job is None:
             return None
-
-        output = ""
-        has_script = bool(job.script.strip())
+        if job_id in self._running:
+            return job
+        self._running.add(job_id)
         try:
-            if job.no_agent:
-                if has_script:
+            output = ""
+            has_script = bool(job.script.strip())
+            try:
+                if job.no_agent:
+                    if has_script:
+                        rc, stdout, stderr = await self._run_script(job.script)
+                        if rc != 0:
+                            job.last_status = "error"
+                            job.last_error = stderr.strip() or f"exit {rc}"
+                        else:
+                            output = stdout.strip()
+                            job.last_status = "ok"
+                            job.last_error = ""
+                    else:
+                        output = job.prompt
+                        job.last_status = "ok"
+                        job.last_error = ""
+                elif has_script:
                     rc, stdout, stderr = await self._run_script(job.script)
                     if rc != 0:
                         job.last_status = "error"
-                        job.last_error = stderr.strip() or f"exit {rc}"
+                        job.last_error = (stderr.strip() or f"exit {rc}")[:300]
+                    elif not stdout.strip():
+                        job.last_status = "skipped"
+                        job.last_error = ""
                     else:
-                        output = stdout.strip()
+                        if self._run_agent is None:
+                            raise RuntimeError("No agent runner configured")
+                        full_prompt = self._build_agent_prompt(job, stdout.strip())
+                        output = await self._run_agent(full_prompt, toolset=job.toolset)
                         job.last_status = "ok"
                         job.last_error = ""
                 else:
-                    output = job.prompt
-                    job.last_status = "ok"
-                    job.last_error = ""
-            elif has_script:
-                rc, stdout, _stderr = await self._run_script(job.script)
-                if rc != 0 or not stdout.strip():
-                    job.last_status = "skipped"
-                    job.last_error = ""
-                else:
                     if self._run_agent is None:
                         raise RuntimeError("No agent runner configured")
-                    full_prompt = self._build_agent_prompt(job, stdout.strip())
+                    full_prompt = self._build_agent_prompt(job)
                     output = await self._run_agent(full_prompt, toolset=job.toolset)
                     job.last_status = "ok"
                     job.last_error = ""
+            except TimeoutError:
+                job.last_status = "error"
+                job.last_error = f"script timed out after {self._script_timeout}s"
+            except Exception as exc:  # noqa: BLE001
+                job.last_status = "error"
+                job.last_error = str(exc)
+
+            if job.last_status == "ok":
+                await self._maybe_deliver(job, output)
+
+            now_ts = self._now()
+            job.last_run_at = now_ts
+            if job.repeat_left is not None:
+                job.repeat_left = max(0, job.repeat_left - 1)
+                if job.repeat_left == 0:
+                    job.enabled = False
+            if job.enabled:
+                job.next_run_at = compute_next_run(job.schedule, after=now_ts)
+                if job.next_run_at is None:
+                    job.enabled = False
             else:
-                if self._run_agent is None:
-                    raise RuntimeError("No agent runner configured")
-                full_prompt = self._build_agent_prompt(job)
-                output = await self._run_agent(full_prompt, toolset=job.toolset)
-                job.last_status = "ok"
-                job.last_error = ""
-        except TimeoutError:
-            job.last_status = "error"
-            job.last_error = f"script timed out after {self._script_timeout}s"
-        except Exception as exc:  # noqa: BLE001
-            job.last_status = "error"
-            job.last_error = str(exc)
-
-        if job.last_status == "ok":
-            await self._maybe_deliver(job, output)
-
-        now_ts = self._now()
-        job.last_run_at = now_ts
-        if job.repeat_left is not None:
-            job.repeat_left = max(0, job.repeat_left - 1)
-            if job.repeat_left == 0:
-                job.enabled = False
-        if job.enabled:
-            job.next_run_at = compute_next_run(job.schedule, after=now_ts)
-            if job.next_run_at is None:
-                job.enabled = False
-        else:
-            job.next_run_at = None
-        self.store.save()
-        return job
+                job.next_run_at = None
+            self.store.save()
+            return job
+        finally:
+            self._running.discard(job_id)
 
     async def tick(self) -> list[str]:
         now_ts = self._now()
         due = [
             job.id
             for job in self.store.list()
-            if job.enabled and job.next_run_at is not None and job.next_run_at <= now_ts
+            if job.enabled
+            and job.next_run_at is not None
+            and job.next_run_at <= now_ts
+            and job.id not in self._running
         ]
         for job_id in due:
             await self.run_job(job_id)

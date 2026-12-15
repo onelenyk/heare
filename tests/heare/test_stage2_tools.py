@@ -235,29 +235,6 @@ def test_nudge_tracker_cooldown_session_cap_and_suppression():
 
 
 @pytest.mark.asyncio
-async def test_review_does_not_overwrite_user_said_fact(tmp_path: Path):
-    from heare.memory import review
-
-    facts = SQLiteFacts(tmp_path / "heare.db")
-    facts.upsert_entry(subject="owner", predicate="preference", value="Matcha", trusted=True)
-
-    class _FakeModel:
-        async def reply(self, messages, verbs):
-            yield {
-                "type": "delta",
-                "text": '[{"predicate": "prefers", "value": "Coffee", "text": "Owner prefers Coffee", "confidence": 0.6}]',
-            }
-
-    journal = Journal(tmp_path / "events")
-    journal.append("heard", {"text": "може каву"}, source="voice", trust="user_said")
-    report = await review._learn(facts, _FakeModel(), ["може каву"], moment=100.0)
-    assert report.error is None
-    cur = facts.current(subject="owner", predicate="prefers")
-    assert [f.value for f in cur] == ["Matcha", "Coffee"] or [f.value for f in cur] == ["Coffee", "Matcha"]
-    assert any(f.value == "Matcha" for f in cur)
-
-
-@pytest.mark.asyncio
 async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
     from heare.core.state import State
     from heare.reactive.tools import web

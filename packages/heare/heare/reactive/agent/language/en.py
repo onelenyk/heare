@@ -271,6 +271,4 @@ __all__ = [
     "open_loop",
 ]
 
-from heare.reactive.agent.language.promises_en import claims_done, promises_work  # noqa: E402
-
-__all__ += ["claims_done", "promises_work", "tokens"]
+__all__ += ["tokens"]

@@ -17,6 +17,7 @@ import inspect
 import logging
 import re
 import sys
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -383,21 +384,35 @@ class Brain:
 
         async def _run_job_agent(prompt: str, toolset: str = "research") -> str:
             from heare.reactive.agent.loop import AgentLoop
+            from heare.reactive.tools import skills as skills_tool
 
-            whitelist: frozenset[str] | None = None
-            if toolset == "review":
-                whitelist = frozenset({"memory", "skills", "session_search"})
+            is_review = toolset == "review"
+            whitelist: frozenset[str] | None = (
+                frozenset({"memory", "skills", "session_search"}) if is_review else None
+            )
+            effective_toolset = "all" if is_review else toolset
             loop = AgentLoop(
                 self.settings,
                 tools=toolbox.view(whitelist=whitelist),
+                approval_gate=None if is_review else self._child_gate,
                 max_work_steps=16,
             )
-            res = await loop.run(
-                system_prompt="You are running a scheduled background job. Be concise.",
-                messages=[{"role": "user", "content": prompt}],
-                toolset=toolset if toolset != "review" else "research",
-            )
-            return str(res.text or "").strip()
+            ctx_mgr = skills_tool.background_review_context() if is_review else nullcontext()
+            raw_messages = [
+                {
+                    "role": "system",
+                    "content": "You are running a scheduled background job. Be concise.",
+                },
+                {"role": "user", "content": prompt},
+            ]
+            with ctx_mgr:
+                return await loop.complete(
+                    raw_messages,
+                    thread_id=f"job:{toolset}",
+                    session_id=f"job:{toolset}",
+                    toolset=effective_toolset,
+                    is_background=True,
+                )
 
         async def _deliver_job(job: Job, text: str) -> None:
             spoken = _plain_speech(text)

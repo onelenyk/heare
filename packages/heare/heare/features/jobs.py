@@ -25,7 +25,7 @@ def _serialize(job: object) -> dict[str, object]:
         "schedule": str(_field(job, "schedule", "") or ""),
         "deliver": _field(job, "deliver", "") or "",
         "no_agent": bool(_field(job, "no_agent", False)),
-        "has_script": bool(_field(job, "has_script", False)),
+        "has_script": bool(_field(job, "script", "") or _field(job, "has_script", False)),
         "enabled": bool(_field(job, "enabled", True)),
         "next_run_at": _field(job, "next_run_at"),
         "last_run_at": _field(job, "last_run_at"),

@@ -12,7 +12,7 @@ from datetime import datetime
 import pytest
 
 from heare.core import i18n
-from heare.memory import review, search
+from heare.memory import search
 from heare.memory.fts import _sanitize_fts_query
 from heare.memory.persist import SpinePersistence
 from heare.memory.search import Fragment
@@ -247,8 +247,3 @@ def test_ukrainian_dates_are_still_ukrainian() -> None:
     i18n.choose(lambda: "uk")
     assert days(when("вчора")) == ("2026-08-20", "2026-08-21")
     assert said_when(datetime(2026, 8, 20, 9, 0).timestamp(), now=NOW) == "вчора"
-
-
-def test_the_review_prompt_speaks_english() -> None:
-    assert "Grusha is my cat" in review._SYSTEM
-    assert not any("\u0400" <= char <= "\u04ff" for char in review._SYSTEM)
