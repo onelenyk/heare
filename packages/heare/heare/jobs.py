@@ -268,9 +268,16 @@ def compute_next_run(expr: str, after: float | None = None) -> float | None:
 class JobStore:
     """Atomic JSON-backed store of ``Job`` definitions and run state."""
 
-    def __init__(self, path: Path, *, now: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        now: Callable[[], float] = time.time,
+        on_change: Callable[[], None] | None = None,
+    ) -> None:
         self.path = Path(path)
         self._now = now
+        self._on_change = on_change
         self._jobs: dict[str, Job] = {}
         self._load()
 
@@ -319,6 +326,8 @@ class JobStore:
             with contextlib.suppress(OSError):
                 os.unlink(tmp_name)
             raise
+        if self._on_change is not None:
+            self._on_change()
 
     def list(self) -> list[Job]:
         return list(self._jobs.values())

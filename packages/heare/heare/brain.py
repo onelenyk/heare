@@ -170,7 +170,14 @@ class Brain:
         names = persona.names(self.settings.identity_file)
         self.journal = Journal(self.settings.events_dir)
         self.facts = SQLiteFacts(self.settings.db_path)
-        self._job_store = JobStore(Path(self.settings.memory_dir).parent / "jobs.json")
+        self._job_store = JobStore(
+            Path(self.settings.memory_dir).parent / "jobs.json",
+            on_change=lambda: (
+                self.core.state.emit("feature", id="jobs", state="changed")
+                if hasattr(self, "core")
+                else None
+            ),
+        )
         self.memory = Book(
             self.settings.db_path, names=sorted(names),
             profile_dir=self.settings.memory_dir, journal=self.journal,
