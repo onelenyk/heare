@@ -380,11 +380,9 @@ body.compact-work .worklog-body { gap:2px; }
 .msg.me .pinbtn { margin-left:4px; }
 .msg .content { min-width:0; }
 .msg.it > .content {
-  background:color-mix(in srgb, var(--card) 72%, transparent);
-  border:1px solid var(--line);
-  border-left:2px solid color-mix(in srgb, var(--accent) 48%, var(--line));
-  border-radius:4px 14px 14px 14px;
-  padding:12px 15px;
+  background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 72%);
+  border-radius:12px;
+  padding:10px 14px;
   max-width:100%;
 }
 .msg.me .content { display:flex; flex-direction:column; align-items:flex-end; max-width:100%; width:100%; }
@@ -1242,7 +1240,7 @@ body.selecting .msg.selected.me .bubble { box-shadow:0 0 0 2px #fff, 0 0 0 4px v
   #pin-dock { width:calc(100% - 16px); margin-top:8px; }
   #flow { padding-inline:14px; gap:22px; }
   .msg.me { max-width:88%; }
-  .msg.it > .content { padding:10px 12px; }
+  .msg.it > .content { padding:8px 11px; }
   .msg-edit-wrap { width:100%; }
   .msg-edit-box { min-width:0; font-size:16px; }
   .select-bar { padding:7px 10px; gap:6px; }
