@@ -150,21 +150,48 @@ _SPACES = re.compile(r"\s+")
 # it is Whisper gluing a phrase together («Будьласка,бро.» — 45 rows).
 _GLUED_MIN_CHARS = 14
 
+# Whisper's no-speech probability on real short phrases is near zero
+# (0.00-0.25); its invented «Дякую» on audio tails sits at 0.34-0.88.
+# Courtesy is kept only when the recogniser itself is sure there was speech.
+_COURTESY_MAX_NO_SPEECH = 0.30
+
 
 def _normalise(text: str) -> str:
     """Lowercase, strip decoration and punctuation, collapse spaces."""
     out = unicodedata.normalize("NFKC", text).lower()
     out = _SPACES.sub(" ", out).strip()
-    out = _PUNCT_EDGES.sub("", out)
-    return _SPACES.sub(" ", out).strip()
+    words = [_PUNCT_EDGES.sub("", w) for w in out.split(" ")]
+    return " ".join(w for w in words if w)
 
 
-def is_junk(text: str, *, agent_spoke_recently: bool = False) -> bool:
+def _collapsed(norm: str) -> str:
+    """Collapse repeated words: «дякую дякую дякую» -> «дякую»."""
+    words: list[str] = []
+    for word in norm.split():
+        if not words or words[-1] != word:
+            words.append(word)
+    return " ".join(words)
+
+
+def _is_courtesy(norm: str) -> bool:
+    return norm in _COURTESY or _collapsed(norm) in _COURTESY
+
+
+def is_junk(
+    text: str,
+    *,
+    agent_spoke_recently: bool = False,
+    no_speech: float | None = None,
+    assistant_speaking: bool = False,
+) -> bool:
     """True when this transcript should never have been a turn.
 
     ``agent_spoke_recently`` keeps courtesy replies alive: «дякую» right
     after an answer is a person being polite, the same word into silence
-    is Whisper filling a gap.
+    is Whisper filling a gap. The exception is narrow on purpose: a
+    courtesy while the assistant is still sounding, or one Whisper itself
+    doubts (high ``no_speech``), is the recogniser inventing a reply over
+    the speaker's own audio, not the person thanking.
     """
     raw = (text or "").strip()
     if not raw:
@@ -187,8 +214,11 @@ def is_junk(text: str, *, agent_spoke_recently: bool = False) -> bool:
     ):
         return True
 
-    if not agent_spoke_recently and norm in _COURTESY:
-        return True
+    if _is_courtesy(norm):
+        if not agent_spoke_recently or assistant_speaking:
+            return True
+        if no_speech is not None and no_speech > _COURTESY_MAX_NO_SPEECH:
+            return True
 
     return False
 

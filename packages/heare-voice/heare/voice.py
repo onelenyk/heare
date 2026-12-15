@@ -320,6 +320,8 @@ class _Speaker:
             self._voice.pause()
         elif kind == "voice_resumed":
             self._voice.resume()
+        elif kind == "voice_continued":
+            self._voice.continue_speaking()
         elif kind == "voice_stopped":
             self._voice.stop()
             self._end()
@@ -479,6 +481,10 @@ def main() -> int:
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
     logs.setup(args.verbose)
+    # Speech timing is the one thing worth keeping in the voice log even
+    # without -v: a stutter or a late start leaves its trace here.
+    for name in ("heare.voice", "heare.mouth", "heare.channels.voice"):
+        logging.getLogger(name).setLevel(logging.INFO)
     layout.settle()
     try:
         return asyncio.run(run())

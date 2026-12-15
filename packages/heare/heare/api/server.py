@@ -318,6 +318,11 @@ class VoiceOut:
     def resume(self) -> None:
         self._core.state.emit("voice_resumed", channel=self.name)
 
+    def continue_speaking(self) -> None:
+        """Carry on from the exact pause point, without replaying the
+        sentence — for a cough or room noise that interrupted nothing."""
+        self._core.state.emit("voice_continued", channel=self.name)
+
     def stop(self) -> None:
         self._stop = True
         self._core.state.emit("voice_stopped", channel=self.name)

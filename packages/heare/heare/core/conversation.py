@@ -294,7 +294,7 @@ class Core:
 
     def _nothing(self, channel: str) -> None:
         self._hearing.discard(channel)
-        self._resume()
+        self._resume(replay=False)
         self._refresh()
         self._wake.set()
 
@@ -309,7 +309,9 @@ class Core:
         else:
             verdict = self.words.decide(text, speech_ms=speech_ms)
         if verdict == "resume":
-            self._resume()
+            # A real backchannel replays the cut sentence; empty noise
+            # continues where the audio stopped instead of repeating a word.
+            self._resume(replay=bool((text or "").strip()))
             self._refresh()
             return False
         held, self._hold = self._hold, None
@@ -319,9 +321,14 @@ class Core:
             asyncio.create_task(self.stop_all())
         return True
 
-    def _resume(self) -> None:
+    def _resume(self, *, replay: bool = True) -> None:
         hold, self._hold = self._hold, None
         for output in hold or ():
+            if not replay:
+                keep_going = getattr(output, "continue_speaking", None)
+                if callable(keep_going):
+                    keep_going()
+                    continue
             output.resume()
 
     def _is_output_speaking(self, out: Output) -> bool:

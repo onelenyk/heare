@@ -39,6 +39,8 @@ async def sentences(
     *,
     min_chars: int = 3,
     max_buffer: int = 400,
+    first_clause_chars: int = 28,
+    first_max_chars: int = 90,
 ) -> AsyncIterator[str]:
     """Groups streamed text deltas into whole sentences for TTS.
 
@@ -51,9 +53,15 @@ async def sentences(
     shorter than min_chars are merged into the next piece instead of
     being yielded alone (a lone "Ok." shorter than min_chars is still
     yielded at end of stream).
+
+    The first piece starts earlier than a full sentence: a clause boundary
+    (comma, semicolon, colon, dash) after first_clause_chars, or a space
+    flush past first_max_chars, lets synthesis begin while the rest is
+    still streaming. Later pieces follow whole sentences.
     """
     buffer: str = ""
     pending: str = ""
+    first: bool = True
 
     async for delta in deltas:
         buffer += delta
@@ -72,10 +80,23 @@ async def sentences(
                 if pending.strip():
                     yield pending.strip()
                     pending = ""
+                    first = False
                 continue
 
             # Priority 2: Find sentence boundary
             sent_boundary: int = _find_sentence_boundary(buffer)
+            if first:
+                clause_boundary: int = _find_clause_boundary(buffer, first_clause_chars)
+                if clause_boundary >= 0 and (sent_boundary < 0 or clause_boundary < sent_boundary):
+                    part = buffer[:clause_boundary]
+                    buffer = buffer[clause_boundary:]
+                    if part.strip():
+                        pending += part
+                    if pending.strip():
+                        yield pending.strip()
+                        pending = ""
+                        first = False
+                    continue
             if sent_boundary >= 0:
                 sent: str = buffer[:sent_boundary]
                 buffer = buffer[sent_boundary:]
@@ -86,10 +107,12 @@ async def sentences(
                     if len(stripped) >= min_chars:
                         yield stripped
                         pending = ""
+                        first = False
                 continue
 
             # Priority 3: Check buffer overflow
-            if len(buffer) > max_buffer:
+            limit: int = first_max_chars if first else max_buffer
+            if len(buffer) > limit:
                 last_space: int = buffer.rfind(" ")
                 if last_space > 0:
                     part = buffer[:last_space]
@@ -101,8 +124,9 @@ async def sentences(
                         if len(stripped) >= min_chars:
                             yield stripped
                             pending = ""
+                            first = False
                     continue
-                else:
+                if len(buffer) > max_buffer:
                     # Buffer is very long with no spaces; force flush
                     pending += buffer
                     buffer = ""
@@ -110,6 +134,7 @@ async def sentences(
                     if len(stripped) >= min_chars:
                         yield stripped
                         pending = ""
+                    first = False
                     break
 
             # Can't make more progress right now
@@ -121,6 +146,26 @@ async def sentences(
 
     if pending.strip():
         yield pending.strip()
+
+
+def _find_clause_boundary(text: str, min_chars: int) -> int:
+    """Return index after the first clause mark with enough words before it.
+
+    A clause ends at , ; : — – when followed by whitespace; the whitespace
+    must already be in the buffer so "0,05" split across deltas never breaks.
+    The piece before it must already be at least *min_chars* long so a short
+    "Так," or "Ну," is not spoken as its own sentence.
+    """
+    for i, ch in enumerate(text):
+        if ch not in ",;:—–":
+            continue
+        j: int = i + 1
+        while j < len(text) and text[j] in ",;:—–":
+            j += 1
+        if j < len(text) and text[j].isspace():
+            if i + 1 >= min_chars:
+                return j
+    return -1
 
 
 def _find_sentence_boundary(text: str) -> int:

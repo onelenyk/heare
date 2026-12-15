@@ -94,6 +94,9 @@ class Voice:
         self._vad_threshold_db = float(_or(settings, "spine_vad_threshold_db", -48.0))
         self.vad = EnergyVAD(
             threshold_db=self._vad_threshold_db,
+            # Shorter than a spoken word is noise or the speaker's echo;
+            # pausing a reply for it only made the first word repeat.
+            start_ms=MIN_SPEECH_MS,
             stop_ms=int(_or(settings, "spine_vad_stop_ms", 600)),
         )
         hold = float(_or(settings, "spine_turn_hold_seconds", 0.8))
@@ -316,7 +319,13 @@ class Voice:
         self._no_key_said = False
         text = (result.text or "").strip()
         recently = time.time() - self._spoke_at < COURTESY_WINDOW_S
-        junk = is_junk(text, agent_spoke_recently=recently)
+        speaking = self.speaking or bool(getattr(self.device, "playing", False))
+        junk = is_junk(
+            text,
+            agent_spoke_recently=recently,
+            no_speech=result.no_speech,
+            assistant_speaking=speaking,
+        )
         self._keep(pcm, {**about, "text": text, "detected": result.language,
                          "no_speech": result.no_speech, "logprob": result.logprob,
                          "dropped": "invented" if junk else None})
@@ -429,6 +438,9 @@ class Voice:
 
     def resume(self) -> None:
         self.mouth.resume_all()
+
+    def continue_speaking(self) -> None:
+        self.mouth.continue_all()
 
     def stop(self) -> None:
         self.mouth.stop_all("barged")

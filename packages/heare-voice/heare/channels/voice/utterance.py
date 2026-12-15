@@ -25,13 +25,45 @@ are the loop's business and stay in ``loop._speak``.
 """
 from __future__ import annotations
 
+import array
 import asyncio
 import logging
+import sys
+import time
 from typing import Any, AsyncIterator, Callable
 
 logger = logging.getLogger("heare.mouth")
 
 Synthesise = Callable[[str], AsyncIterator[bytes]]
+
+# edge-tts puts ~0.2 s of silence before and ~0.9 s after every sentence.
+# Sending that to the speaker between pieces made separate clauses sound
+# like stutters; trim the edges and put one short natural pause between
+# sentences instead.
+_SILENCE_LEVEL = 300  # |int16| below this is treated as silence (~-40 dBFS)
+_SAMPLE_RATE = 24000
+_SAMPLE_BYTES = 2
+_GAP_S = 0.12
+_GAP_BYTES = int(_SAMPLE_RATE * _SAMPLE_BYTES * _GAP_S)
+
+
+def _loud_bounds(data: bytes) -> tuple[int, int]:
+    """Return byte offsets of the first sample after leading silence and
+    just past the last loud sample, or (-1, -1) when all is silence."""
+    samples = array.array("h")
+    samples.frombytes(data)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    first = -1
+    last = -1
+    for i, sample in enumerate(samples):
+        if sample > _SILENCE_LEVEL or sample < -_SILENCE_LEVEL:
+            if first < 0:
+                first = i
+            last = i
+    if first < 0:
+        return -1, -1
+    return first * _SAMPLE_BYTES, (last + 1) * _SAMPLE_BYTES
 
 
 
@@ -57,6 +89,8 @@ class Utterance:
         # reports how much it dropped tells us how far playback got.
         self._sent = 0
         self._resume_from = 0
+        self._resume_at = 0
+        self._has_audio = False
         self._closed = False
         self._mute_mic = mute_mic
         if mute_mic:
@@ -87,13 +121,59 @@ class Utterance:
             return
         pcm = bytearray()
         self._sentences.append(pcm)
+        started = False
+        carry = b""
+        tail = bytearray()
+        emitted = 0
+        first_emit = True
+        need_gap = self._has_audio
+        t0 = time.monotonic()
+        first_chunk = None
+
+        def emit(data: bytes) -> None:
+            nonlocal emitted, first_emit
+            if not data:
+                return
+            if first_emit:
+                if need_gap:
+                    data = b"\x00" * _GAP_BYTES + data
+                first_emit = False
+                self._has_audio = True
+            pcm.extend(data)
+            emitted += len(data)
+            if not self.paused:
+                self._speaker.play(data)
+                self._sent += len(data)
+
         async for chunk in self._synthesise(sentence):
             if self.stopped:
                 break
-            pcm += chunk
-            if not self.paused:
-                self._speaker.play(chunk)
-                self._sent += len(chunk)
+            if first_chunk is None:
+                first_chunk = time.monotonic() - t0
+            data = carry + bytes(chunk)
+            if len(data) % _SAMPLE_BYTES:
+                carry = data[-1:]
+                data = data[:-1]
+            else:
+                carry = b""
+            if not data:
+                continue
+            if not started:
+                lead, end = _loud_bounds(data)
+                if lead < 0:
+                    continue
+                started = True
+                data = data[lead:]
+                end -= lead
+            else:
+                _, end = _loud_bounds(data)
+                if end < 0:
+                    tail.extend(data)
+                    continue
+            tail.extend(data[:end])
+            emit(bytes(tail))
+            tail = bytearray(data[end:])
+
         if not pcm and not self.stopped:
             # Synthesis ended with not one byte for a sentence that had
             # words: edge-tts's NoAudioReceived, a voice that cannot read
@@ -101,6 +181,11 @@ class Utterance:
             # as said; raising makes it the mouth failing, and the caller
             # already knows what to do with that.
             raise SilentSentence(sentence[:60])
+        logger.info(
+            "say %r: first %.2fs, synth %.2fs, audio %.2fs",
+            sentence[:60], first_chunk or 0.0, time.monotonic() - t0,
+            emitted / (_SAMPLE_RATE * _SAMPLE_BYTES),
+        )
 
     def _muted(self) -> bool:
         """The speaker's own mute — a quiet role's, or the dashboard's —
@@ -135,6 +220,7 @@ class Utterance:
         else:
             index = len(self._sentences)
         self._resume_from = index
+        self._resume_at = played
         self.paused = True
 
     def resume(self) -> None:
@@ -149,6 +235,31 @@ class Utterance:
             if sentence:
                 self._speaker.play(bytes(sentence))
                 self._sent += len(sentence)
+
+    def continue_speaking(self) -> None:
+        """Take the pause back without repeating anything: carry on from
+        the exact byte that had not left the speaker yet."""
+        if self.stopped or not self.paused:
+            return
+        self.paused = False
+        skip = self._resume_at
+        self._sent = 0
+        for sentence in self._sentences:
+            if not sentence:
+                continue
+            if skip >= len(sentence):
+                skip -= len(sentence)
+                self._sent += len(sentence)
+                continue
+            data = bytes(sentence[skip:])
+            skip = 0
+            if data:
+                self._speaker.play(data)
+                self._sent += len(data)
+            # `_sent` counts bytes handed to the speaker; the skipped
+            # prefix of this sentence was already heard and is not sent
+            # again, but subsequent chunks extend the sentence and play.
+            self._sent += len(sentence) - len(data)
 
     def stop(self, outcome: str = "barged") -> int:
         """End it. Returns the bytes that never reached the room."""
@@ -249,6 +360,10 @@ class Mouth:
     def resume_all(self) -> None:
         for utterance in list(self._live):
             utterance.resume()
+
+    def continue_all(self) -> None:
+        for utterance in list(self._live):
+            utterance.continue_speaking()
 
     def stop_all(self, outcome: str = "barged") -> int:
         """Stop every live utterance; returns the bytes dropped in total.
