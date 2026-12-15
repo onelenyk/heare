@@ -60,12 +60,13 @@ logger = logging.getLogger("heare.api.server")
 TIMELINE_KEY = web.AppKey("timeline", Timeline)
 PINS_KEY = web.AppKey("pins", PinStore)
 
-PAGE = Path(__file__).with_name("page.html")
-PAGE_CSS = PAGE.with_name("page.css")
-PAGE_JS = PAGE.with_name("page.js")
-UI_DIR = PAGE.with_name("ui").resolve()
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+PAGE = WEB_DIR / "page.html"
+PAGE_CSS = WEB_DIR / "page.css"
+PAGE_JS = WEB_DIR / "page.js"
+UI_DIR = (WEB_DIR / "ui").resolve()
 FEATURES_DIR = Path(__file__).resolve().parent.parent / "features"
-FONTS = Path(__file__).with_name("fonts")
+FONTS = WEB_DIR / "fonts"
 
 # How often a quiet stream is written to. A closed page is only noticed when
 # a write to it fails, so this is also how long it takes to show it left.

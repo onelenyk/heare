@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-API = Path(__file__).resolve().parents[2] / "packages/heare/heare/api"
+API = Path(__file__).resolve().parents[2] / "packages/heare/heare/web"
 MARKDOWN = API / "ui/markdown.js"
 
 

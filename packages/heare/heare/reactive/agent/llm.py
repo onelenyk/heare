@@ -15,7 +15,7 @@ from typing import Any, AsyncIterator
 
 import httpx
 
-from heare.tokens import Cleaner
+from heare.reactive.agent.tokens import Cleaner
 from heare.wire import routed
 
 logger = logging.getLogger("heare.reactive.agent.llm")

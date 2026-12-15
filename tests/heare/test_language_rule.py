@@ -95,9 +95,9 @@ def test_everything_allowed_to_speak_still_exists():
 # below are not translations: a language's own name, and an old line the
 # terminal still prints.
 PAGES = [
-    PACKAGES / "heare/heare/api/page.html",
-    PACKAGES / "heare/heare/api/page.js",
-    *sorted((PACKAGES / "heare/heare/api/ui").glob("*.js")),
+    PACKAGES / "heare/heare/web/page.html",
+    PACKAGES / "heare/heare/web/page.js",
+    *sorted((PACKAGES / "heare/heare/web/ui").glob("*.js")),
     *sorted((PACKAGES / "heare/heare/features").glob("*.js")),
     *sorted((ROOT / "apps/mac/Sources").rglob("*.swift")),
     *sorted(p for p in (ROOT / "apps/mobile").rglob("*.kt")

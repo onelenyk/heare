@@ -19,7 +19,7 @@ brain assembly → Features registry → door /api/features → page
   `heare.features`. Мозок передає готовий реєстр у `build(..., features=...)`, як уже передає `mind`.
 - Ядро про фічі не знає. `heare.core` лишається мовою розмови.
 - Фіча не малює HTML на сервері і не знає про DOM. За потреби вона може вказати
-  поруч із собою опційні `ui="<name>.js"` і `css="<name>.css"` (віддаються через `/features-ui/*`), які [`ui/features.js`](../../packages/heare/heare/api/ui/features.js) безпечно монтує в картку фічі (`mount` / `update` / `unmount`).
+  поруч із собою опційні `ui="<name>.js"` і `css="<name>.css"` (віддаються через `/features-ui/*`), які [`ui/features.js`](../../packages/heare/heare/web/ui/features.js) безпечно монтує в картку фічі (`mount` / `update` / `unmount`).
 
 ## Контракт
 

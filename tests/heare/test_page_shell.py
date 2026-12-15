@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-API = Path(__file__).resolve().parents[2] / "packages/heare/heare/api"
+API = Path(__file__).resolve().parents[2] / "packages/heare/heare/web"
 PAGE = (API / "page.html").read_text(encoding="utf-8")
 STYLE = (API / "page.css").read_text(encoding="utf-8")
 SCRIPT = "\n".join(

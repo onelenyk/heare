@@ -23,7 +23,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 sync_playwright = playwright.sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-API = ROOT / "packages/heare/heare/api"
+API = ROOT / "packages/heare/heare/web"
 PAGE = API / "page.html"
 CSS = API / "page.css"
 JS = API / "page.js"

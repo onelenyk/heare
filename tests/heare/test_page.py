@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-API = Path(__file__).resolve().parents[2] / "packages/heare/heare/api"
+API = Path(__file__).resolve().parents[2] / "packages/heare/heare/web"
 FEATURES_DIR = Path(__file__).resolve().parents[2] / "packages/heare/heare/features"
 PAGE = (API / "page.html").read_text(encoding="utf-8")
 JS_FILES = [

@@ -3,7 +3,7 @@ carry a model's control tokens (16 November 2026)."""
 
 from __future__ import annotations
 
-from heare.tokens import Cleaner, clean
+from heare.reactive.agent.tokens import Cleaner, clean
 
 
 def test_plain_words_are_left_alone():
