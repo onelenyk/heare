@@ -1,63 +1,221 @@
-.log-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-size: 12px;
-}
-
-.log-line {
+.log-bar {
   display: flex;
+  align-items: center;
   gap: 8px;
-  align-items: baseline;
-  padding: 3px 0;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
+  margin-bottom: 8px;
+  min-width: 0;
 }
 
-.log-line:last-child {
+.log-segs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.log-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--soft);
+  font: 11px var(--sans);
+  cursor: pointer;
+}
+
+.log-seg:hover {
+  color: var(--ink);
+}
+
+.log-seg.on {
+  background: var(--card-2);
+  color: var(--ink);
+}
+
+.log-seg-n {
+  font: 10px var(--mono);
+  color: var(--soft);
+}
+
+.log-clear {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 3px 9px;
+}
+
+.log-split {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  min-width: 0;
+  height: min(460px, 58vh);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.log-list-pane {
+  min-width: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+
+.log-item {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.log-item:last-child {
   border-bottom: 0;
 }
 
-.log-time {
-  color: var(--meta);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.log-item:hover {
+  background: color-mix(in srgb, var(--card-2) 55%, transparent);
 }
 
-.log-part {
+.log-item.on {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.log-item-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.log-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--soft);
+}
+
+.log-dot.lvl-warning {
+  background: var(--warn);
+}
+
+.log-dot.lvl-error {
+  background: var(--bad);
+}
+
+.log-item-part {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
-  word-break: break-all;
+  font-size: 11.5px;
+}
+
+.log-item-lvl {
+  flex: none;
+  font-size: 9.5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--soft);
+  text-transform: uppercase;
+}
+
+.lvl-warning {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+}
+
+.lvl-error {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--line));
+}
+
+.log-item-at {
+  flex: none;
+  margin-left: auto;
+  color: var(--soft);
+  font: 10px var(--mono);
+}
+
+.log-item-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--soft);
+  font-size: 10.5px;
+}
+
+.log-inspector {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 11px 13px;
+}
+
+.log-insp-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.log-insp-part {
+  font-size: 13px;
 }
 
 .log-level {
   font-size: 10px;
   text-transform: uppercase;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  color: var(--meta);
+  color: var(--soft);
 }
 
-.lvl-warning {
-  color: var(--warn);
-  border-color: var(--warn);
+.log-insp-kind {
+  font-size: 10.5px;
+  color: var(--soft);
+  font-family: var(--mono);
 }
 
-.lvl-error {
-  color: var(--bad);
-  border-color: var(--bad);
+.log-insp-meta {
+  margin-top: 4px;
+  color: var(--soft);
+  font: 10.5px/1.5 var(--mono);
+  overflow-wrap: anywhere;
 }
 
-.log-kind {
-  color: var(--meta);
-}
-
-.log-message {
-  flex: 1 1 100%;
-  word-break: break-word;
+.log-insp-message {
+  margin-top: 9px;
+  font: 12px/1.55 var(--mono);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.log-clear {
-  margin-top: 8px;
+@media (max-width: 620px) {
+  .log-split {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 190px) minmax(0, 1fr);
+    height: auto;
+    max-height: 70vh;
+  }
+
+  .log-list-pane {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
 }

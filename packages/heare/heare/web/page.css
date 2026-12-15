@@ -686,6 +686,12 @@ body.selecting .msg.selected.me .bubble { box-shadow:0 0 0 2px #fff, 0 0 0 4px v
 .newbtn:hover { color:var(--accent); border-color:var(--accent); }
 
 /* ── settings: the same sheet, a mid width ── */
+#gen-panel-prefs .set-sections { grid-template-columns:repeat(2, minmax(0,1fr)); align-items:start; }
+#gen-panel-prefs .set-sections > #feat-slot-role_models,
+#gen-panel-prefs .set-sections > #features { grid-column:1 / -1; }
+@media (max-width:620px) {
+  #gen-panel-prefs .set-sections { grid-template-columns:1fr; }
+}
 .set-sections { display:grid; gap:12px; }
 .set-card {
   padding:14px 15px; border:1px solid var(--line); border-radius:14px;
@@ -1197,13 +1203,14 @@ body.selecting .msg.selected.me .bubble { box-shadow:0 0 0 2px #fff, 0 0 0 4px v
 .sheet.dialog {
   position:fixed; top:50%; left:50%; right:auto; bottom:auto;
   transform:translate(-50%, -48%) scale(.97);
-  width:min(640px, calc(100vw - 32px)); max-height:min(84vh, 760px);
+  width:min(640px, calc(100vw - 32px)); height:min(84vh, 760px); max-height:min(84vh, 760px);
   border-radius:16px; border:1px solid var(--line);
   box-shadow:0 28px 70px rgba(0,0,0,.65);
   padding:0; overflow:hidden; display:flex; flex-direction:column;
   opacity:0; visibility:hidden; transition:opacity .18s ease, transform .18s ease, visibility .18s;
 }
 .sheet.dialog.wide { width:min(740px, calc(100vw - 32px)); }
+.sheet.dialog.genwide { width:min(900px, calc(100vw - 32px)); }
 .sheet.dialog.on { opacity:1; transform:translate(-50%, -50%) scale(1); visibility:visible; }
 .sheet.dialog .sheethead { padding:14px 18px; border-bottom:1px solid var(--line); margin:0; flex:none; }
 .dialog-tabs { display:flex; align-items:center; gap:4px; padding:0 18px; border-bottom:1px solid var(--line); background:var(--card-2); flex:none; overflow-x:auto; scrollbar-width:none; -webkit-mask-image:linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%); mask-image:linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%); }
@@ -1266,8 +1273,8 @@ body.selecting .msg.selected.me .bubble { box-shadow:0 0 0 2px #fff, 0 0 0 4px v
   .dtab.chats-tab { display:inline-block; }
   .dialog-tabs { padding:0 10px; gap:2px; }
   .dtab { padding:9px 8px; font-size:12px; }
-  .sheet.dialog, .sheet.dialog.wide {
-    top:auto; left:8px; right:8px; bottom:8px; width:auto; max-height:86dvh;
+  .sheet.dialog, .sheet.dialog.wide, .sheet.dialog.genwide {
+    top:auto; left:8px; right:8px; bottom:8px; width:auto; height:86dvh; max-height:86dvh;
     transform:translateY(16px); border-radius:18px;
   }
   .sheet.dialog.on { transform:none; }

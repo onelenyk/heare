@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 12:43+0200\n"
+"POT-Creation-Date: 2026-12-15 14:06+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: uk\n"
@@ -669,19 +669,22 @@ msgstr "прямий"
 msgid "agent"
 msgstr "агент"
 
-msgid "active"
-msgstr "активне"
+msgid "Error"
+msgstr "Помилка"
 
-msgid "paused"
-msgstr "пауза"
+msgid "Paused"
+msgstr "Пауза"
 
-#, python-brace-format
-msgid "next: {when}"
-msgstr "далі: {when}"
+msgid "Active"
+msgstr "Активні"
 
 #, python-brace-format
 msgid "last: {status}"
 msgstr "останнє: {status}"
+
+#, python-brace-format
+msgid "next: {when}"
+msgstr "далі: {when}"
 
 msgid "Run"
 msgstr "Запустити"
@@ -695,8 +698,26 @@ msgstr "Відновити"
 msgid "Delete"
 msgstr "Видалити"
 
+msgid "All"
+msgstr "Усі"
+
+msgid "Name / Error"
+msgstr "Назва / Помилка"
+
+msgid "Schedule"
+msgstr "Розклад"
+
+msgid "Next"
+msgstr "Наступний"
+
+msgid "Actions"
+msgstr "Дії"
+
 msgid "no jobs yet"
 msgstr "завдань ще немає"
+
+msgid "No matching jobs"
+msgstr "Немає відповідних завдань"
 
 #, python-brace-format
 msgid "jobs: {n}"
@@ -707,6 +728,18 @@ msgstr "Завдання"
 
 msgid "Scheduled tasks, reminders, and background automations."
 msgstr "Заплановані завдання, нагадування та фонова автоматизація."
+
+msgid "Warnings"
+msgstr "Попередження"
+
+msgid "Errors"
+msgstr "Помилки"
+
+msgid "Clear"
+msgstr "Очистити"
+
+msgid "No matching logs"
+msgstr "Немає відповідних записів журналу"
 
 msgid "debug"
 msgstr "налагодження"
@@ -735,9 +768,6 @@ msgstr "рівень"
 
 msgid "when"
 msgstr "коли"
-
-msgid "Clear"
-msgstr "Очистити"
 
 msgid "System logs"
 msgstr "Системні журнали"
@@ -795,6 +825,18 @@ msgstr "Моделі за ролями"
 
 msgid "Separate models and cost caps for delegated tasks: work and research."
 msgstr "Окремі моделі й ліміти витрат для делегованих завдань: справа й дослідник."
+
+msgid "Running"
+msgstr "Працює"
+
+msgid "Failed"
+msgstr "Не вдалося"
+
+msgid "No summary"
+msgstr "Немає підсумку"
+
+msgid "No matching runs"
+msgstr "Немає відповідних запусків"
 
 #, python-brace-format
 msgid "{n} file"
@@ -1412,9 +1454,6 @@ msgstr "реплік: {n}"
 
 msgid "Replies"
 msgstr "Відповідей"
-
-msgid "Running"
-msgstr "Працює"
 
 msgid "Version"
 msgstr "Версія"
@@ -2366,9 +2405,6 @@ msgstr "Розархівувати"
 msgid "Options"
 msgstr "Опції"
 
-msgid "Active"
-msgstr "Активні"
-
 #, python-brace-format
 msgid "Archive ({n})"
 msgstr "Архів ({n})"
@@ -2562,6 +2598,9 @@ msgstr "Зберігати записи"
 
 msgid "State"
 msgstr "Стан"
+
+msgid "paused"
+msgstr "пауза"
 
 msgid "hearing"
 msgstr "слухаю"
@@ -3931,4 +3970,7 @@ msgstr "Перестала чути {s} с тому — схоже, мікроф
 
 #~ msgid "No such plan."
 #~ msgstr "Немає такої справи."
+
+#~ msgid "active"
+#~ msgstr "активне"
 

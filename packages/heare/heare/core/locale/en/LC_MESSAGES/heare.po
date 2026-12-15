@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  heare\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 12:43+0200\n"
+"POT-Creation-Date: 2026-12-15 14:06+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -669,18 +669,21 @@ msgstr ""
 msgid "agent"
 msgstr ""
 
-msgid "active"
+msgid "Error"
 msgstr ""
 
-msgid "paused"
+msgid "Paused"
 msgstr ""
 
-#, python-brace-format
-msgid "next: {when}"
+msgid "Active"
 msgstr ""
 
 #, python-brace-format
 msgid "last: {status}"
+msgstr ""
+
+#, python-brace-format
+msgid "next: {when}"
 msgstr ""
 
 msgid "Run"
@@ -695,7 +698,25 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
+msgid "All"
+msgstr ""
+
+msgid "Name / Error"
+msgstr ""
+
+msgid "Schedule"
+msgstr ""
+
+msgid "Next"
+msgstr ""
+
+msgid "Actions"
+msgstr ""
+
 msgid "no jobs yet"
+msgstr ""
+
+msgid "No matching jobs"
 msgstr ""
 
 #, python-brace-format
@@ -706,6 +727,18 @@ msgid "Jobs"
 msgstr ""
 
 msgid "Scheduled tasks, reminders, and background automations."
+msgstr ""
+
+msgid "Warnings"
+msgstr ""
+
+msgid "Errors"
+msgstr ""
+
+msgid "Clear"
+msgstr ""
+
+msgid "No matching logs"
 msgstr ""
 
 msgid "debug"
@@ -734,9 +767,6 @@ msgid "level"
 msgstr ""
 
 msgid "when"
-msgstr ""
-
-msgid "Clear"
 msgstr ""
 
 msgid "System logs"
@@ -794,6 +824,18 @@ msgid "Models per role"
 msgstr ""
 
 msgid "Separate models and cost caps for delegated tasks: work and research."
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "Failed"
+msgstr ""
+
+msgid "No summary"
+msgstr ""
+
+msgid "No matching runs"
 msgstr ""
 
 #, python-brace-format
@@ -1410,9 +1452,6 @@ msgid "turns: {n}"
 msgstr ""
 
 msgid "Replies"
-msgstr ""
-
-msgid "Running"
 msgstr ""
 
 msgid "Version"
@@ -2360,9 +2399,6 @@ msgstr ""
 msgid "Options"
 msgstr ""
 
-msgid "Active"
-msgstr ""
-
 #, python-brace-format
 msgid "Archive ({n})"
 msgstr ""
@@ -2553,6 +2589,9 @@ msgid "Keep recordings"
 msgstr ""
 
 msgid "State"
+msgstr ""
+
+msgid "paused"
 msgstr ""
 
 msgid "hearing"
@@ -3927,5 +3966,8 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "No such plan."
+#~ msgstr ""
+
+#~ msgid "active"
 #~ msgstr ""
 

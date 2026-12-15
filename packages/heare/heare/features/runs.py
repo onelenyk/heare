@@ -26,7 +26,6 @@ _STATES = {
 }
 _DEPTH = 3
 _LIMIT = 40
-_SUMMARY_CHARS = 240
 
 
 def _label(table: dict[str, str], value: str) -> str:
@@ -57,7 +56,7 @@ def _node(run: Run) -> dict[str, object]:
         "at": float(run.updated_at),
         "files": len(result.get("files") or []),
         "model": model,
-        "summary": summary[:_SUMMARY_CHARS] + ("…" if len(summary) > _SUMMARY_CHARS else ""),
+        "summary": summary,
         "children": [],
     }
 

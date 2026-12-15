@@ -103,6 +103,7 @@ export function openDialog(tabKey = "sys", title = "") {
   }
   $("page-context").hidden = key !== "ctx";
   $("sheet").classList.toggle("wide", key === "mem" || key === "ctx");
+  $("sheet").classList.toggle("genwide", key === "general");
 
   if (SETTINGS_TABS.has(key)) {
     drawAudioRouting();
