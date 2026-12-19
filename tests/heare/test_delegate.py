@@ -13,6 +13,7 @@ from heare.reactive.agent.delegate import DEFAULT_PROFILES, DelegateProfile, Del
 from heare.reactive.agent.run_store import RunStore
 from heare.reactive.tools.toolbox import Toolbox
 from tests.heare.fakes import Notebook
+from tests.heare.plugin_support import boot_plugin_features
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -50,7 +51,7 @@ def test_default_profiles_and_register_profile(tmp_path: Path):
     assert DEFAULT_PROFILES["research"].toolset == "research"
     assert DEFAULT_PROFILES["research"].max_steps == 8
 
-    box = Toolbox(memory=Notebook(), state=State())
+    box = Toolbox()
     delegator = Delegator(_settings(tmp_path), box)
     custom = DelegateProfile(
         name="audit",
@@ -77,7 +78,7 @@ async def test_delegator_sync_single_and_toolset_isolation(tmp_path: Path, monke
 
     store = RunStore(tmp_path / "runs.db")
     bodies = _Bodies()
-    box = Toolbox(memory=Notebook(), state=State(), bodies=lambda: bodies)
+    box = Toolbox(bodies=lambda: bodies)
     delegator = Delegator(
         _settings(tmp_path),
         box,
@@ -85,8 +86,11 @@ async def test_delegator_sync_single_and_toolset_isolation(tmp_path: Path, monke
         parent_run_id=lambda: "parent:0",
         session_id=lambda: "sess-1",
     )
-    # Also attach delegate_task on toolbox to confirm children never receive it.
-    box._ctx.delegate_task = delegator.run
+    # Boot the delegate feature with the real delegator to confirm children
+    # never receive delegate_task in their isolated toolsets.
+    await boot_plugin_features(
+        box, tmp_path, ("delegate",), {"delegate": delegator}
+    )
     assert "delegate_task" in box.verbs(toolset="voice")
 
     result = await delegator.run(["Fix bug in calc.py"], profile="work")
@@ -122,7 +126,7 @@ async def test_delegator_sync_parallel_tasks(tmp_path: Path, monkeypatch):
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
     store = RunStore(tmp_path / "runs.db")
-    box = Toolbox(memory=Notebook(), state=State(), bodies=lambda: _Bodies())
+    box = Toolbox(bodies=lambda: _Bodies())
     delegator = Delegator(
         _settings(tmp_path),
         box,
@@ -158,7 +162,7 @@ async def test_delegator_background_announces_and_cleans_up(tmp_path: Path, monk
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
     store = RunStore(tmp_path / "runs.db")
-    box = Toolbox(memory=Notebook(), state=State())
+    box = Toolbox()
     delegator = Delegator(
         _settings(tmp_path),
         box,
@@ -194,7 +198,7 @@ async def test_delegator_interrupt_marks_run_stopped(tmp_path: Path, monkeypatch
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
     store = RunStore(tmp_path / "runs.db")
-    box = Toolbox(memory=Notebook(), state=State(), bodies=lambda: _Bodies())
+    box = Toolbox(bodies=lambda: _Bodies())
     delegator = Delegator(
         _settings(tmp_path),
         box,
@@ -221,7 +225,7 @@ async def test_delegator_validation_and_stop_all(tmp_path: Path, monkeypatch):
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", slow_stream)
 
     store = RunStore(tmp_path / "runs.db")
-    box = Toolbox(memory=Notebook(), state=State())
+    box = Toolbox()
     delegator = Delegator(
         _settings(tmp_path),
         box,
@@ -260,11 +264,24 @@ async def test_delegate_task_tool_spec_and_handler(tmp_path: Path):
         calls.append((tasks, profile, background))
         return f"ran {len(tasks)} as {profile} (bg={background})"
 
-    box_disabled = Toolbox(memory=Notebook(), state=State())
+    box_disabled = Toolbox()
     assert "delegate_task" not in box_disabled.verbs()
     assert "delegate_task" not in box_disabled.verbs(toolset="voice")
 
-    box = Toolbox(memory=Notebook(), state=State(), delegate_task=fake_delegate)
+    class _DelegateService:
+        async def run(
+            self,
+            tasks: list[str],
+            *,
+            profile: str = "work",
+            background: bool = False,
+        ) -> str:
+            return await fake_delegate(tasks, profile=profile, background=background)
+
+    box = Toolbox()
+    await boot_plugin_features(
+        box, tmp_path, ("delegate",), {"delegate": _DelegateService()}
+    )
     assert "delegate_task" in box.verbs(toolset="voice")
     assert "delegate_task" not in box.verbs(toolset="work")
     assert "delegate_task" not in box.verbs(toolset="research")
@@ -304,26 +321,36 @@ async def test_brain_wires_delegator_toolbox_and_stop_runs(tmp_path: Path, monke
     )
     brain = Brain(settings)
     try:
-        assert "delegate_task" in brain._toolbox.verbs(toolset="voice")
-
-        gate = asyncio.Event()
-
-        async def slow_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
-            gate.set()
-            await asyncio.sleep(60)
-            yield {"type": "delta", "text": "never"}
-
-        monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", slow_stream)
-
-        msg = await brain._delegator.run(
-            ["Long delegated task"], profile="research", background=True
+        plugin_host, plugin_kernel = await boot_plugin_features(
+            brain._toolbox,
+            tmp_path,
+            ("delegate",),
+            {"delegate": brain._plugin_delegate},
         )
-        assert msg.startswith("Started background research task")
-        await asyncio.wait_for(gate.wait(), timeout=2.0)
+        try:
+            assert "delegate_task" in brain._toolbox.verbs(toolset="voice")
 
-        stopped = await brain.core.stop_runs()
-        assert stopped == 1
-        assert brain._delegator._tasks == {}
+            gate = asyncio.Event()
+
+            async def slow_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
+                gate.set()
+                await asyncio.sleep(60)
+                yield {"type": "delta", "text": "never"}
+
+            monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", slow_stream)
+
+            msg = await brain._delegator.run(
+                ["Long delegated task"], profile="research", background=True
+            )
+            assert msg.startswith("Started background research task")
+            await asyncio.wait_for(gate.wait(), timeout=2.0)
+
+            stopped = await brain.core.stop_runs()
+            assert stopped == 1
+            assert brain._delegator._tasks == {}
+        finally:
+            plugin_host.close()
+            await plugin_kernel.stop()
     finally:
         brain.memory.close()
 
@@ -350,7 +377,7 @@ async def test_delegator_clears_pre_tool_narration_and_keeps_fallback(
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
     store = RunStore(tmp_path / "runs.db")
-    box = Toolbox(memory=Notebook(), state=State(), bodies=lambda: _Bodies())
+    box = Toolbox(bodies=lambda: _Bodies())
     delegator = Delegator(
         _settings(tmp_path),
         box,
@@ -380,15 +407,12 @@ async def test_concurrent_delegation_does_not_mutate_shared_toolbox(tmp_path: Pa
 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
-    box = Toolbox(memory=Notebook(), state=State(), bodies=lambda: _Bodies())
+    box = Toolbox(bodies=lambda: _Bodies())
     assert box._body_effects == {}
     assert box._body_tiers == {}
-    assert box._body_approvals == {}
 
     delegator = Delegator(_settings(tmp_path), box)
     out = await delegator.run(["Task A", "Task B"], profile="research")
     assert "Task A" in out and "Task B" in out
     assert box._body_effects == {}
     assert box._body_tiers == {}
-    assert box._body_approvals == {}
-    assert box._ctx.sent_in_turn == 0

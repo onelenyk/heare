@@ -2,47 +2,96 @@
 
 from __future__ import annotations
 
+import asyncio
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
 from heare.core.state import State
 from heare.jobs import JobStore
 from heare.reactive.tools import Toolbox
+
 from tests.heare.fakes import Notebook
+from tests.heare.plugin_support import ChatStub, boot_plugin_features
 
 
-def _toolbox(
-    *,
-    memory: Notebook | None = None,
-    state: State | None = None,
-    jobs: JobStore | None = None,
-    now=lambda: 100.0,
-) -> Toolbox:
-    return Toolbox(
-        memory=memory,
-        state=state or State(),
-        jobs=jobs,
-        now=now,
-    )
+async def _boot_tools(box: Toolbox, tmp_path: Path, *,
+                      memory: Notebook | None = None,
+                      jobs: JobStore | None = None,
+                      names: tuple[str, ...] | None = None,
+                      services: dict | None = None) -> None:
+    if names is None:
+        names = ("web", "send_message", "speak")
+        if memory is not None:
+            names = names + ("session_search",)
+    built_services = {"chat": ChatStub()}
+    if memory is not None:
+        built_services["memory"] = memory
+    if jobs is not None:
+        built_services["jobs"] = jobs
+    built_services.update(services or {})
+    await boot_plugin_features(box, tmp_path, names, built_services)
 
 
-def test_recall_is_offered_only_with_memory():
-    assert "session_search" in _toolbox(memory=Notebook()).verbs()
-    assert "session_search" not in _toolbox(memory=None).verbs()
+def _toolbox() -> Toolbox:
+    return Toolbox()
 
 
-def test_acknowledging_names_the_verbs_that_only_acknowledge():
-    assert _toolbox().acknowledging() == {"show"}
+class _ShowService:
+    async def show(self, arguments: dict) -> str:
+        return "Shown."
 
 
-def test_acknowledging_verbs_do_not_require_consent_gate():
+class _SkillsService:
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    async def run(self, arguments: dict) -> str:
+        from heare.reactive.tools import skills
+
+        return await skills.run(self._root, arguments)
+
+
+async def test_recall_is_offered_only_with_memory(tmp_path):
+    notebook = Notebook()
+    with_memory = _toolbox()
+    await _boot_tools(with_memory, tmp_path, memory=notebook)
+    assert "session_search" in with_memory.verbs()
+    assert "session_search" not in _toolbox().verbs()
+
+
+async def test_acknowledging_names_the_verbs_that_only_acknowledge(tmp_path):
     box = _toolbox()
+    await boot_plugin_features(box, tmp_path, ("show",), {"show": _ShowService()})
+    assert box.acknowledging() == {"show"}
+
+
+async def test_acknowledging_verbs_do_not_require_consent_gate(tmp_path):
+    store = JobStore(tmp_path / "jobs.json")
+    box = _toolbox()
+    await boot_plugin_features(
+        box,
+        tmp_path,
+        ("show", "cron"),
+        {"show": _ShowService(), "jobs": store},
+    )
     assert box.gate_required("cron") is False
     assert box.gate_required("show") is False
 
 
-def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
+async def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
     store = JobStore(tmp_path / "jobs.json")
-    box = _toolbox(memory=Notebook(), jobs=store)
+    notebook = Notebook()
+    box = _toolbox()
+    await _boot_tools(
+        box,
+        tmp_path,
+        memory=notebook,
+        jobs=store,
+        names=("web", "session_search", "cron"),
+    )
     assert box.read_only("session_search") is True
     assert box.read_only("cron") is False
 
@@ -51,16 +100,20 @@ def test_read_only_names_the_verbs_that_change_nothing(tmp_path):
     assert box.lookup("cron") is True
 
 
-def test_cron_is_offered_only_with_jobs(tmp_path):
+async def test_cron_is_offered_only_with_jobs(tmp_path):
     assert "cron" not in _toolbox().verbs()
     store = JobStore(tmp_path / "jobs.json")
-    assert "cron" in _toolbox(jobs=store).verbs()
+    with_jobs = _toolbox()
+    await boot_plugin_features(with_jobs, tmp_path, ("cron",), {"jobs": store})
+    assert "cron" in with_jobs.verbs()
 
 
-async def test_recall_returns_the_memorys_answer():
+async def test_recall_returns_the_memorys_answer(tmp_path):
     notebook = Notebook(found="Ти казав про це вчора.")
+    box = _toolbox()
+    await _boot_tools(box, tmp_path, memory=notebook)
 
-    spoken = await _toolbox(memory=notebook).verbs()["session_search"][1](
+    spoken = await box.verbs()["session_search"][1](
         {"query": "файл", "when": "вчора"}
     )
 
@@ -77,9 +130,6 @@ class _Bodies:
     def skilled(self) -> dict:
         return self._skilled
 
-    def organs(self) -> dict:
-        return {}
-
     async def call(self, pid: str, name: str, args: dict) -> dict:
         self.called.append((pid, name, args))
         return self.answer
@@ -90,7 +140,7 @@ _KITCHEN = {"kitchen@mac": {"name": "кухня", "skills": [
 
 
 def _with(bodies) -> Toolbox:
-    return Toolbox(memory=None, state=State(), bodies=lambda: bodies)
+    return Toolbox(bodies=lambda: bodies)
 
 
 async def test_a_part_that_advertises_stop_is_asked_to_stop():
@@ -255,9 +305,6 @@ async def test_native_hands_read_skills(tmp_path):
 
 
 async def test_native_review_shows_a_card_and_rejects_the_diff(tmp_path):
-    import subprocess
-    from types import SimpleNamespace
-
     from heare import native_hands
 
     repo = tmp_path / "repo"
@@ -269,7 +316,7 @@ async def test_native_review_shows_a_card_and_rejects_the_diff(tmp_path):
         ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
          "commit", "-q", "-m", "seed"],
     ):
-        subprocess.run(["git", *args], cwd=repo, check=True)
+        await asyncio.to_thread(subprocess.run, ["git", *args], cwd=repo, check=True)
     (repo / "calc.py").write_text("def add(a, b):\n    return a + b\n")
 
     class _Wire:
@@ -304,9 +351,6 @@ async def test_native_review_shows_a_card_and_rejects_the_diff(tmp_path):
 
 
 async def test_a_review_closes_after_accept_and_cannot_be_rejected_again(tmp_path):
-    import subprocess
-    from types import SimpleNamespace
-
     from heare import native_hands
 
     repo = tmp_path / "repo"
@@ -315,7 +359,7 @@ async def test_a_review_closes_after_accept_and_cannot_be_rejected_again(tmp_pat
     for args in (["init", "-q"], ["add", "-A"],
                  ["-c", "user.name=Eval", "-c", "user.email=eval@example.com",
                   "commit", "-q", "-m", "seed"]):
-        subprocess.run(["git", *args], cwd=repo, check=True)
+        await asyncio.to_thread(subprocess.run, ["git", *args], cwd=repo, check=True)
     (repo / "calc.py").write_text("def add(a, b):\n    return a + b\n")
 
     class _Wire:
@@ -339,8 +383,7 @@ async def test_a_review_closes_after_accept_and_cannot_be_rejected_again(tmp_pat
     assert (repo / "calc.py").read_text() == "def add(a, b):\n    return a + b\n"
 
 
-def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
-    from heare.reactive.tools.memory import MemoryTool  # noqa: F401
+async def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
     from heare.memory.facts import SQLiteFacts
     from heare.memory.profile import Profile
 
@@ -361,14 +404,23 @@ def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
             ],
         },
     })
+    notebook = Notebook()
     box = Toolbox(
-        memory=Notebook(),
-        state=State(),
-        jobs=JobStore(tmp_path / "jobs.json"),
         bodies=lambda: bodies,
         profile=Profile(tmp_path / "profile"),
         facts=SQLiteFacts(tmp_path / "heare.db"),
-        skills_dir=tmp_path / "skills",
+    )
+    await _boot_tools(
+        box,
+        tmp_path,
+        memory=notebook,
+        jobs=JobStore(tmp_path / "jobs.json"),
+        names=("web", "send_message", "speak", "session_search",
+               "memory", "skills", "cron"),
+        services={
+            "memory_tool": box._memory_tool,
+            "skills": _SkillsService(tmp_path / "skills"),
+        },
     )
 
     research = set(box.verbs(toolset="research"))
@@ -430,10 +482,15 @@ def test_toolsets_separate_voice_research_work_and_fail_closed(tmp_path):
         return "ok"
 
     box_with_delegate = Toolbox(
-        memory=Notebook(),
-        state=State(),
         bodies=lambda: bodies,
-        delegate_task=_fake_delegate,
+    )
+    delegate_root = tmp_path / "delegate"
+    delegate_root.mkdir()
+    await boot_plugin_features(
+        box_with_delegate,
+        delegate_root,
+        ("delegate",),
+        {"delegate": SimpleNamespace(run=_fake_delegate)},
     )
     assert "delegate_task" in box_with_delegate.verbs(toolset="voice")
     assert "delegate_task" not in box_with_delegate.verbs(toolset="work")
@@ -458,7 +515,9 @@ async def test_chat_reply_filters_foreground_verbs_to_voice_toolset(tmp_path, mo
             ],
         },
     })
-    box = Toolbox(memory=Notebook(), state=State(), bodies=lambda: bodies)
+    notebook = Notebook()
+    box = Toolbox(bodies=lambda: bodies)
+    await _boot_tools(box, tmp_path, memory=notebook)
 
     seen_tool_names: list[list[str]] = []
 

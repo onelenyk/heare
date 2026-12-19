@@ -22,6 +22,7 @@ from heare.memory.journal import Journal
 from heare.reactive.tools import Toolbox
 
 from tests.heare.fakes import Line, Page, Says, Script
+from tests.heare.plugin_support import boot_plugin_features
 
 NOON = datetime(2026, 10, 22, 12, 0).timestamp()
 
@@ -37,6 +38,8 @@ class Rig:
     page: Page
     clock: dict[str, float]
     _task: asyncio.Task
+    plugin_host: object | None = None
+    plugin_kernel: object | None = None
 
     async def settled(self, timeout: float = 3.0) -> None:
         loop = asyncio.get_running_loop()
@@ -59,10 +62,14 @@ class Rig:
     async def close(self) -> None:
         self._task.cancel()
         await asyncio.gather(self._task, return_exceptions=True)
+        if self.plugin_host is not None:
+            self.plugin_host.close()
+        if self.plugin_kernel is not None:
+            await self.plugin_kernel.stop()
         self.book.close()
 
 
-def build_rig(root: Path) -> Rig:
+async def build_rig(root: Path) -> Rig:
     from heare.reactive.agent.chat import Chat
 
     clock = {"t": NOON}
@@ -82,9 +89,9 @@ def build_rig(root: Path) -> Rig:
         core.hear(Message(text=text, channel=channel, person=False, verbatim=True))
 
     scheduler = JobScheduler(store, deliver_fn=deliver_job, now=lambda: clock["t"])
-    toolbox = Toolbox(
-        memory=book, state=None,  # bound below
-        jobs=scheduler, now=lambda: clock["t"],
+    toolbox = Toolbox()
+    plugin_host, plugin_kernel = await boot_plugin_features(
+        toolbox, root, ("cron",), {"jobs": scheduler}
     )
     chat = Chat(_FakeSettings(), tools=toolbox)
 
@@ -94,17 +101,19 @@ def build_rig(root: Path) -> Rig:
     core = Core(
         chat, memory=book, names=frozenset({"дока"}), words=uk, prompt=prompt
     )
-    toolbox._ctx.state = core.state
     line, page = Line(), Page()
     core.add_input(line)
     core.add_output(page)
     core.attach_tools(toolbox)
     task = asyncio.create_task(core.run())
-    return Rig(model, journal, book, store, scheduler, core, page, clock, task)
+    return Rig(
+        model, journal, book, store, scheduler, core, page, clock, task,
+        plugin_host=plugin_host, plugin_kernel=plugin_kernel,
+    )
 
 
 async def test_a_reminder_is_set_listed_cancelled_and_delivered(tmp_path, monkeypatch):
-    rig = build_rig(tmp_path)
+    rig = await build_rig(tmp_path)
 
     async def fake_stream(messages, cfg, *, tools=None, temperature=0.7, timeout=60.0):
         async for ev in rig.model.reply(messages, tools or []):

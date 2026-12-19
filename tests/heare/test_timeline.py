@@ -61,14 +61,16 @@ def test_show_keeps_the_script_so_the_page_can_run_the_app(tmp_path):
     assert row["artifact"]["live"] is True
 
 
-def test_toolbox_exposes_unified_show(tmp_path):
+async def test_toolbox_exposes_unified_show(tmp_path):
     from heare.core.state import State
     from heare.reactive.tools.toolbox import Toolbox
+    from tests.heare.plugin_support import boot_plugin_features
 
     sessions = Sessions(tmp_path / "s")
     sessions.new()
     timeline = Timeline(sessions)
-    toolbox = Toolbox(memory=None, state=State(), show=timeline.show)
+    toolbox = Toolbox()
+    await boot_plugin_features(toolbox, tmp_path, ("show",), {"show": timeline})
     verbs = toolbox.verbs()
     assert "show" in verbs
     schema, _fn = verbs["show"]
@@ -77,6 +79,7 @@ def test_toolbox_exposes_unified_show(tmp_path):
     props = schema["function"]["parameters"]["properties"]
     for key in ("say", "html", "code", "lang", "file", "url", "embed", "kind", "title", "width", "label"):
         assert key in props
+
 
 
 def test_show_code_diff_and_python(tmp_path):

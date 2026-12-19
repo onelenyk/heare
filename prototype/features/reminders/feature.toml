@@ -1,0 +1,5 @@
+name = "reminders"
+about = "Reminders and scheduled nudges"
+version = 1
+mode = "inline"
+needs = ["events", "time", "store"]

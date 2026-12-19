@@ -10,6 +10,7 @@ import pytest
 from heare.core.state import State
 from heare.jobs import JobStore, JobScheduler, compute_next_run, parse_schedule
 from heare.reactive.tools import Toolbox
+from tests.heare.plugin_support import boot_plugin_features
 
 
 # --- Schedule parsing & compute_next_run ---
@@ -269,7 +270,7 @@ async def test_mode3_skills_injection_suppression_and_repeat_left(tmp_path):
 
 
 async def test_cron_tool_actions(tmp_path):
-    assert "cron" not in Toolbox(memory=None, state=State()).verbs()
+    assert "cron" not in Toolbox().verbs()
 
     store = JobStore(tmp_path / "jobs.json", now=lambda: 100.0)
     delivered: list[str] = []
@@ -278,7 +279,8 @@ async def test_cron_tool_actions(tmp_path):
         delivered.append(text)
 
     scheduler = JobScheduler(store, deliver_fn=fake_deliver, now=lambda: 100.0)
-    box = Toolbox(memory=None, state=State(), jobs=scheduler, now=lambda: 100.0)
+    box = Toolbox()
+    await boot_plugin_features(box, tmp_path, ("cron",), {"jobs": scheduler})
 
     assert "cron" in box.verbs(toolset="voice")
     assert "cron" in box.verbs(toolset="work")
@@ -320,7 +322,8 @@ async def test_cron_tool_actions(tmp_path):
 async def test_cron_tool_rejects_shell_script(tmp_path):
     store = JobStore(tmp_path / "jobs.json", now=lambda: 100.0)
     scheduler = JobScheduler(store, now=lambda: 100.0)
-    box = Toolbox(memory=None, state=State(), jobs=scheduler, now=lambda: 100.0)
+    box = Toolbox()
+    await boot_plugin_features(box, tmp_path, ("cron",), {"jobs": scheduler})
     cron = box.verbs()["cron"][1]
 
     res = await cron({
@@ -441,7 +444,7 @@ async def test_per_job_concurrency_guard_prevents_double_run(tmp_path):
 
 
 def test_features_jobs_serialize_has_script():
-    from heare.features.jobs import _serialize
+    from heare.features.jobs.feature import _serialize
     from heare.jobs import Job
 
     with_script = Job(id="a", name="A", schedule="every 1m", prompt="", script="echo hi")

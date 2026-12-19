@@ -8,7 +8,6 @@ from urllib.parse import quote
 
 from aiohttp import web
 
-from heare.api.pins import PinStore
 from heare.api.sessions import Sessions
 from heare.core.conversation import Core
 from heare.core.forms import Message
@@ -19,10 +18,14 @@ def register_session_routes(
     *,
     core: Core,
     sessions: Sessions,
-    pins: PinStore,
+    plugin_event: Callable[[str, dict], Awaitable[None]] | None = None,
     read_body: Callable[[web.Request], Awaitable[dict]],
 ) -> None:
-    """Attach session, message, file, and pin routes."""
+    """Attach session, message, and file routes."""
+
+    async def dropped(session: str) -> None:
+        if plugin_event is not None:
+            await plugin_event("session_dropped", {"session": session})
 
     def session_of(request: web.Request) -> str:
         session = request.match_info["id"]
@@ -82,42 +85,13 @@ def register_session_routes(
         session = session_of(request)
         idle()
         sessions.delete(session)
-        pins.drop_session(session)
+        await dropped(session)
         if not sessions.active:
             sessions.new()
         return went_to(sessions.active)
 
     async def session_turns(request: web.Request) -> web.Response:
         return web.json_response(sessions.read(session_of(request)))
-
-    async def pins_list(request: web.Request) -> web.Response:
-        return web.json_response({"pins": pins.all(), "active": sessions.active})
-
-    async def pin_add(request: web.Request) -> web.Response:
-        data = await read_body(request)
-        message = str(data.get("message", ""))
-        session = str(data.get("session") or message.rpartition("/")[0])
-        try:
-            pin = pins.add(
-                session,
-                message,
-                by="person",
-                title=str(data.get("title", "")),
-                line=str(data.get("line", "")),
-                kind=str(data.get("kind", "")),
-            )
-        except LookupError:
-            raise web.HTTPNotFound(text="no such message") from None
-        except ValueError as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from None
-        except OverflowError:
-            raise web.HTTPConflict(text="the dock is full") from None
-        return web.json_response({"pin": pin})
-
-    async def pin_remove(request: web.Request) -> web.Response:
-        if not pins.remove(request.match_info["id"]):
-            raise web.HTTPNotFound(text="no such pin")
-        return web.json_response({"ok": True})
 
     async def session_messages(request: web.Request) -> web.Response:
         session = session_of(request)
@@ -155,7 +129,7 @@ def register_session_routes(
         session = session_of(request)
         idle()
         sessions.clear(session)
-        pins.drop_session(session)
+        await dropped(session)
         core.history.clear()
         core.state.emit("sessions", active=session)
         return web.json_response({"ok": True})
@@ -167,7 +141,7 @@ def register_session_routes(
         if sessions.message(session, n) is None:
             raise web.HTTPNotFound(text="no such message")
         sessions.delete_messages(session, [n])
-        pins.drop_session(session)
+        await dropped(session)
         core.history.clear()
         core.hydrate(sessions.for_model(session))
         core.state.emit("sessions", active=session)
@@ -183,7 +157,7 @@ def register_session_routes(
         ):
             raise web.HTTPBadRequest(text="indices must be a list of integers")
         sessions.delete_messages(session, raw)
-        pins.drop_session(session)
+        await dropped(session)
         core.history.clear()
         core.hydrate(sessions.for_model(session))
         core.state.emit("sessions", active=session)
@@ -250,9 +224,6 @@ def register_session_routes(
             web.delete("/api/sessions/{id}", session_delete),
             web.post("/api/sessions/{id}/clear", session_clear),
             web.get("/api/sessions/{id}/turns", session_turns),
-            web.get("/api/pins", pins_list),
-            web.post("/api/pins", pin_add),
-            web.delete("/api/pins/{id}", pin_remove),
             web.get("/api/sessions/{id}/messages", session_messages),
             web.post("/api/sessions/{id}/messages/delete", session_messages_delete),
             web.get("/api/sessions/{id}/messages/{n:\\d+}", session_message),

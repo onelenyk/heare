@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, AsyncIterator
 
 from heare.core import Core, Message
@@ -179,6 +180,9 @@ class Room:
     _run: Any = None
     _motor: Any = None
     extra: dict = field(default_factory=dict)
+    _plugin_tmp: Any = None
+    _plugin_host: Any = None
+    _plugin_kernel: Any = None
 
     def says(self, text: str, *, channel: str = "", ms: float | None = None) -> None:
         self.core.hear(Message(text=text, channel=channel or self.line.name,
@@ -210,6 +214,12 @@ class Room:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        if self._plugin_host is not None:
+            self._plugin_host.close()
+        if self._plugin_kernel is not None:
+            await self._plugin_kernel.stop()
+        if self._plugin_tmp is not None:
+            self._plugin_tmp.cleanup()
 
 
 async def open_room(*, memory: bool = True, slow: float = 0.0, **core_kw) -> Room:
@@ -220,10 +230,25 @@ async def open_room(*, memory: bool = True, slow: float = 0.0, **core_kw) -> Roo
     core.add_input(line)
     core.add_output(page)
     from heare.reactive.tools import Toolbox
-    core.attach_tools(Toolbox(
-        memory=notebook if memory else None, state=core.state,
-    ))
-    room = Room(core, model, line, page, notebook)
+    toolbox = Toolbox()
+    core.attach_tools(toolbox)
+    plugin_tmp = None
+    plugin_host = plugin_kernel = None
+    if memory:
+        import tempfile
+
+        from tests.heare.plugin_support import ChatStub, boot_plugin_features
+
+        plugin_tmp = tempfile.TemporaryDirectory()
+        plugin_host, plugin_kernel = await boot_plugin_features(
+            toolbox,
+            Path(plugin_tmp.name),
+            ("web", "send_message", "speak", "session_search"),
+            {"chat": ChatStub(), "memory": notebook},
+        )
+    room = Room(core, model, line, page, notebook,
+                _plugin_tmp=plugin_tmp, _plugin_host=plugin_host,
+                _plugin_kernel=plugin_kernel)
     room._run = asyncio.create_task(core.run())
     await asyncio.sleep(0.01)
     return room

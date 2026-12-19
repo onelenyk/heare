@@ -40,13 +40,18 @@ async def build_rig(root: Path, model: Script) -> Rig:
     line, page = Line(), Page()
     core.add_input(line)
     core.add_output(page)
-    core.attach_tools(Toolbox(
-        memory=book, state=core.state,
-    ))
+    toolbox = Toolbox()
+    core.attach_tools(toolbox)
+    from tests.heare.plugin_support import boot_plugin_features
+
+    plugin_host, plugin_kernel = await boot_plugin_features(
+        toolbox, root, ("session_search",), {"memory": book}
+    )
     core.hydrate(journal.tail_messages())
     task = asyncio.create_task(core.run())
     await asyncio.sleep(0)
-    return Rig(root, model, journal, book, core, line, page, task)
+    return Rig(root, model, journal, book, core, line, page, task,
+               plugin_host=plugin_host, plugin_kernel=plugin_kernel)
 
 
 @dataclass
@@ -59,6 +64,8 @@ class Rig:
     line: Line
     page: Page
     _task: asyncio.Task
+    plugin_host: object | None = None
+    plugin_kernel: object | None = None
 
     async def say(self, text: str, timeout: float = 3.0) -> None:
         """Speak a turn and wait until it has actually been answered."""
@@ -74,6 +81,10 @@ class Rig:
     async def close(self) -> None:
         self._task.cancel()
         await asyncio.gather(self._task, return_exceptions=True)
+        if self.plugin_host is not None:
+            self.plugin_host.close()
+        if self.plugin_kernel is not None:
+            await self.plugin_kernel.stop()
         self.book.close()
 
     async def restart(self, model: Script) -> Rig:

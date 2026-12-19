@@ -74,11 +74,7 @@ async def test_e2e_mcp_read_file_and_run_with_approval(monkeypatch, tmp_path: Pa
     core.add_output(Screen(core))
 
     bodies_ref: list[Any] = [None]
-    toolbox = Toolbox(
-        memory=None,
-        state=core.state,
-        bodies=lambda: bodies_ref[0],
-    )
+    toolbox = Toolbox(bodies=lambda: bodies_ref[0])
     chat.attach_tools(toolbox)
 
     app = build(

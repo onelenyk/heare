@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import inspect
 import logging
 import re
 import sys
@@ -34,7 +33,7 @@ from heare.api import pair as codes
 from heare.config import HOME, Settings
 from heare.core import Core, Message
 from heare.jobs import Job, JobScheduler, JobStore
-from heare.features import build_features
+from heare.features import Features
 from heare.reactive.agent.language import for_language
 from heare.mind import Mind
 
@@ -50,6 +49,42 @@ def voice_hears(out: object) -> bool:
     """
     values = getattr(out, "values", None) or {}
     return values.get("speaker") is not False
+
+
+class _PluginShow:
+    def __init__(self, show: Any) -> None:
+        self._show = show
+
+    async def show(self, arguments: dict[str, Any]) -> str:
+        return await self._show(arguments)
+
+
+class _PluginSkills:
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    async def run(self, arguments: dict[str, Any]) -> str:
+        from heare.reactive.tools import skills
+
+        return await skills.run(self._root, arguments)
+
+
+class _PluginChat:
+    """The chat surface exposed to plugin tools through ``k.service("chat")``."""
+
+    def __init__(self, state: Any, record_said: Any, speak_aloud: Any) -> None:
+        self._state = state
+        self._record_said = record_said
+        self._speak_aloud = speak_aloud
+
+    def emit_said(self, text: str, channel: str = "chat") -> None:
+        self._state.emit("said", text=text, channel=channel)
+
+    async def record_said(self, text: str, channel: str = "chat") -> None:
+        await self._record_said(text, channel)
+
+    async def speak_aloud(self, text: str) -> str:
+        return await self._speak_aloud(text)
 
 
 DETAIL_LIMIT = 4000
@@ -196,7 +231,7 @@ class Brain:
         self._build_reactive_loop(names)
         self._attach_reactive_tools()
 
-        self.features = build_features(self)
+        self.features = Features(self.core.state.emit)
         self._runner: Any = None
 
     def _expand_slash_command(self, message: Message) -> Message:
@@ -232,15 +267,6 @@ class Brain:
         """«Стоп» reaches delegated tasks."""
         return await self._delegator.stop_all()
 
-    async def _delegate_task(
-        self,
-        tasks: list[str],
-        *,
-        profile: str = "work",
-        background: bool = False,
-    ) -> str:
-        return await self._delegator.run(tasks, profile=profile, background=background)
-
     def _run_store(self) -> Any:
         """One run journal per brain; the first look fails runs a dead brain left."""
         import sqlite3
@@ -262,7 +288,6 @@ class Brain:
 
     def _build_reactive_loop(self, names: set[str]) -> None:
         """Loop 1 (foreground): conversation, LLM graph, prompt, and delegation."""
-        from heare.api.pins import PinStore
         from heare.reactive.agent.chat import Chat
         from heare.reactive.agent.judge import Judge
         from heare.reactive.tools import skills as skills_tool
@@ -293,13 +318,8 @@ class Brain:
                 "verb_result", name=name, arguments=args, ok=ok, ms=ms, result=result,
                 id=call_id),
             "approval_gate": _approval_gate,
+            "review_context_factory": skills_tool.background_review_context,
         }
-        review_ctx = getattr(skills_tool, "background_review_context", None)
-        if (
-            review_ctx is not None
-            and "review_context_factory" in inspect.signature(Chat.__init__).parameters
-        ):
-            chat_kwargs["review_context_factory"] = review_ctx
         self._chat = Chat(self.settings, **chat_kwargs)
 
         async def _build_prompt() -> str:
@@ -333,10 +353,6 @@ class Brain:
 
         setattr(self.core, "hear", _hear)
         self.core.stop_runs = self._stop_runs
-        self.pins = PinStore(
-            Path(self.settings.memory_dir) / "sessions" / "pins.json",
-            self.core.state.emit,
-        )
 
     def _attach_reactive_tools(self) -> None:
         from heare.reactive.agent.delegate import Delegator
@@ -456,20 +472,16 @@ class Brain:
             deliver_fn=_deliver_job,
         )
 
+        self._plugin_chat = _PluginChat(self.core.state, _record_said, _speak_aloud)
+        self._plugin_show = _PluginShow(_show_on_page)
+        self._plugin_skills = _PluginSkills(self._skills_dir)
         toolbox = Toolbox(
-            memory=self.core.memory, state=self.core.state,
             bodies=lambda: self.bodies,
-            pins=self.pins,
             profile=self.memory.profile,
             facts=self.facts,
-            skills_dir=self._skills_dir,
-            jobs=self.jobs,
-            record_said=_record_said,
-            speak_aloud=_speak_aloud,
-            delegate_task=self._delegate_task,
-            show=_show_on_page,
         )
         self._toolbox = toolbox
+        self._plugin_memory = toolbox._memory_tool
 
         async def _announce_delegate(profile: str, text: str) -> None:
             spoken = _plain_speech(text)
@@ -493,6 +505,7 @@ class Brain:
             approval_gate=self._child_gate,
             announce=_announce_delegate,
         )
+        self._plugin_delegate = self._delegator
         self.core.attach_tools(toolbox)
         self._chat.attach_tools(toolbox)
 
@@ -514,13 +527,36 @@ class Brain:
     async def run(self) -> None:
         """Live until cancelled: open the door, answer, hold intents."""
         from heare.api.server import serve
+        from heare.plugin_host import PluginHost
+        from heare.plugins import Kernel
+        from heare.plugins.adapters import FsBackend
+        from heare.plugins.process import ProcessSupervisor
 
         self.core.hydrate(self.journal.tail_messages())
+        plugin_services: dict[str, Any] = {
+            "chat": self._plugin_chat,
+            "memory": self.memory,
+            "memory_tool": self._plugin_memory,
+            "skills": self._plugin_skills,
+            "show": self._plugin_show,
+            "delegate": self._plugin_delegate,
+            "jobs": self.jobs,
+            "runs": self._run_store(),
+            "settings": self.settings,
+        }
+        plugin_kernel = Kernel(
+            backend=FsBackend(Path(self.settings.memory_dir) / "plugins"),
+            services=plugin_services)
+        supervisor = ProcessSupervisor()
+        plugin_host = PluginHost(
+            plugin_kernel, self.features, self._toolbox,
+            supervisor=supervisor, autostart_processes=True,
+        )
         self._runner = await serve(
             self.core, self.settings, lambda: model_info(self.settings),
             mind=self.mind, features=self.features,
             show_bodies=lambda skilled: setattr(self, "bodies", skilled),
-            pins=self.pins,
+            plugin_host=plugin_host, plugin_services=plugin_services,
         )
         logs.say(_("the brain is at {url}").format(url=f"http://127.0.0.1:{self.settings.api_port}/"))
         self.jobs.start()
@@ -529,6 +565,9 @@ class Brain:
                 self.core.run(), self.journal.run(self.core.state),
             )
         finally:
+            await plugin_host.aclose()
+            plugin_host.close()
+            await plugin_kernel.stop()
             await self.jobs.stop()
             await self._chat.aclose()
 

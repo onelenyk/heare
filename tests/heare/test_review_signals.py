@@ -20,6 +20,7 @@ from heare.reactive.agent.review_signals import (
 )
 from heare.reactive.tools.toolbox import Toolbox
 from tests.heare.fakes import Notebook
+from tests.heare.plugin_support import boot_plugin_features
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -43,16 +44,33 @@ class _FakeFacts:
         pass
 
 
-def _toolbox(tmp_path: Path) -> Toolbox:
+class _SkillsService:
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    async def run(self, arguments: dict) -> str:
+        from heare.reactive.tools import skills
+
+        return await skills.run(self._root, arguments)
+
+
+async def _toolbox(tmp_path: Path) -> Toolbox:
     skills_dir = tmp_path / "skills"
     skills_dir.mkdir(parents=True, exist_ok=True)
-    return Toolbox(
-        memory=Notebook(),
-        state=State(),
+    box = Toolbox(
         profile=_FakeProfile(),
         facts=_FakeFacts(),
-        skills_dir=skills_dir,
     )
+    await boot_plugin_features(
+        box,
+        tmp_path,
+        ("memory", "skills"),
+        {
+            "memory_tool": box._memory_tool,
+            "skills": _SkillsService(skills_dir),
+        },
+    )
+    return box
 
 
 def test_review_signals_is_read_only_and_picklable():
@@ -129,7 +147,7 @@ async def test_cadence_counters_across_turns_and_tool_iterations(tmp_path: Path,
 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
-    box = _toolbox(tmp_path)
+    box = await _toolbox(tmp_path)
     chat = Chat(
         _settings(tmp_path),
         tools=box,
@@ -196,7 +214,7 @@ async def test_skill_write_resets_iters_since_skill(tmp_path: Path, monkeypatch)
 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
-    box = _toolbox(tmp_path)
+    box = await _toolbox(tmp_path)
     chat = Chat(
         _settings(tmp_path),
         tools=box,
@@ -221,7 +239,7 @@ async def test_skip_and_disabled_flags(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
-    box = _toolbox(tmp_path)
+    box = await _toolbox(tmp_path)
     verbs = [schema for schema, _fn in box.verbs().values()]
 
     skipped = Chat(

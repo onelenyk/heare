@@ -229,7 +229,8 @@ async def follow(base: str, secret: str, channel: str | None,
                         except ValueError:
                             continue
                         events += 1
-                        if channel is None or event.get("channel") == channel:
+                        if (channel is None or event.get("channel") == channel
+                                or event.get("kind") == "call_cancel"):
                             on_event(event)
         except (httpx.HTTPError, OSError) as exc:
             logger.warning("the stream broke: %s", broke(exc, opened, last, events))
@@ -280,6 +281,110 @@ class _Trouble(logging.Handler):
             self._wire.log, "trouble", text, "error")
 
 
+CallId = int | str
+CancelAction = Callable[[], None] | asyncio.Task
+
+
+def _event_call_id(event: dict) -> CallId | None:
+    """The call a cancel event names; both protocol spellings are read."""
+    value = event.get("id")
+    if value is None:
+        value = event.get("call_id")
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        return None
+    return value if value != "" else None
+
+
+class Cancels:
+    """A part's work in flight, by the call id the brain gave it.
+
+    A worker registers a task or a callback under the id of a ``call``
+    event. When a ``call_cancel`` for that id arrives from the part's
+    stream the task is cancelled or the callback runs once; an id nobody
+    registered is ignored. Entries leave when a task ends, when the call
+    is forgotten, when the stream reconnects, or when the part exits, so
+    finished and cancelled calls keep nothing behind.
+    """
+
+    def __init__(self) -> None:
+        self._by_id: dict[CallId, list[CancelAction]] = {}
+
+    def __len__(self) -> int:
+        return sum(len(actions) for actions in self._by_id.values())
+
+    def __contains__(self, call_id: object) -> bool:
+        return call_id in self._by_id
+
+    def add(self, call_id: CallId, action: CancelAction) -> None:
+        """Stop *action* when the brain cancels *call_id*."""
+        if isinstance(action, asyncio.Task):
+            if action.done():
+                return
+            action.add_done_callback(
+                lambda _task, key=call_id, kept=action: self._discard(key, kept))
+        elif not callable(action):
+            raise TypeError("a cancel action is a task or a callback")
+        self._by_id.setdefault(call_id, []).append(action)
+
+    def forget(self, call_id: CallId) -> None:
+        """The call is done: stop tracking whatever was registered for it."""
+        self._by_id.pop(call_id, None)
+
+    def cancel(self, call_id: CallId) -> bool:
+        """Cancel *call_id* once; False when nothing is registered for it."""
+        actions = self._by_id.pop(call_id, None)
+        if not actions:
+            return False
+        for action in actions:
+            self._stop(call_id, action)
+        return True
+
+    def cancel_all(self) -> None:
+        """Stop everything registered: the stream those calls came on is gone."""
+        pending = [(call_id, action)
+                   for call_id, actions in self._by_id.items()
+                   for action in actions]
+        self._by_id.clear()
+        for call_id, action in pending:
+            self._stop(call_id, action)
+
+    async def close(self) -> None:
+        """Cancel every registered action and wait for cancelled tasks."""
+        pending = [(call_id, action)
+                   for call_id, actions in self._by_id.items()
+                   for action in actions]
+        self._by_id.clear()
+        tasks: list[asyncio.Task] = []
+        for call_id, action in pending:
+            self._stop(call_id, action)
+            if isinstance(action, asyncio.Task) and not action.done():
+                tasks.append(action)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _discard(self, call_id: CallId, action: CancelAction) -> None:
+        actions = self._by_id.get(call_id)
+        if actions is None:
+            return
+        for index, kept in enumerate(actions):
+            if kept is action:
+                del actions[index]
+                break
+        if not actions:
+            self._by_id.pop(call_id, None)
+
+    @staticmethod
+    def _stop(call_id: CallId, action: CancelAction) -> None:
+        if isinstance(action, asyncio.Task):
+            if not action.done():
+                action.cancel()
+            return
+        try:
+            action()
+        except Exception:  # noqa: BLE001 — one callback cannot stop the others
+            logger.exception("cancel callback for call %s failed", call_id)
+
+
 class Wire:
     """A part's line to the brain, once the part is let in."""
 
@@ -290,6 +395,7 @@ class Wire:
         # What the assistant is called, as the brain said when it let us in.
         self.name = name
         self.values: dict = {}
+        self.cancels = Cancels()
         self._sending: set[asyncio.Task] = set()
 
     async def post(self, path: str, body: dict | None = None,
@@ -409,6 +515,15 @@ async def live(about: dict, work: Callable[[Wire], Awaitable[int | None]], *,
         trouble = _Trouble(wire)
         logging.getLogger().addHandler(trouble)
 
+        def on_stream_event(event: dict) -> None:
+            if isinstance(event, dict) and event.get("kind") == "call_cancel":
+                call_id = _event_call_id(event)
+                if call_id is not None:
+                    wire.cancels.cancel(call_id)
+            # Existing workers still see every event, cancel included.
+            if on_event is not None:
+                on_event(event)
+
         async def again() -> None:
             try:
                 await client.post(f"{base}/api/bodies", json=about)
@@ -421,6 +536,8 @@ async def live(about: dict, work: Callable[[Wire], Awaitable[int | None]], *,
         def on_open() -> None:
             nonlocal opened
             if opened:
+                # Call ids belonged to the stream that just ended.
+                wire.cancels.cancel_all()
                 if on_reconnect is not None:
                     try:
                         on_reconnect()
@@ -434,7 +551,7 @@ async def live(about: dict, work: Callable[[Wire], Awaitable[int | None]], *,
         # keeper parks it instead of the process knocking forever.
         refused: asyncio.Future[int] = asyncio.get_running_loop().create_future()
         following = asyncio.create_task(follow(
-            base, secret, channel, on_event or (lambda event: None), on_open,
+            base, secret, channel, on_stream_event, on_open,
             refused=refused))
         working = asyncio.ensure_future(work(wire))
         try:
@@ -449,6 +566,7 @@ async def live(about: dict, work: Callable[[Wire], Awaitable[int | None]], *,
             if lending is not None:
                 lending.cancel()
             working.cancel()
+            await wire.cancels.close()
             await asyncio.gather(following, working, return_exceptions=True)
             await wire.settle()
     finally:

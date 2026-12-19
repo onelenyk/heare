@@ -81,10 +81,42 @@ def test_a_skill_may_ask_for_more_time_than_a_call():
 
 def test_trust_given_before_time_was_a_field_still_stands():
     plain = skills.checked([SHOW, PIN])
-    before = sorted((s["name"], s["effect"], json.dumps(s["params"], sort_keys=True))
-                    for s in plain)
+    before = sorted(
+        json.dumps(
+            {field: s[field] for field in
+             ("name", "effect", "params", "tier", "approval", "within", "render")
+             if field in s},
+            sort_keys=True,
+        )
+        for s in plain
+    )
     assert skills.fingerprint(plain) == hashlib.sha256(
         json.dumps(before).encode()).hexdigest()[:16]
+
+
+def test_fingerprint_covers_every_trusted_field_and_ignores_order():
+    image = {"name": "image", "about": "Картинка", "effect": "harmless",
+             "params": {"type": "object", "properties": {
+                 "svg": {"type": "string"}, "text": {"type": "string"}}},
+             "tier": "write", "approval": "part", "within": 20,
+             "render": {"svg": {"to": "mono", "width": 72, "height": 40, "as": "bitmap"}}}
+    base = skills.checked([image])
+    assert skills.fingerprint(base)
+
+    reordered = {
+        "render": {"svg": {"as": "bitmap", "height": 40, "width": 72, "to": "mono"}},
+        "within": 20, "approval": "part", "tier": "write",
+        "params": {"properties": {"text": {"type": "string"}, "svg": {"type": "string"}},
+                    "type": "object"},
+        "effect": "harmless", "about": "Картинка", "name": "image",
+    }
+    assert skills.fingerprint(skills.checked([reordered])) == skills.fingerprint(base)
+
+    for field, value in (("tier", "read"), ("approval", "brain"),
+                         ("within", 10), ("render", {"svg": {"to": "mono", "width": 16,
+                                                             "height": 40, "as": "bitmap"}})):
+        changed = skills.checked([{**image, field: value}])
+        assert skills.fingerprint(changed) != skills.fingerprint(base), field
 
 
 def test_asking_for_time_is_a_new_trust(tmp_path):
@@ -148,6 +180,49 @@ async def test_a_call_nobody_answers_says_so():
                                                         "result": "the part did not answer"}
 
 
+async def test_a_timed_out_call_cancels_once():
+    cancelled = []
+    calls = skills.Calls(cancel=lambda pid, call_id: cancelled.append((pid, call_id)))
+    call_id, waiting = calls.open("oled@desk")
+    assert await calls.wait(call_id, waiting, 0.01) == {
+        "ok": False, "result": "the part did not answer"}
+    assert cancelled == [("oled@desk", call_id)]
+
+
+async def test_a_cancelled_wait_cancels_once_and_propagates():
+    import asyncio
+    import pytest
+
+    cancelled = []
+    calls = skills.Calls(cancel=lambda pid, call_id: cancelled.append((pid, call_id)))
+    call_id, waiting = calls.open("oled@desk")
+    task = asyncio.create_task(calls.wait(call_id, waiting, 60))
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert cancelled == [("oled@desk", call_id)]
+
+
+async def test_an_answered_call_is_not_cancelled():
+    cancelled = []
+    calls = skills.Calls(cancel=lambda pid, call_id: cancelled.append((pid, call_id)))
+    call_id, waiting = calls.open("oled@desk")
+    assert calls.answer(call_id, "oled@desk", True, 21.5) is True
+    assert await calls.wait(call_id, waiting) == {"ok": True, "result": 21.5}
+    assert cancelled == []
+
+
+async def test_a_wrong_part_answer_is_not_cancelled():
+    cancelled = []
+    calls = skills.Calls(cancel=lambda pid, call_id: cancelled.append((pid, call_id)))
+    call_id, waiting = calls.open("oled@desk")
+    assert calls.answer(call_id, "oled@kitchen", True, 1) is False
+    assert calls.answer(call_id, "oled@desk", True, 2) is True
+    assert await calls.wait(call_id, waiting) == {"ok": True, "result": 2}
+    assert cancelled == []
+
+
 # ---------------------------------------------------------------------------
 # Local procedural skills tool (heare.reactive.tools.skills)
 # ---------------------------------------------------------------------------
@@ -166,10 +241,26 @@ async def _create_sample_skill(root, name="test-skill", description="A test skil
 
 
 def test_skills_tool_schema_documents_actions_and_params():
-    from heare.reactive.tools import skills as skills_tool
+    import asyncio
+    import importlib.util
+    from pathlib import Path
 
-    spec = skills_tool.TOOLS[0]
-    props = spec.parameters["properties"]
+    feature_path = (
+        Path(__file__).resolve().parents[2]
+        / "packages/heare/heare/features/skills/feature.py"
+    )
+    spec = importlib.util.spec_from_file_location("heare_skills_feature", feature_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class _Kernel:
+        def service(self, name):
+            assert name == "skills"
+            return object()
+
+    declaration = asyncio.run(module.setup(_Kernel()))
+    props = declaration["tools"][0]["params"]["properties"]
     assert set(props["action"]["enum"]) == {
         "list",
         "read",

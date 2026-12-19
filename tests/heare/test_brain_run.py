@@ -182,7 +182,14 @@ async def test_brain_prompt_renders_skills_index_up_to_1500_chars(tmp_path):
 
 
 async def test_daily_review_job_runs_with_review_context_and_skills_visible(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    import heare.features as features_pkg
+    from heare.plugin_host import PluginHost
+    from heare.plugins import Kernel
+    from heare.plugins.adapters import AllowAll, MemoryBackend
     from heare.reactive.tools import skills as skills_tool
+    from tests.heare.test_plugin_host import _PartsStub, _SessionsStub
 
     seen_tools: list[set[str]] = []
     seen_bg_review: list[bool] = []
@@ -196,7 +203,26 @@ async def test_daily_review_job_runs_with_review_context_and_skills_visible(tmp_
 
     settings = _settings(tmp_path, deepseek_api_key="test-key", review_enabled=True)
     subject = brain.Brain(settings)
+    kernel = Kernel(
+        backend=MemoryBackend(),
+        approver=AllowAll(),
+        services={
+            "chat": subject._plugin_chat,
+            "memory": subject.memory,
+            "memory_tool": subject._plugin_memory,
+            "skills": subject._plugin_skills,
+            "show": subject._plugin_show,
+            "delegate": subject._plugin_delegate,
+            "jobs": subject.jobs,
+            "sessions": _SessionsStub(),
+            "parts": _PartsStub(),
+            "settings": settings,
+            "runs": subject._run_store(),
+        },
+    )
+    host = PluginHost(kernel, subject.features, subject._toolbox)
     try:
+        await host.boot(features_dir=Path(features_pkg.__file__).parent)
         ran = await subject.review_now()
         assert ran is not None
         assert ran.last_status == "ok"
@@ -205,6 +231,8 @@ async def test_daily_review_job_runs_with_review_context_and_skills_visible(tmp_
         assert seen_tools == [{"memory", "skills", "session_search"}]
         assert skills_tool.is_background_review() is False
     finally:
+        host.close()
+        await kernel.stop()
         subject.memory.close()
 
 

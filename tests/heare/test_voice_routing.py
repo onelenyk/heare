@@ -16,28 +16,27 @@ from heare.core.forms import Message
 from heare.core.state import State
 from heare.reactive.tools import Toolbox
 from heare.voice import UI, _Speaker
+from tests.heare.plugin_support import ChatStub, boot_plugin_features
 from tests.heare.test_api import _close, _open
 
 
 @pytest.mark.asyncio
-async def test_speak_tool_invokes_callback():
-    spoken: list[str] = []
-
-    async def _speak(text: str) -> str:
-        spoken.append(text)
-        return "Spoken aloud."
-
-    toolbox = Toolbox(memory=None, state=State(), speak_aloud=_speak)
+async def test_speak_tool_invokes_callback(tmp_path):
+    chat = ChatStub()
+    toolbox = Toolbox()
+    await boot_plugin_features(
+        toolbox, tmp_path, ("send_message", "speak"), {"chat": chat}
+    )
     verbs = toolbox.verbs()
     assert "speak" in verbs
     assert "send_message" in verbs
 
     _, run_speak = verbs["speak"]
     assert await run_speak({"text": "   "}) == "Empty text ignored."
-    assert spoken == []
+    assert chat.spoken == []
 
     assert await run_speak({"text": "Привіт, голос!"}) == "Spoken aloud."
-    assert spoken == ["Привіт, голос!"]
+    assert chat.spoken == ["Привіт, голос!"]
 
 
 def test_a_muted_speaker_is_not_heard():

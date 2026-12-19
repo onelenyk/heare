@@ -196,7 +196,7 @@ if (!DEMO) {
         setVoiceHeard(e.message.text);
       }
     }
-    else if (e.kind === "pin") loadPins();
+    else if (e.kind === "feature" && e.id === "pins") loadPins();
     else if (e.kind === "heard") {
       finishTrace();
       endReply();

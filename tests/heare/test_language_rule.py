@@ -190,9 +190,64 @@ async def test_what_the_voice_reads_is_english(tmp_path, monkeypatch):
 
 
 def test_the_tools_the_voice_is_offered_are_english():
-    from heare.reactive.tools import toolbox
+    """What the model reads about each plugin tool is English too."""
+    import asyncio
+    import importlib.util
 
-    offered = [spec.schema() for spec in toolbox._SPECS.values()]
+    class _Store:
+        async def get(self, key, default=None):
+            return default
+
+        async def put(self, key, value):
+            return None
+
+    class _Sessions:
+        root = ""
+        active = None
+
+        def listed(self):
+            return []
+
+    class _Service:
+        pass
+
+    class _Kernel:
+        def __init__(self):
+            self._store = _Store()
+
+        def service(self, name):
+            return _Sessions() if name == "sessions" else _Service()
+
+        def store(self):
+            return self._store
+
+        def now(self):
+            return 0.0
+
+    offered = []
+    for path in sorted((PACKAGES / "heare/heare/features").glob("*/feature.py")):
+        spec = importlib.util.spec_from_file_location(
+            f"heare_feature_{path.parent.name}", path
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        setup = getattr(module, "setup", None)
+        if setup is None:
+            continue
+        result = setup(_Kernel())
+        if hasattr(result, "__await__"):
+            result = asyncio.run(result)
+        for tool in (result or {}).get("tools") or []:
+            offered.append({
+                "type": "function",
+                "function": {
+                    "name": str(tool.get("model") or tool["name"]),
+                    "description": str(tool.get("about") or ""),
+                    "parameters": tool.get("params") or {"type": "object", "properties": {}},
+                },
+            })
+    assert offered
     assert not [s["function"]["name"] for s in offered if _speaks(str(s))]
 
 

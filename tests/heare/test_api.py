@@ -23,8 +23,13 @@ from heare.providers import PROVIDERS
 from tests.heare.fakes import open_room
 
 
+class _RunsStub:
+    def recent(self, limit: int = 60) -> list:
+        return []
+
+
 async def _open(tmp_path, *, facts=None, jobs=None, memory_dir=None,
-                features=None, journal=None, memory=None,
+                features=None, journal=None, memory=None, plugins=False,
                 **room_kw):
     room = await open_room(**room_kw)
     settings = Settings(
@@ -44,18 +49,50 @@ async def _open(tmp_path, *, facts=None, jobs=None, memory_dir=None,
     if facts is not None:
         from heare.mind import Mind
         mind = Mind(facts, jobs, settings, journal=journal, memory=memory)
+    plugin_host = plugin_kernel = None
+    plugin_services = None
+    if plugins:
+        from heare.features import Features
+        from heare.plugin_host import PluginHost
+        from heare.plugins import Kernel
+        from heare.plugins.adapters import FsBackend
+
+        features = features if features is not None else Features(room.core.state.emit)
+        from tests.heare.plugin_support import ChatStub
+
+        plugin_services = {
+            "chat": ChatStub(), "memory": room.core.memory,
+            "show": object(), "jobs": object(), "delegate": object(),
+            "memory_tool": object(), "skills": object(),
+            "settings": settings, "runs": _RunsStub(),
+        }
+        plugin_kernel = Kernel(
+            backend=FsBackend(Path(settings.memory_dir) / "plugins"),
+            services=plugin_services)
+        plugin_host = PluginHost(plugin_kernel, features)
     client = TestClient(TestServer(
-        build(room.core, settings, mind=mind, features=features)))
+        build(room.core, settings, mind=mind, features=features,
+              plugin_host=plugin_host, plugin_services=plugin_services)))
     from heare.api.server import TIMELINE_KEY
 
     room.core.add_output(client.app[TIMELINE_KEY])
     await client.start_server()
+    if plugin_host is not None:
+        features_dir = Path(__file__).resolve().parents[2] / "packages" / "heare" / "heare" / "features"
+        await plugin_host.boot(features_dir=features_dir)
     token = (tmp_path / "token").read_text()
+    room._plugin_host, room._plugin_kernel = plugin_host, plugin_kernel
     return room, client, {"X-Heare-Token": token}, settings
 
 
 async def _close(room, client):
     await client.close()
+    host = getattr(room, "_plugin_host", None)
+    kernel = getattr(room, "_plugin_kernel", None)
+    if host is not None:
+        host.close()
+    if kernel is not None:
+        await kernel.stop()
     await room.close()
 
 
@@ -526,6 +563,8 @@ async def test_the_page_brings_its_own_script_and_style(tmp_path):
     assert (await client.get("/ui/nope.js")).status == 404
     assert (await client.get("/ui/..%2Fpage.js")).status == 404
     assert (await client.get("/features-ui/nope.js")).status == 404
+    assert (await client.get("/features-ui/logs/logs.js")).status == 200
+    assert (await client.get("/features-ui/logs/logs.css")).content_type == "text/css"
     assert (await client.get("/features-ui/..%2F__init__.py")).status == 404
     assert "@font-face" in await css.text()
     await _close(room, client)
@@ -691,24 +730,34 @@ async def test_the_machine_can_be_read(tmp_path):
     await _close(room, client)
 
 
+async def _pins(client, auth):
+    got = await (await client.get("/api/features", headers=auth)).json()
+    return next(f for f in got["features"] if f["id"] == "pins")["items"]
+
+
 async def test_a_pin_points_at_a_message_and_can_be_removed(tmp_path):
-    room, client, auth, _ = await _open(tmp_path)
+    room, client, auth, _ = await _open(tmp_path, plugins=True)
     active = (await (await client.get("/api/sessions", headers=auth)).json())["active"]
     from heare.core.forms import Message
     room.core.hear(Message(text="привіт", channel="screen"))
     await room.until(lambda: room.core.state.phase == "idle")
     turns = await (await client.get(f"/api/sessions/{active}/turns", headers=auth)).json()
     mid = turns[-1]["id"]
-    made = await client.post("/api/pins", json={"message": mid}, headers=auth)
+    made = await client.post(
+        "/api/features/pins/act", json={"name": "add", "value": mid}, headers=auth)
     assert made.status == 200
-    pin = (await made.json())["pin"]
-    got = await (await client.get("/api/pins", headers=auth)).json()
-    assert got["pins"][0]["id"] == pin["id"] and got["pins"][0]["message"] == mid
-    again = await client.post("/api/pins", json={"message": mid}, headers=auth)
-    assert (await again.json())["pin"]["id"] == pin["id"]
-    removed = await client.delete(f"/api/pins/{pin['id']}", headers=auth)
-    assert await removed.json() == {"ok": True}
-    assert (await (await client.get("/api/pins", headers=auth)).json())["pins"] == []
+    pins = await _pins(client, auth)
+    assert pins[0]["message"] == mid
+    pin = pins[0]
+    again = await client.post(
+        "/api/features/pins/act", json={"name": "add", "value": mid}, headers=auth)
+    assert again.status == 200
+    assert [p["id"] for p in await _pins(client, auth)] == [pin["id"]]
+    removed = await client.post(
+        "/api/features/pins/act",
+        json={"name": "unpin", "value": pin["id"]}, headers=auth)
+    assert (await removed.json())["ok"] is True
+    assert await _pins(client, auth) == []
     await _close(room, client)
 
 
@@ -1067,9 +1116,6 @@ LOCAL_ONLY = frozenset({
     ("DELETE", "/api/sessions/{id}"),
     ("POST", "/api/sessions/{id}/clear"),
     ("GET", "/api/sessions/{id}/turns"),
-    ("GET", "/api/pins"),
-    ("POST", "/api/pins"),
-    ("DELETE", "/api/pins/{id}"),
     ("GET", "/api/sessions/{id}/messages"),
     ("POST", "/api/sessions/{id}/messages/delete"),
     ("GET", "/api/sessions/{id}/messages/{n}"),
@@ -2953,13 +2999,11 @@ async def test_a_part_log_reaches_the_page_and_not_the_conversation(tmp_path):
     the logs feature. It is not a turn and never becomes chat text."""
     from heare import logs
     from heare.features import Features
-    from heare.features import logs as logs_feature
 
     (tmp_path / "parts.json").write_text('["eyes@mac"]', encoding="utf-8")
     logs.RECENT.clear()
     features = Features(lambda *a, **k: None)
-    features.add(logs_feature.build(None, features))
-    room, client, master, _ = await _open(tmp_path, features=features)
+    room, client, master, _ = await _open(tmp_path, features=features, plugins=True)
     try:
         part = await _part(client, master, "eyes@mac", approves=False)
         answer = await client.post("/api/input", json={
@@ -3243,13 +3287,14 @@ async def test_local_skills_list_lock_and_delete(tmp_path):
 
 
 async def test_session_clear_drops_turns_pins_and_history(tmp_path):
-    room, client, auth, _ = await _open(tmp_path)
+    room, client, auth, _ = await _open(tmp_path, plugins=True)
     room.model.will_say("Відповідь.")
     await client.post("/api/message", json={"text": "Привіт"}, headers=auth)
     await room.settled()
     active = (await (await client.get("/api/sessions", headers=auth)).json())["active"]
-    await client.post("/api/pins", json={"message": f"{active}/0"}, headers=auth)
-    assert len((await (await client.get("/api/pins", headers=auth)).json())["pins"]) == 1
+    await client.post("/api/features/pins/act",
+                      json={"name": "add", "value": f"{active}/0"}, headers=auth)
+    assert len(await _pins(client, auth)) == 1
 
     room.core.state.phase = "thinking"
     assert (await client.post(f"/api/sessions/{active}/clear", headers=auth)).status == 409
@@ -3259,7 +3304,7 @@ async def test_session_clear_drops_turns_pins_and_history(tmp_path):
     assert cleared.status == 200
     assert (await cleared.json()) == {"ok": True}
     assert await (await client.get(f"/api/sessions/{active}/turns", headers=auth)).json() == []
-    assert (await (await client.get("/api/pins", headers=auth)).json())["pins"] == []
+    assert await _pins(client, auth) == []
     assert room.core.history == []
     await _close(room, client)
 

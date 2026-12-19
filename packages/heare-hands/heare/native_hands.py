@@ -778,40 +778,72 @@ async def run(settings: Settings | None = None, host: str | None = None) -> int:
     host = host or settings.host
     async with httpx.AsyncClient(timeout=None) as client:
         wire_ref: list[part.Wire] = []
+        tasks: dict[int, asyncio.Task] = {}
 
-        async def _handle_skill(event: dict) -> None:
-            if not wire_ref:
-                return
-            wire = wire_ref[0]
-            sname = str(event.get("name") or "")
-            wire.report({"work": f"{sname}"})
+        def _ident(event: dict) -> int | None:
+            value = event.get("id")
+            if isinstance(value, int) and not isinstance(value, bool):
+                return value
+            return None
+
+        async def _handle_skill(event: dict, call_id: int) -> None:
+            current = asyncio.current_task()
             try:
-                ok, result = await run_direct_skill(
-                    event.get("args") or {}, sname, wire=wire)
-            except Exception as exc:
-                ok, result = False, f"Failed: {exc}"
+                if not wire_ref:
+                    return
+                wire = wire_ref[0]
+                sname = str(event.get("name") or "")
+                wire.report({"work": f"{sname}"})
+                try:
+                    ok, result = await run_direct_skill(
+                        event.get("args") or {}, sname, wire=wire)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    ok, result = False, f"Failed: {exc}"
+                finally:
+                    wire.report({"work": N_("waiting")})
+                if current is not None and current.cancelling():
+                    return
+                await wire.post(f"/api/skills/{call_id}",
+                                {"ok": ok, "result": result})
             finally:
-                wire.report({"work": N_("waiting")})
-            await wire.post(f"/api/skills/{event['id']}", {"ok": ok, "result": result})
+                if tasks.get(call_id) is current:
+                    tasks.pop(call_id, None)
 
         def on_event(event: dict) -> None:
-            if event.get("kind") == "call":
-                asyncio.create_task(_handle_skill(event))
+            kind = event.get("kind")
+            call_id = _ident(event)
+            if call_id is None:
+                return
+            if kind == "call":
+                tasks[call_id] = asyncio.create_task(_handle_skill(event, call_id))
+            elif kind == "call_cancel":
+                task = tasks.pop(call_id, None)
+                if task is not None and not task.done():
+                    task.cancel()
 
         async def work(wire: part.Wire) -> None:
             wire_ref[:] = [wire]
             wire.report({"work": N_("waiting")})
             await asyncio.Future()
 
-        return await part.live(
-            {"channel": CHANNEL, "forms": [], "about": ABOUT,
-             "key": f"{CHANNEL}@{host}", "host": host,
-             "package": "heare-native-hands",
-             "skills": _NATIVE_SKILLS,
-             "ui": [{"name": "work", "kind": "label", "label": N_("Work"),
-                     "value": N_("waiting"), "head": True}]},
-            work, hello="native hands", settings=settings, client=client,
-            on_event=on_event)
+        try:
+            return await part.live(
+                {"channel": CHANNEL, "forms": [], "about": ABOUT,
+                 "key": f"{CHANNEL}@{host}", "host": host,
+                 "package": "heare-native-hands",
+                 "skills": _NATIVE_SKILLS,
+                 "ui": [{"name": "work", "kind": "label", "label": N_("Work"),
+                         "value": N_("waiting"), "head": True}]},
+                work, hello="native hands", settings=settings, client=client,
+                on_event=on_event)
+        finally:
+            pending = list(tasks.values())
+            for task in pending:
+                task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
 
 
 def main() -> int:

@@ -4,12 +4,15 @@ work that outlives the request that started it."""
 from __future__ import annotations
 
 import asyncio
+import shutil
+from contextlib import asynccontextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from heare.config import Settings
-from heare.features import Feature, Features, build_features
+from heare.features import Feature, Features
 
 
 def _recorder() -> tuple[list[dict], object]:
@@ -153,20 +156,55 @@ class _Brain:
         return store
 
 
-def test_the_first_slice_has_two_memory_features_and_the_run_tree(tmp_path):
-    features = build_features(_Brain(tmp_path))
+@asynccontextmanager
+async def _plugin_features(tmp_path, brain, names=("runs",)):
+    import heare.features as features_pkg
+    from heare.jobs import JobScheduler, JobStore
+    from heare.plugin_host import PluginHost
+    from heare.plugins import Kernel
+    from heare.plugins.adapters import AllowAll, MemoryBackend
 
-    listed = features.list()
+    root = tmp_path / "plugin-features"
+    root.mkdir(exist_ok=True)
+    for name in names:
+        shutil.copytree(
+            Path(features_pkg.__file__).parent / name,
+            root / name,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+    services = {"settings": brain.settings}
+    if "runs" in names:
+        services["runs"] = brain._run_store()
+    if "jobs" in names:
+        services["jobs"] = JobScheduler(JobStore(tmp_path / "jobs.json"))
+    kernel = Kernel(
+        backend=MemoryBackend(), approver=AllowAll(), services=services)
+    features = Features(brain.core.state.emit)
+    host = PluginHost(kernel, features)
+    try:
+        await host.boot(features_dir=root)
+        yield features
+    finally:
+        host.close()
+        await kernel.stop()
+
+
+async def test_the_first_slice_has_two_memory_features_and_the_run_tree(tmp_path):
+    brain = _Brain(tmp_path)
+
+    async with _plugin_features(
+            tmp_path, brain, ("runs", "jobs", "role_models")) as features:
+        listed = await asyncio.to_thread(features.list)
 
     assert [item["id"] for item in listed["features"]] == [
-        "runs", "jobs", "role_models", "logs"]
+        "runs", "jobs", "role_models"]
     assert listed["groups"] == [
         {"id": "work", "title": "Work", "order": 20},
-        {"id": "system", "title": "System", "order": 30},
     ]
 
 
-def test_the_run_tree_shows_roles_states_and_children(tmp_path):
+async def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     from heare.reactive.agent.run_store import Run
 
     brain = _Brain(tmp_path)
@@ -207,11 +245,13 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     )
     store.finish("s1", "failed", {"summary": "no answer"}, now=23.0)
 
-    view = next(item for item in build_features(brain).list()["features"]
-                if item["id"] == "runs")
+    async with _plugin_features(tmp_path, brain, ("runs",)) as features:
+        listed = await asyncio.to_thread(features.list)
+    view = next(item for item in listed["features"] if item["id"] == "runs")
 
     assert view["group"] == "work" and view["order"] == 10
-    assert view["title"] == "Runs" and view["ui"] == "/features-ui/runs.js"
+    assert view["title"] == "Runs"
+    assert view["ui"] == "/features-ui/runs/runs.js"
     assert view["note"] == "Запусків: 3"
     assert len(view["runs"]) == 1  # the stored root holds the children
     root = view["runs"][0]
@@ -228,38 +268,57 @@ def test_the_run_tree_shows_roles_states_and_children(tmp_path):
     assert children["s1"]["state_label"] == "не вдалося"
 
 
-def test_an_empty_run_tree_says_so(tmp_path):
-    view = next(item for item in build_features(_Brain(tmp_path)).list()["features"]
-                if item["id"] == "runs")
+async def test_an_empty_run_tree_says_so(tmp_path):
+    brain = _Brain(tmp_path)
+    async with _plugin_features(tmp_path, brain, ("runs",)) as features:
+        listed = await asyncio.to_thread(features.list)
+    view = next(item for item in listed["features"] if item["id"] == "runs")
 
     assert view["note"] == "Запусків ще не було"
     assert view["runs"] == [] and view["empty"] == "Запусків ще не було"
 
 
-def test_the_logs_feature_shows_what_the_parts_reported(tmp_path):
+async def test_the_logs_feature_shows_what_the_parts_reported(tmp_path):
     from heare import logs
+    import heare.features as features_pkg
+    from heare.plugin_host import PluginHost
+    from heare.plugins import Kernel
+    from heare.plugins.adapters import MemoryBackend
 
     logs.RECENT.clear()
     logs.RECENT.add("stream", "eyes@mac", "warning", "the stream broke")
     logs.RECENT.add("skill", "eyes@mac", "error", "the camera is gone")
+    plugin_dir = tmp_path / "plugins-logs"
+    plugin_dir.mkdir()
+    shutil.copytree(Path(features_pkg.__file__).parent / "logs",
+                    plugin_dir / "logs")
+    kernel = Kernel(backend=MemoryBackend())
+    features = Features(lambda *a, **k: None)
+    host = PluginHost(kernel, features)
     try:
-        view = next(item for item in build_features(_Brain(tmp_path)).list()["features"]
-                    if item["id"] == "logs")
+        await host.boot(features_dir=plugin_dir)
+        listed = await asyncio.to_thread(features.list)
+        view = next(item for item in listed["features"] if item["id"] == "logs")
+
+        assert view["group"] == "system" and view["order"] == 10
+        assert (view["ui"] == "/features-ui/logs/logs.js"
+                and view["css"] == "/features-ui/logs/logs.css")
+        assert [line["kind"] for line in view["logs"]] == ["skill", "stream"]
+        assert view["logs"][0] == {
+            "kind": "skill", "part": "eyes@mac", "level": "error",
+            "message": "the camera is gone", "at": view["logs"][0]["at"],
+        }
+        assert view["levels"]["warning"] and view["labels"]["part"]
+        assert view["empty"] and view["note"]
+
+        await features.act("logs", "clear", None)
+        listed = await asyncio.to_thread(features.list)
+        assert next(item for item in listed["features"]
+                    if item["id"] == "logs")["logs"] == []
     finally:
+        host.close()
+        await kernel.stop()
         logs.RECENT.clear()
-
-    assert view["group"] == "system" and view["order"] == 10
-    assert view["ui"] == "/features-ui/logs.js" and view["css"] == "/features-ui/logs.css"
-    assert [line["kind"] for line in view["logs"]] == ["skill", "stream"]
-    assert view["logs"][0] == {
-        "kind": "skill", "part": "eyes@mac", "level": "error",
-        "message": "the camera is gone", "at": view["logs"][0]["at"],
-    }
-    assert view["levels"]["warning"] and view["labels"]["part"]
-    assert view["empty"] and view["note"]
-
-    assert next(item for item in build_features(_Brain(tmp_path)).list()["features"]
-                if item["id"] == "logs")["logs"] == []
 
 
 def test_feature_exposes_valid_ui_and_css_assets_and_rejects_traversal():
@@ -296,44 +355,25 @@ def test_feature_exposes_valid_ui_and_css_assets_and_rejects_traversal():
         )
 
 
-def test_build_features_discovers_modules_from_a_package(tmp_path, monkeypatch):
-    pkg_dir = tmp_path / "custom_feats"
-    pkg_dir.mkdir()
-    (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
-    (pkg_dir / "alpha.py").write_text(
-        "from heare.features import Feature\n"
-        "def build(brain, features):\n"
-        "    async def write(n, v): ...\n"
-        "    return Feature(id='alpha', title='Alpha', about='', group='test', "
-        "order=1, read=lambda: {'state': 'ready', 'controls': []}, write=write)\n",
-        encoding="utf-8",
-    )
-    monkeypatch.syspath_prepend(str(tmp_path))
-    brain = _Brain(tmp_path)
-    features = build_features(brain, package="custom_feats")
-    assert features.has("alpha")
-
-
 async def test_role_models_read_and_write_the_settings(tmp_path):
     brain = _Brain(tmp_path)
-    features = build_features(brain)
+    async with _plugin_features(tmp_path, brain, ("role_models",)) as features:
+        await features.act("role_models", "research_provider", "deepseek")
+        assert brain.settings.research_provider == "deepseek"
 
-    await features.act("role_models", "research_provider", "deepseek")
-    assert brain.settings.research_provider == "deepseek"
+        await features.act("role_models", "research_model", "deepseek-v4-pro")
+        assert brain.settings.research_model == "deepseek-v4-pro"
+        with pytest.raises(ValueError):
+            await features.act("role_models", "research_model", "not-a-model")
+        with pytest.raises(ValueError):
+            await features.act("role_models", "research_provider", "nope")
 
-    await features.act("role_models", "research_model", "deepseek-v4-pro")
-    assert brain.settings.research_model == "deepseek-v4-pro"
-    with pytest.raises(ValueError):
-        await features.act("role_models", "research_model", "not-a-model")
-    with pytest.raises(ValueError):
-        await features.act("role_models", "research_provider", "nope")
+        await features.act("role_models", "work_cost_cap", "0.25")
+        assert brain.settings.work_cost_cap == 0.25
+        with pytest.raises(ValueError):
+            await features.act("role_models", "work_cost_cap", "-1")
 
-    await features.act("role_models", "work_cost_cap", "0.25")
-    assert brain.settings.work_cost_cap == 0.25
-    with pytest.raises(ValueError):
-        await features.act("role_models", "work_cost_cap", "-1")
-
-    reset = await features.act("role_models", "reset", True)
+        reset = await features.act("role_models", "reset", True)
     assert brain.settings.research_provider == ""
     assert brain.settings.research_model == ""
     assert brain.settings.work_cost_cap == 0.0

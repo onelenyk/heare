@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any
 
 from heare.reactive.tools.memory import scan_memory_threat
-from heare.reactive.tools.spec import ToolContext, ToolSpec
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _VALID_ACTIONS = frozenset(
@@ -522,70 +521,3 @@ async def run(root: Path, arguments: dict[str, Any]) -> str:
         return _err(str(exc))
 
 
-async def _run_tool(arguments: dict[str, Any], ctx: ToolContext) -> str:
-    assert ctx.skills_dir is not None
-    return await run(ctx.skills_dir, arguments)
-
-
-TOOLS: tuple[ToolSpec, ...] = (
-    ToolSpec(
-        name="skills",
-        description=(
-            "Manage local procedural Markdown skills stored on disk (separate "
-            "from hardware bodies). List, read full instructions or supporting "
-            "files, create, patch, update, remove, or manage supporting files "
-            "(references/, templates/, scripts/, assets/)."
-        ),
-        parameters={
-            "type": "object",
-            "properties": {
-                "action": {
-                    "type": "string",
-                    "enum": [
-                        "list",
-                        "read",
-                        "create",
-                        "patch",
-                        "update",
-                        "remove",
-                        "write_file",
-                        "remove_file",
-                    ],
-                    "description": "Skill operation.",
-                },
-                "name": {"type": "string", "description": "Skill slug name."},
-                "category": {"type": "string", "description": "Optional category folder."},
-                "description": {"type": "string", "description": "Short one-line description."},
-                "content": {
-                    "type": "string",
-                    "description": "Markdown instructions body (create/update) or supporting file text (write_file).",
-                },
-                "file_path": {
-                    "type": "string",
-                    "description": (
-                        "Relative path within the skill directory (for read, patch, write_file, "
-                        "remove_file). Supporting writes/removals are restricted to references/, "
-                        "templates/, scripts/, or assets/."
-                    ),
-                },
-                "old_string": {
-                    "type": "string",
-                    "description": "Exact text to replace (for patch).",
-                },
-                "new_string": {
-                    "type": "string",
-                    "description": "Replacement text; empty string deletes the match (for patch).",
-                },
-                "replace_all": {
-                    "type": "boolean",
-                    "description": "Replace all occurrences in patch (default false).",
-                    "default": False,
-                },
-            },
-            "required": ["action"],
-        },
-        run=_run_tool,
-        toolsets=frozenset({"voice"}),
-        enabled=lambda ctx: ctx.skills_dir is not None,
-    ),
-)

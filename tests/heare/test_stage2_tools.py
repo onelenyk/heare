@@ -7,12 +7,13 @@ from pathlib import Path
 
 import pytest
 
+from heare.features.session_search import feature as session_search
 from heare.memory.book import Book
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
 from heare.memory.profile import Profile
 from heare.reactive.agent.graph_state import NudgeTracker
-from heare.reactive.tools import session_search, skills
+from heare.reactive.tools import skills
 from heare.reactive.tools.memory import MemoryTool, scan_memory_threat
 
 
@@ -237,8 +238,10 @@ def test_nudge_tracker_cooldown_session_cap_and_suppression():
 @pytest.mark.asyncio
 async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
     from heare.core.state import State
-    from heare.reactive.tools import web
+    from heare.features.web import feature as web
     from heare.reactive.tools.toolbox import Toolbox
+
+    from tests.heare.plugin_support import ChatStub, boot_plugin_features
 
     html_sample = (
         '<a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fdocs">Example Docs</a>'
@@ -252,9 +255,9 @@ async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
     blocked_priv = await web.web_fetch({"url": "http://192.168.1.1/"})
     assert "Blocked URL" in blocked_priv
 
-    box = Toolbox(
-        memory=None,
-        state=State(),
+    box = Toolbox()
+    await boot_plugin_features(
+        box, tmp_path, ("web", "send_message", "speak"), {"chat": ChatStub()}
     )
     all_verbs = set(box.verbs())
     assert {"web_search", "web_fetch", "send_message"} <= all_verbs
@@ -281,7 +284,7 @@ def test_a_harmless_effect_cannot_hide_a_write_or_exec():
                 ],
             }}
 
-    box = Toolbox(memory=None, state=State(), bodies=lambda: _Bodies())
+    box = Toolbox(bodies=lambda: _Bodies())
     box.verbs()  # populate body effects and tiers
 
     assert box.tier("mcp__part__peek") == "read"

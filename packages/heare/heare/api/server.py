@@ -50,7 +50,6 @@ from heare.api import auth
 from heare.api import notify
 from heare.api import skills
 from heare.api.registry import Registry
-from heare.api.pins import PinStore
 from heare.api.sessions import MAX_FILE_BYTES, Kept, Sessions
 from heare.api.timeline import Timeline
 from heare.providers import check_key, list_models
@@ -58,7 +57,6 @@ from heare.providers import check_key, list_models
 logger = logging.getLogger("heare.api.server")
 
 TIMELINE_KEY = web.AppKey("timeline", Timeline)
-PINS_KEY = web.AppKey("pins", PinStore)
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 PAGE = WEB_DIR / "page.html"
@@ -80,6 +78,7 @@ CONTEXT_TASKS = 10  # how many handed-over tasks the Context page keeps showing
 STATUS_KINDS = frozenset({
     "phase", "permission", "permission_closed", "question", "question_closed",
     "said", "failed", "cannot", "halted", "judged", "part", "control", "call",
+    "call_cancel",
 })
 
 # What survives of each status kind once the stream has asked for status
@@ -100,6 +99,8 @@ _STATUS_FIELDS: dict[str, tuple[str, ...]] = {
     "control": ("part", "name", "value"),
     # A skill called on a part: the part answers it by id.
     "call": ("part", "id", "name", "args"),
+    # A call the brain gave up on: the part stops work on that id.
+    "call_cancel": ("part", "id"),
 }
 
 
@@ -122,6 +123,8 @@ REMOTE_WINDOW_ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/history$")),
     ("GET", re.compile(r"^/api/system$")),
     ("GET", re.compile(r"^/api/tasks$")),
+    ("GET", re.compile(r"^/api/processes$")),
+    ("POST", re.compile(r"^/api/processes/[^/]+/[^/]+$")),
     ("GET", re.compile(r"^/api/controls$")),
     ("GET", re.compile(r"^/api/settings$")),
     ("GET", re.compile(r"^/api/models$")),
@@ -352,6 +355,21 @@ class Seen:
                             name=name, args=args)
         return await self._calls.wait(call_id, waiting, skill.get("within"))
 
+    def pid_for_channel(self, channel: str) -> str | None:
+        """The one let-in part of *channel* that offers skills, if any."""
+        found = sorted(
+            pid for pid, entry in self._registry.skilled().items()
+            if entry.get("channel") == channel
+        )
+        return found[0] if found else None
+
+    async def call_channel(self, channel: str, name: str, args: dict) -> dict:
+        """Call a skill by its channel, for a feature that does not know pids."""
+        pid = self.pid_for_channel(channel)
+        if pid is None:
+            return {"ok": False, "result": f"no part for channel {channel!r}"}
+        return await self.call(pid, name, args)
+
 
 
 _EMBED_MAX_REDIRECTS = 5
@@ -475,7 +493,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
           *, mind: Any = None,
           features: Any = None,
           show_bodies: Callable[[Seen], None] | None = None,
-          pins: PinStore | None = None) -> web.Application:
+          plugin_host: Any = None,
+          plugin_services: dict[str, Any] | None = None) -> web.Application:
     """vitals: () -> dict of what the app knows and the core does not —
     which model is answering, and whether it is the one that was chosen.
 
@@ -490,14 +509,20 @@ def build(core: Core, settings: Any, vitals: Any = None,
     sessions.seed(core.history)
     if not sessions.active:
         sessions.open(sessions.listed()[0]["id"])
+    if plugin_services is not None:
+        plugin_services["sessions"] = sessions
     timeline = Timeline(sessions, emit=core.state.emit)
-    pins = pins or PinStore(Path(settings.memory_dir) / "sessions" / "pins.json",
-                            core.state.emit)
-    pins.bind_sessions(sessions)
-    pins.prune()
+
+    async def plugin_event(event: str, payload: dict[str, Any]) -> None:
+        if plugin_host is not None:
+            await plugin_host.notify(event, **payload)
+
     core.history.clear()
     core.hydrate(sessions.for_model(sessions.active))
-    kept = Kept(core.memory, sessions, pins) if core.memory is not None else None
+    kept = (
+        Kept(core.memory, sessions, notify=plugin_event)
+        if core.memory is not None else None
+    )
     if kept is not None:
         core.memory = kept
     tally = Tally(core)
@@ -696,9 +721,26 @@ def build(core: Core, settings: Any, vitals: Any = None,
     registry = Registry(Path(settings.parts_file), core.state.emit)
     registry.load(Path(settings.parts_dir), settings.host)
     bodies = registry.known
+    channel_runtime = getattr(plugin_host, "channel_runtime", None)
+    connect_channel_runtime = getattr(registry, "connect_channel_runtime", None)
+    if callable(channel_runtime) and callable(connect_channel_runtime):
+        runtime = channel_runtime()
+        if runtime is not None:
+            connect_channel_runtime(runtime)
+    add_channel_listener = getattr(plugin_host, "add_channel_listener", None)
+    if callable(add_channel_listener):
+        add_channel_listener(registry.declare_channel)
+        list_channels = getattr(plugin_host, "channels", None)
+        if callable(list_channels):
+            for declaration in list_channels() or []:
+                if isinstance(declaration, dict):
+                    registry.declare_channel(declaration)
 
-    calls = skills.Calls()
+    calls = skills.Calls(
+        cancel=lambda pid, call_id: registry.emit("call_cancel", part=pid, id=call_id))
     seen = Seen(registry, calls)
+    if plugin_services is not None:
+        plugin_services["parts"] = seen
     if show_bodies is not None:
         # The voice reads the same truth as the hands: what is let in and here.
         show_bodies(seen)
@@ -787,6 +829,17 @@ def build(core: Core, settings: Any, vitals: Any = None,
                 speech_ms=data.get("speech_ms"),
                 origin=origin,
             ))
+            if registry.has_channel(channel):
+                meta = {
+                    name: data[name]
+                    for name in ("addressed", "speech_ms")
+                    if name in data
+                }
+                try:
+                    await registry.channel(channel).received(text, **meta)
+                except Exception:  # noqa: BLE001 — a voice input still reaches the core
+                    logger.exception("channel %s did not record heard input",
+                                     channel)
         else:
             raise web.HTTPBadRequest(text="unknown input event")
         return web.json_response({"ok": True})
@@ -835,7 +888,12 @@ def build(core: Core, settings: Any, vitals: Any = None,
             if not registry.hears(listener, event.data):
                 return None
             if asked is None:
-                return event.view()
+                view = event.view()
+                # A part's stream keeps only its channel; a cancel is
+                # addressed to the part itself and carries none of its own.
+                if listener is not None and event.kind == "call_cancel":
+                    view.setdefault("channel", registry.channel_of(listener))
+                return view
             if event.kind not in asked:
                 return None
             return _status_view(event)
@@ -902,7 +960,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         return web.json_response({
             **core.state.snapshot(), "controls": core.controls(),
             "model": about, "session": tally.read(), "context": context_usage(),
-            "bodies": bodies,
+            "bodies": bodies, "channels": registry.channels(),
+            "processes": process_status(),
             "running": build_info, "update": updates.state,
         })
 
@@ -937,6 +996,15 @@ def build(core: Core, settings: Any, vitals: Any = None,
         try:
             now = core.control(part, name, value)
         except KeyError:
+            channel = part or str(data.get("channel") or "")
+            if channel and registry.has_channel(channel):
+                try:
+                    state = await registry.channel(channel).control(name, value)
+                except KeyError:
+                    raise web.HTTPNotFound(text="no such control") from None
+                except (ValueError, TypeError) as exc:
+                    raise web.HTTPBadRequest(text=str(exc)) from None
+                return web.json_response(state)
             raise web.HTTPNotFound(text="no such control") from None
         except (ValueError, TypeError) as exc:
             raise web.HTTPBadRequest(text=str(exc)) from None
@@ -967,6 +1035,81 @@ def build(core: Core, settings: Any, vitals: Any = None,
 
     async def tasks(request: web.Request) -> web.Response:
         return web.json_response(core.state.snapshot()["tasks"])
+
+    # -- processes ---------------------------------------------------------
+
+    def process_declarations() -> list[Any]:
+        if plugin_host is None:
+            return []
+        list_processes = getattr(plugin_host, "processes", None)
+        if not callable(list_processes):
+            return []
+        found = list_processes()
+        if not isinstance(found, (list, tuple)):
+            return []
+        return [dict(entry) if isinstance(entry, dict) else entry
+                for entry in found]
+
+    def process_status() -> dict[str, Any]:
+        if plugin_host is None:
+            return {}
+        status = getattr(plugin_host, "process_status", None)
+        if not callable(status):
+            return {}
+        try:
+            found = status()
+        except RuntimeError:
+            return {}
+        return dict(found) if isinstance(found, dict) else {}
+
+    async def processes(request: web.Request) -> web.Response:
+        return web.json_response({
+            "processes": process_declarations(),
+            "status": process_status(),
+        })
+
+    async def process_action(request: web.Request) -> web.Response:
+        name = request.match_info["name"]
+        action = request.match_info["action"]
+        methods = {
+            "start": "start_process",
+            "stop": "stop_process",
+            "restart": "restart_process",
+        }
+        method_name = methods.get(action)
+        if method_name is None:
+            raise web.HTTPBadRequest(
+                text="action must be start, stop or restart")
+        if (plugin_host is None
+                or (hasattr(plugin_host, "_supervisor")
+                    and getattr(plugin_host, "_supervisor") is None)):
+            raise web.HTTPServiceUnavailable(
+                text="no process supervisor is wired")
+        method = getattr(plugin_host, method_name, None)
+        if not callable(method):
+            raise web.HTTPServiceUnavailable(
+                text="no process supervisor is wired")
+        declarations = process_declarations()
+        known = {
+            str(entry[field])
+            for entry in declarations if isinstance(entry, dict)
+            for field in ("feature", "name") if entry.get(field)
+        }
+        known |= {str(item) for item in process_status()}
+        if name not in known:
+            raise web.HTTPNotFound(text="no such process")
+        try:
+            changed = bool(await method(name))
+        except RuntimeError as exc:
+            raise web.HTTPServiceUnavailable(text=str(exc)) from None
+        except KeyError:
+            raise web.HTTPNotFound(text="no such process") from None
+        return web.json_response({
+            "ok": changed,
+            "name": name,
+            "action": action,
+            "status": process_status(),
+        })
 
     async def stop_task(request: web.Request) -> web.Response:
         stopped = await core.stop_task(int(request.match_info["id"]))
@@ -1061,13 +1204,12 @@ def build(core: Core, settings: Any, vitals: Any = None,
 
     app = web.Application(middlewares=[guard], client_max_size=MAX_FILE_BYTES)
     app[TIMELINE_KEY] = timeline
-    app[PINS_KEY] = pins
     app.on_startup.append(follow_tasks)
     register_session_routes(
         app,
         core=core,
         sessions=sessions,
-        pins=pins,
+        plugin_event=plugin_event,
         read_body=body,
     )
     register_mind_routes(
@@ -1126,7 +1268,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.get("/page.css", page_css),
         web.get("/page.js", page_js),
         web.get("/ui/{name:[a-z0-9_-]+\\.js}", ui_js),
-        web.get("/features-ui/{name:[a-z0-9_-]+\\.(?:js|css)}", feature_ui_asset),
+        web.get("/features-ui/{name:[a-z0-9_-]+(?:/[a-z0-9_-]+)?\\.(?:js|css)}",
+                feature_ui_asset),
         web.get("/fonts/{name:[a-z-]+}.woff2", font),
         web.post("/api/message", message),
         web.get("/health", health),
@@ -1134,6 +1277,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.post("/api/input/said_over", said_over),
         web.get("/api/events", events),
         web.get("/api/state", state),
+        web.get("/api/processes", processes),
+        web.post("/api/processes/{name}/{action}", process_action),
         web.get("/api/history", history),
         web.get("/api/controls", controls),
         web.post("/api/controls", control),
@@ -1180,7 +1325,8 @@ async def serve(core: Core, settings: Any, vitals: Any = None,
                 *, mind: Any = None,
                 features: Any = None,
                 show_bodies: Callable[[Seen], None] | None = None,
-                pins: PinStore | None = None) -> web.AppRunner:
+                plugin_host: Any = None,
+                plugin_services: dict[str, Any] | None = None) -> web.AppRunner:
     """Start the API, on this machine only unless ``api_host`` says else.
     Returns the runner to stop it.
 
@@ -1192,7 +1338,15 @@ async def serve(core: Core, settings: Any, vitals: Any = None,
     app = build(core, settings, vitals,
                 mind=mind,
                 features=features,
-                show_bodies=show_bodies, pins=pins)
+                show_bodies=show_bodies,
+                plugin_host=plugin_host,
+                plugin_services=plugin_services)
+    if plugin_host is not None:
+        try:
+            features_dir = Path(__file__).resolve().parent.parent / "features"
+            await plugin_host.boot(features_dir=features_dir)
+        except Exception:
+            logger.exception("plugin features did not start")
     core.add_output(app[TIMELINE_KEY])
     runner = web.AppRunner(app)
     await runner.setup()

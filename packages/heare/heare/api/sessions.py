@@ -439,10 +439,10 @@ class Kept:
     The person's side is written by the door before the turn begins; writing
     it again here would make every question twice."""
 
-    def __init__(self, memory: object, sessions: Sessions, pins: object = None) -> None:
+    def __init__(self, memory: object, sessions: Sessions, notify=None) -> None:
         self._memory = memory
         self._sessions = sessions
-        self._pins = pins
+        self._notify = notify
         self.files: list[dict] = []  # for the next thing the person says
         self._pending_trace: list[dict] = []
 
@@ -492,6 +492,12 @@ class Kept:
                 self._sessions.active, role, text, files,
                 channel=channel, trace=trace,
             )
-            if role == "assistant" and self._pins is not None and message:
-                self._pins.bind_self(self._sessions.active, message["id"])
+            if role == "assistant" and self._notify is not None and message:
+                try:
+                    await self._notify(
+                        "assistant_saved",
+                        {"session": self._sessions.active, "message": message["id"]},
+                    )
+                except Exception:
+                    logger.exception("a plugin hook failed after saving a message")
         await self._memory.keep(role, text.split(ATTACHED, 1)[0], channel, fields)

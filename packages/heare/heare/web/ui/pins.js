@@ -143,8 +143,11 @@ export async function togglePin(mid) {
   }
   const found = (pinState.all || []).find(p => (p.message || p.mid) === mid);
   try {
-    if (found) { await api(`pins/${found.id}`, {method: "DELETE"}); toast(tr("unpinned")); }
-    else { await api("pins", {method: "POST", body: {message: mid}}); toast(tr("pinned")); }
+    const action = found
+      ? {name: "unpin", value: found.id}
+      : {name: "add", value: mid};
+    await api("features/pins/act", {method: "POST", body: action});
+    toast(tr(found ? "unpinned" : "pinned"));
   } catch { toast(tr("could not pin")); return; }
   const node = $("flow").querySelector(`[data-mid="${mid}"]`);
   if (node) {
@@ -170,8 +173,9 @@ function arrangePins() {
 export async function loadPins() {
   if (DEMO) { pinState = DEMO_PINS; dockRender(); return; }
   try {
-    const got = await api("pins");
-    pinState = {trail: [], shelf: [], all: got.pins || []};
+    const got = await api("features");
+    const panel = (got.features || []).find(f => f.id === "pins");
+    pinState = {trail: [], shelf: [], all: (panel && panel.items) || []};
     arrangePins();
   } catch { }
 }
@@ -249,6 +253,6 @@ export function initPins() {
     if (!ev.target.closest("#pinpreview") && !ev.target.closest(".pinchip")) previewHide();
   });
   document.addEventListener("keydown", ev => { if (ev.key === "Escape") previewHide(); });
-  on("pin", () => { loadPins(); });
+  on("feature", () => { loadPins(); });
   on("sessions", () => { loadPins(); });
 }

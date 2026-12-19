@@ -1,12 +1,10 @@
 """The brain's small abilities, each with a live state and named actions.
 
-This is an assembly package: it knows memory and the brain's own passes, and
-the door knows none of them. The brain hands the registry over the same way
-it hands over the mind — the door draws what it is given, never a feature by
-name.
+The door draws what it is given, never a feature by name: the brain hands
+over the registry the same way it hands over the mind.
 
-Each module under ``heare.features`` registers one ability (or a small
-related set) via ``build(brain, features)``. A feature never draws HTML
+Features live under ``heare.features/<name>/feature.py`` and are loaded by
+``PluginHost``, which adds them to the registry. A feature never draws HTML
 directly; it either declares ``controls`` in ``read()`` or points ``ui`` /
 ``css`` at co-located asset files in this package.
 """
@@ -14,19 +12,13 @@ directly; it either declares ``controls`` in ``read()`` or points ``ui`` /
 from __future__ import annotations
 
 import asyncio
-import importlib
 import logging
-import pkgutil
 import re
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from heare.core.i18n import N_, _
-
-if TYPE_CHECKING:
-    from heare.brain import Brain
 
 logger = logging.getLogger("heare.features")
 
@@ -39,7 +31,7 @@ GROUPS: dict[str, tuple[str, int]] = {
 }
 
 _FEATURES_DIR = Path(__file__).resolve().parent
-_ASSET_RE = re.compile(r"^[a-z0-9_-]+\.(?:js|css)$")
+_ASSET_RE = re.compile(r"^[a-z0-9_-]+(?:/[a-z0-9_-]+)?\.(?:js|css)$")
 
 
 def _validate_asset(name: str | None, ext: str) -> str | None:
@@ -130,6 +122,11 @@ class Features:
             view["state"] = "running"
         return {**base, **view}
 
+    def changed(self, id: str) -> None:
+        """Tell the page that a feature's state changed from outside."""
+        if id in self._features:
+            self._emit("feature", id=id, state="changed")
+
     def note(self, id: str, text: str = "") -> None:
         """Show what an action found, or clear it with an empty line."""
         if text:
@@ -214,28 +211,3 @@ class Features:
 
 def _group_order(group: str) -> int:
     return GROUPS.get(group, (group, 0))[1]
-
-
-def build_features(
-    brain: Brain, *, package: str = __name__
-) -> Features:
-    """Discover and build every feature module under ``heare.features``."""
-    features = Features(brain.core.state.emit)
-    pkg = importlib.import_module(package)
-    pkg_paths = list(getattr(pkg, "__path__", []))
-    for mod_info in sorted(
-        pkgutil.iter_modules(pkg_paths), key=lambda m: m.name
-    ):
-        if mod_info.name.startswith("_"):
-            continue
-        mod = importlib.import_module(f"{package}.{mod_info.name}")
-        builder = getattr(mod, "build", None)
-        if builder is None:
-            continue
-        built = builder(brain, features)
-        if isinstance(built, Feature):
-            features.add(built)
-        elif isinstance(built, Iterable):
-            for item in built:
-                features.add(item)
-    return features

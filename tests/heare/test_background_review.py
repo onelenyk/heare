@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from heare.config import Settings
-from heare.core.state import State
 from heare.reactive.agent.background_review import (
     BACKGROUND_REVIEW_TOOLS,
     BackgroundReviewCoordinator,
@@ -23,8 +22,10 @@ from heare.reactive.agent.background_review import (
     select_review_prompt,
 )
 from heare.reactive.agent.chat import Chat
+from heare.reactive.tools.memory import MemoryTool
 from heare.reactive.tools.toolbox import Toolbox
 from tests.heare.fakes import Notebook
+from tests.heare.plugin_support import boot_plugin_features
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -48,17 +49,40 @@ class _FakeFacts:
         pass
 
 
-def _toolbox(tmp_path: Path) -> Toolbox:
+class _SkillsService:
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    async def run(self, arguments: dict) -> str:
+        from heare.reactive.tools import skills
+
+        return await skills.run(self._root, arguments)
+
+
+class _DelegateService:
+    async def run(
+        self, tasks: list[str], *, profile: str = "work", background: bool = False
+    ) -> str:
+        return "ok"
+
+
+async def _toolbox(tmp_path: Path) -> Toolbox:
     skills_dir = tmp_path / "skills"
     skills_dir.mkdir(parents=True, exist_ok=True)
-    return Toolbox(
-        memory=Notebook(),
-        state=State(),
-        profile=_FakeProfile(),
-        facts=_FakeFacts(),
-        skills_dir=skills_dir,
-        delegate_task=lambda *_a, **_k: None,
+    notebook = Notebook()
+    box = Toolbox()
+    await boot_plugin_features(
+        box,
+        tmp_path,
+        ("session_search", "memory", "skills", "delegate"),
+        {
+            "memory": notebook,
+            "memory_tool": MemoryTool(_FakeProfile(), _FakeFacts()),
+            "skills": _SkillsService(skills_dir),
+            "delegate": _DelegateService(),
+        },
     )
+    return box
 
 
 def test_prompt_selection_and_blocks():
@@ -121,7 +145,7 @@ def test_clone_review_messages_isolated_from_live_nested_messages():
 
 @pytest.mark.asyncio
 async def test_toolbox_view_whitelist_restricts_verbs_and_call(tmp_path: Path):
-    box = _toolbox(tmp_path)
+    box = await _toolbox(tmp_path)
     full_names = set(box.verbs())
     assert {"memory", "skills", "session_search", "delegate_task"}.issubset(full_names)
 
@@ -159,7 +183,7 @@ async def test_coordinator_runs_with_restricted_tools_context_and_no_ui(
 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
-    box = _toolbox(tmp_path)
+    box = await _toolbox(tmp_path)
     coord = BackgroundReviewCoordinator()
     live_messages = [{"role": "user", "content": "hello"}]
     task = coord.spawn(
@@ -221,7 +245,7 @@ async def test_live_turn_preempts_active_background_review(tmp_path: Path, monke
 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
-    box = _toolbox(tmp_path)
+    box = await _toolbox(tmp_path)
     chat = Chat(
         _settings(tmp_path),
         tools=box,
@@ -263,7 +287,7 @@ async def test_preemption_timeout_preserves_foreground_priority(tmp_path: Path, 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", wedged_stream)
 
     coord = BackgroundReviewCoordinator(cancel_timeout=0.02)
-    box = _toolbox(tmp_path)
+    box = await _toolbox(tmp_path)
     task = coord.spawn(
         settings=_settings(tmp_path),
         messages_snapshot=[{"role": "user", "content": "hi"}],
@@ -285,7 +309,7 @@ async def test_background_reply_skips_review_counters_and_spawn(tmp_path: Path, 
 
     monkeypatch.setattr("heare.reactive.agent.loop.stream_chat_events", fake_stream)
 
-    box = _toolbox(tmp_path)
+    box = await _toolbox(tmp_path)
     chat = Chat(
         _settings(tmp_path),
         tools=box,

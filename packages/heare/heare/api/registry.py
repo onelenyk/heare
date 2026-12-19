@@ -9,6 +9,7 @@ presence had to be woven through pairing and controls to be added at all.
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import logging
 import socket
@@ -22,6 +23,83 @@ APPROVAL_WAIT_S = 120.0
 # How long a closed page stays on the list as away. A window is not a part
 # anyone installed: every tab ever opened would otherwise stay there.
 WINDOW_GONE_S = 300.0
+
+
+class ChannelView:
+    """A declared channel's executable view on the door's registry.
+
+    ``say``, ``control`` and ``received`` route through the connected plugin
+    runtime when the assembly has one; otherwise they emit the channel event
+    themselves.  ``state`` is the declaration plus current control values.
+    """
+
+    def __init__(self, registry: "Registry", name: str) -> None:
+        self._registry = registry
+        self.name = name
+
+    @property
+    def feature(self) -> str:
+        return str(self._registry._require_channel(self.name).get("feature", ""))
+
+    @property
+    def forms(self) -> list[str]:
+        return list(self._registry._require_channel(self.name).get("forms") or [])
+
+    @property
+    def about(self) -> str:
+        return str(self._registry._require_channel(self.name).get("about", ""))
+
+    @property
+    def controls(self) -> list[dict]:
+        return copy.deepcopy(self.state()["controls"])
+
+    def state(self) -> dict:
+        return self._registry._channel_state(self.name)
+
+    async def say(self, text: str) -> int:
+        entry = self._registry._require_channel(self.name)
+        if "output" not in entry.get("forms", []):
+            raise ValueError(f"channel {self.name!r} has no output form")
+        runtime = self._registry._channel_runtime
+        if runtime is not None:
+            return await runtime.say(self.name, str(text))
+        self._registry.handle_channel_event(
+            "say", {"channel": self.name, "text": str(text)}
+        )
+        return 0
+
+    async def control(self, name: str, value: object) -> dict:
+        entry = self._registry._require_channel(self.name)
+        control_name = str(name)
+        known = {
+            str(control.get("name") or "")
+            for control in entry.get("controls") or []
+        }
+        if control_name not in known:
+            raise KeyError(control_name)
+        runtime = self._registry._channel_runtime
+        if runtime is not None:
+            return await runtime.control(self.name, control_name, value)
+        self._registry.handle_channel_event("control", {
+            "channel": self.name,
+            "name": control_name,
+            "value": copy.deepcopy(value),
+        })
+        return self.state()
+
+    async def received(self, text: str, **meta: object) -> int:
+        entry = self._registry._require_channel(self.name)
+        if "input" not in entry.get("forms", []):
+            raise ValueError(f"channel {self.name!r} has no input form")
+        runtime = self._registry._channel_runtime
+        if runtime is not None:
+            return await runtime.received(self.name, str(text), **meta)
+        payload: dict = {"channel": self.name, "text": str(text)}
+        for key, value in meta.items():
+            if key not in payload and value is not None:
+                payload[key] = copy.deepcopy(value)
+        self._registry.handle_channel_event("received", payload)
+        return 0
 
 
 class Registry:
@@ -47,6 +125,9 @@ class Registry:
         # last stream to end makes it "away" — nothing else says it left.
         self._listening: dict[str, int] = {}
         self._fading: dict[str, asyncio.TimerHandle] = {}
+        self._channels: dict[str, dict] = {}
+        self._channel_values: dict[str, dict] = {}
+        self._channel_runtime: object | None = None
 
     # -- trust ------------------------------------------------------------
 
@@ -75,6 +156,108 @@ class Registry:
         remembered.discard(pid)
         self._trusted_file.write_text(
             json.dumps(sorted(remembered), ensure_ascii=False), encoding="utf-8")
+
+    # -- channels ---------------------------------------------------------
+
+    def declare_channel(self, payload: dict) -> None:
+        """Remember a channel a plugin feature declared, by its name."""
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise ValueError("a channel declaration needs a name")
+        old = self._channels.get(name) or {}
+        forms = list(old.get("forms") or [])
+        for form in payload.get("forms") or []:
+            if form not in forms:
+                forms.append(form)
+        entry = {
+            "feature": str(payload.get("feature", old.get("feature", "")) or ""),
+            "name": name,
+            "forms": forms,
+            "about": str(payload.get("about", old.get("about", "")) or ""),
+            "controls": copy.deepcopy(
+                list(payload.get("controls", old.get("controls", [])) or [])
+            ),
+        }
+        self._channels[name] = entry
+        values = self._channel_values.setdefault(name, {})
+        for control in entry["controls"]:
+            control_name = str(control.get("name") or "")
+            if control_name and control_name not in values:
+                values[control_name] = copy.deepcopy(control.get("value"))
+        self._emit("channel", channel=name, name=name,
+                   forms=list(entry["forms"]), about=entry["about"],
+                   feature=entry["feature"], controls=[dict(c) for c in entry["controls"]])
+
+    def channels(self) -> list[dict]:
+        """The channel declarations, by name."""
+        return [dict(self._channels[name], forms=list(self._channels[name]["forms"]),
+                     controls=[dict(c) for c in self._channels[name]["controls"]])
+                for name in sorted(self._channels)]
+
+    def has_channel(self, name: str) -> bool:
+        return name in self._channels
+
+    def channel(self, name: str) -> ChannelView:
+        """The executable view of one declared channel."""
+        self._require_channel(name)
+        return ChannelView(self, name)
+
+    def connect_channel_runtime(self, runtime: object) -> None:
+        """Bridge a plugin channel runtime to this registry's channel events."""
+        self._channel_runtime = runtime
+        set_sink = getattr(runtime, "set_sink", None)
+        if callable(set_sink):
+            set_sink(self.handle_channel_event)
+
+    def _require_channel(self, name: str) -> dict:
+        try:
+            return self._channels[name]
+        except KeyError:
+            raise KeyError(name) from None
+
+    def _channel_state(self, name: str) -> dict:
+        entry = self._require_channel(name)
+        values = self._channel_values.get(name) or {}
+        controls: list[dict] = []
+        for control in entry["controls"]:
+            row = copy.deepcopy(control)
+            control_name = str(row.get("name") or "")
+            if control_name in values:
+                row["value"] = copy.deepcopy(values[control_name])
+            controls.append(row)
+        return {
+            "feature": entry["feature"],
+            "name": entry["name"],
+            "forms": list(entry["forms"]),
+            "about": entry["about"],
+            "controls": controls,
+            "values": copy.deepcopy(values),
+        }
+
+    def handle_channel_event(self, event: str, payload: dict) -> None:
+        """Record one channel event from the runtime and pass it to the page."""
+        name = str(payload.get("channel") or "")
+        if name not in self._channels:
+            return
+        if event == "control":
+            control_name = str(payload.get("name") or "")
+            if control_name:
+                self._channel_values.setdefault(name, {})[control_name] = (
+                    copy.deepcopy(payload.get("value"))
+                )
+        self._emit(event, **payload)
+
+    async def say(self, channel: str, text: str) -> int:
+        return await self.channel(channel).say(text)
+
+    async def control(self, channel: str, name: str, value: object) -> dict:
+        return await self.channel(channel).control(name, value)
+
+    async def received(self, channel: str, text: str, **meta: object) -> int:
+        return await self.channel(channel).received(text, **meta)
+
+    def state(self, channel: str) -> dict:
+        return self.channel(channel).state()
 
     # -- the list ---------------------------------------------------------
 

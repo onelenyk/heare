@@ -1,0 +1,5 @@
+name = "pin"
+about = "Pinned notes"
+version = 1
+mode = "inline"
+needs = ["store"]

@@ -33,7 +33,8 @@
 - [product/observability.md](product/observability.md) — журнал системи й простежуваність подій;
 - [product/delivery.md](product/delivery.md) — доставка, оновлення та релізний потік;
 - [product/hands-machines.md](product/hands-machines.md) — руки на багатьох машинах;
-- [product/mobile.md](product/mobile.md) — телефон і годинник (KMP).
+- [product/mobile.md](product/mobile.md) — телефон і годинник (KMP);
+- [prototype/PLAN.md](../prototype/PLAN.md) — план компактного ядра й ізоляції фіч; [prototype/AUDIT.md](../prototype/AUDIT.md) — аудит plugin-kernel (межі, LOC, залишкові прогалини).
 
 ## Архів та історія (не підтримуються)
 

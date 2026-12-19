@@ -23,6 +23,7 @@ import hashlib
 import itertools
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 EFFECTS = ("read", "harmless", "change")
@@ -155,6 +156,9 @@ def _rule(spec: object, deep: bool) -> dict | None:
     return rule
 
 
+FINGERPRINT_FIELDS = ("name", "effect", "params", "tier", "approval", "within", "render")
+
+
 def fingerprint(skills: list[dict]) -> str:
     """What the person vouched for: the part's whole skill set.
 
@@ -162,10 +166,10 @@ def fingerprint(skills: list[dict]) -> str:
     to what was let in — not only the ones that say ``change``.
     """
     offers = sorted(
-        (s["name"], s["effect"], json.dumps(s["params"], sort_keys=True))
-        # Only when asked for: a part that never wanted more time keeps the
-        # trust the person already gave it.
-        + (("within", s["within"]) if "within" in s else ())
+        json.dumps(
+            {field: s[field] for field in FINGERPRINT_FIELDS if field in s},
+            sort_keys=True,
+        )
         for s in skills
     )
     return hashlib.sha256(json.dumps(offers).encode()).hexdigest()[:16]
@@ -237,9 +241,10 @@ class Trust:
 class Calls:
     """Calls sent to parts, waiting for their answers."""
 
-    def __init__(self) -> None:
+    def __init__(self, cancel: Callable[[str, int], None] | None = None) -> None:
         self._ids = itertools.count(1)
         self._waiting: dict[int, tuple[str, asyncio.Future]] = {}
+        self._cancel = cancel
 
     def open(self, pid: str) -> tuple[int, asyncio.Future]:
         call_id = next(self._ids)
@@ -247,13 +252,28 @@ class Calls:
         self._waiting[call_id] = (pid, future)
         return call_id, future
 
+    def _cancel_wait(self, call_id: int) -> None:
+        if self._cancel is None:
+            return
+        waiting = self._waiting.get(call_id)
+        if waiting is None:
+            return
+        try:
+            self._cancel(waiting[0], call_id)
+        except Exception:
+            pass
+
     async def wait(self, call_id: int, future: asyncio.Future,
                    seconds: float | None = None) -> dict:
         try:
             return await asyncio.wait_for(asyncio.shield(future),
                                           CALL_S if seconds is None else seconds)
         except TimeoutError:
+            self._cancel_wait(call_id)
             return {"ok": False, "result": "the part did not answer"}
+        except asyncio.CancelledError:
+            self._cancel_wait(call_id)
+            raise
         finally:
             self._waiting.pop(call_id, None)
 
