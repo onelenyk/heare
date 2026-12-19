@@ -312,8 +312,8 @@ async def test_the_shipped_pins_feature_wires_tools_and_panel(tmp_path):
         await host.boot(features_dir=Path(features_pkg.__file__).parent)
 
         verbs = toolbox.verbs()
-        assert "pins__pin" in verbs and "pins__pins" in verbs
-        assert "pins__pin" in toolbox.allowed_names("voice")
+        assert "pin" in verbs and "pins" in verbs
+        assert "pin" in toolbox.allowed_names("voice")
         assert "pins" in [item["id"] for item in features.list()["features"]]
         assert "mcp__native_hands__run" in verbs
         assert "mcp__native_hands__read_file" in toolbox.allowed_names("research")

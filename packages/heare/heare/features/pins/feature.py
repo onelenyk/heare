@@ -288,6 +288,7 @@ async def setup(k: Any) -> dict[str, Any]:
         "tools": [
             {
                 "name": "pin",
+                "model": "pin",
                 "about": (
                     "Pin a message from this conversation so it stays at hand in the "
                     "dock above the talk. Use it when the person says keep/save/pin "
@@ -326,6 +327,7 @@ async def setup(k: Any) -> dict[str, Any]:
             },
             {
                 "name": "pins",
+                "model": "pins",
                 "about": "List the messages pinned in the dock",
                 "params": {"type": "object", "properties": {}},
                 "effect": "local",
