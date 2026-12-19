@@ -62,7 +62,6 @@ def test_show_keeps_the_script_so_the_page_can_run_the_app(tmp_path):
 
 
 async def test_toolbox_exposes_unified_show(tmp_path):
-    from heare.core.state import State
     from heare.reactive.tools.toolbox import Toolbox
     from tests.heare.plugin_support import boot_plugin_features
 

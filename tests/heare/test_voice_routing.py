@@ -13,7 +13,6 @@ from heare.brain import voice_hears
 from heare.channels.voice.device import AudioIO
 from heare.channels.voice.hearing import EarWatch, read
 from heare.core.forms import Message
-from heare.core.state import State
 from heare.reactive.tools import Toolbox
 from heare.voice import UI, _Speaker
 from tests.heare.plugin_support import ChatStub, boot_plugin_features

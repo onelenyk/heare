@@ -9,7 +9,6 @@ from types import SimpleNamespace
 import pytest
 
 from heare.config import Settings
-from heare.core.state import State
 from heare.reactive.agent.chat import Chat
 from heare.reactive.agent.review_signals import (
     ReviewSignals,
@@ -19,7 +18,6 @@ from heare.reactive.agent.review_signals import (
     skill_review_due,
 )
 from heare.reactive.tools.toolbox import Toolbox
-from tests.heare.fakes import Notebook
 from tests.heare.plugin_support import boot_plugin_features
 
 

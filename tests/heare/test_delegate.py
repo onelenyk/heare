@@ -8,11 +8,9 @@ from pathlib import Path
 import pytest
 
 from heare.config import Settings
-from heare.core.state import State
 from heare.reactive.agent.delegate import DEFAULT_PROFILES, DelegateProfile, Delegator
 from heare.reactive.agent.run_store import RunStore
 from heare.reactive.tools.toolbox import Toolbox
-from tests.heare.fakes import Notebook
 from tests.heare.plugin_support import boot_plugin_features
 
 

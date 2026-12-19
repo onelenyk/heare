@@ -8,8 +8,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from heare.core.state import State
 from heare.jobs import JobStore
 from heare.reactive.tools import Toolbox
 

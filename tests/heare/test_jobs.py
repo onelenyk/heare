@@ -7,7 +7,6 @@ from datetime import datetime
 
 import pytest
 
-from heare.core.state import State
 from heare.jobs import JobStore, JobScheduler, compute_next_run, parse_schedule
 from heare.reactive.tools import Toolbox
 from tests.heare.plugin_support import boot_plugin_features

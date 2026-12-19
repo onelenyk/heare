@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from heare.features.session_search import feature as session_search
 from heare.memory.book import Book
 from heare.memory.facts import SQLiteFacts
@@ -237,7 +236,6 @@ def test_nudge_tracker_cooldown_session_cap_and_suppression():
 
 @pytest.mark.asyncio
 async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
-    from heare.core.state import State
     from heare.features.web import feature as web
     from heare.reactive.tools.toolbox import Toolbox
 
@@ -269,7 +267,6 @@ async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
 
 
 def test_a_harmless_effect_cannot_hide_a_write_or_exec():
-    from heare.core.state import State
     from heare.reactive.tools.toolbox import Toolbox
 
     class _Bodies:
