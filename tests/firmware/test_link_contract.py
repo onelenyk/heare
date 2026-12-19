@@ -123,7 +123,8 @@ def test_the_panel_s_pins_are_the_trust_it_was_let_in_with():
     # here makes it wait on the page again: decide that, then change the
     # number. 29 October: the fingerprint covers every skill, not only the
     # world-changing ones, so every part is asked once more by design.
+    # 19 December: fingerprint now covers tier, approval, within and render.
     from heare.api import skills
     from heare_panel import device
 
-    assert skills.fingerprint(device.skills()) == "4c54aacd225dd1ef"
+    assert skills.fingerprint(device.skills()) == "723a6fb14695fed4"
