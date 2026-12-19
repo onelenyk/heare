@@ -67,7 +67,7 @@ uv run heare-voice      # speech in, speech out
 make test                         # the core against stand-ins: no network, no keys
 make lint                         # ruff
 make format                       # ruff format
-make check                        # lint + test + panel-test + i18n-check (default check after code edits)
+make check                        # lint + test + i18n-check (default check after code edits; firmware is deprecated)
 make quality                      # check + coverage + mypy typecheck (for core / heare-memory edits)
 
 make live                         # check, then put this checkout live on this Mac and wait

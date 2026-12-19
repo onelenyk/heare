@@ -33,7 +33,7 @@ jobs:
           enable-cache: true
 
       - name: Ruff
-        run: uvx ruff@0.6 check packages/ tests/ firmware/
+        run: uvx ruff@0.6 check packages/ tests/ --exclude tests/firmware
 
   test:
     name: Test (macOS)
@@ -64,7 +64,7 @@ jobs:
 
       - name: Test with coverage
         run: |
-          if uv run pytest tests/heare tests/firmware -q --cov=heare --cov-report=term-missing --cov-fail-under=80; then
+          if uv run pytest tests/heare -q --cov=heare --cov-report=term-missing --cov-fail-under=80; then
             exit 0
           fi
           # The bench's hands hang past the 120 s timeout on a runner now and
@@ -72,7 +72,7 @@ jobs:
           # what failed once: a real failure fails twice and stays red.
           if [ -s .pytest_cache/v/cache/lastfailed ]; then
             echo "::warning::retrying the tests that failed once"
-            uv run pytest tests/heare tests/firmware -q --last-failed
+            uv run pytest tests/heare -q --last-failed
           else
             exit 1
           fi

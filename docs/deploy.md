@@ -128,8 +128,9 @@ git push origin main v0.9.22
 `.github/workflows/ci.yml`, jobs:
 
 1. **Lint** — `ruff` (ubuntu).
-2. **Test (macOS)** — `pytest tests/heare tests/firmware`, coverage ≥ 80%,
+2. **Test (macOS)** — `pytest tests/heare`, coverage ≥ 80%,
    `mypy`. Флейкі-тест ретраїться один раз (`--last-failed`) з warning.
+   `tests/firmware` deprecated і в CI більше не запускається.
 3. **Build wheels** — `uv build --all-packages`, артефакт для релізу.
 4. **Phone APK** — debug завжди, release — лише з keystore-секретами.
 5. **Server image** — `docker build -f docker/server.Dockerfile`, smoke

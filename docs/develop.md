@@ -35,7 +35,8 @@ docker build -f docker/server.Dockerfile -t heare-server .
 docker run -p 127.0.0.1:8095:9790 -v heare:/home/heare/.heare heare-server
 ```
 
-Станом на 5 грудня: 1949 тестів у `tests/heare` (2 deselected) і 659 у `tests/firmware`;
+Станом на 19 грудня: `tests/heare` (2 deselected) — активний набір; `tests/firmware`
+лишається в дереві як deprecated і більше не входить у `make check` чи CI.
 `make check` додає лінт і перевірку каталогу мов.
 
 Застосунок для мака — у `apps/mac` (Swift); `make app` збирає його,

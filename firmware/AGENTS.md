@@ -1,4 +1,7 @@
-# firmware (ESP32-C3 panel)
+# firmware (ESP32-C3 panel) — DEPRECATED
+
+This module is deprecated and is not part of `make check` or CI anymore.
+It remains in the tree for reference only; new work should not depend on it.
 
 Rules for edits under `firmware/`:
 

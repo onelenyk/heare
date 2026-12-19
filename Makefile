@@ -8,14 +8,14 @@ help:
 	@echo "  make voice     - speech in, speech out"
 	@echo "  make keeper    - the keeper: parts from ~/.heare/machine/parts, kept alive"
 	@echo "  make test      - the core against stand-ins: no network, no keys"
-	@echo "  make panel-test - the panel's pure modules on the host: no board"
-	@echo "  make panel-smoke - identify the board and its OLED over USB"
-	@echo "  make panel-deploy - firmware/esp32-c3 frozen into MicroPython, settings kept (PORT=...)"
+	@echo "  make panel-test - (deprecated) the panel's pure modules on the host: no board"
+	@echo "  make panel-smoke - (deprecated) identify the board and its OLED over USB"
+	@echo "  make panel-deploy - (deprecated) firmware/esp32-c3 frozen into MicroPython, settings kept (PORT=...)"
 	@echo "  make coverage  - test, with the coverage floor at 80%"
 	@echo "  make typecheck - mypy over heare-memory"
 	@echo "  make lint      - ruff"
 	@echo "  make format    - ruff format"
-	@echo "  make check     - lint + test + panel-test"
+	@echo "  make check     - lint + test + i18n-check (firmware is deprecated)"
 	@echo "  make quality   - check + coverage + typecheck"
 	@echo "  make eval-review - live quality eval for the daily review (manual, paid)"
 	@echo "  make eval-judge - live quality eval for the judge of actions (manual, paid)"
@@ -46,6 +46,7 @@ test:
 	uv run pytest tests/heare -q
 
 panel-test:
+	@echo "firmware is deprecated and not part of check; running legacy panel tests anyway"
 	uv run pytest tests/firmware -q
 
 # The hands and the bodies on a bench: a real brain on a temporary home,
@@ -84,12 +85,12 @@ typecheck:
 	uv run mypy
 
 lint:
-	uv run ruff check packages/ tests/ firmware/
+	uv run ruff check packages/ tests/ --exclude tests/firmware
 
 format:
-	uv run ruff format packages/ tests/ firmware/
+	uv run ruff format packages/ tests/ --exclude tests/firmware
 
-check: lint test panel-test i18n-check
+check: lint test i18n-check
 
 quality: check coverage typecheck voice-coverage
 
