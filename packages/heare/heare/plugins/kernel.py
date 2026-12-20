@@ -386,6 +386,31 @@ class Kernel:
             self.mark_trouble(cap.owner, exc)
             return Failed(Failure.ERROR, str(exc) or type(exc).__name__)
 
+    async def load_feature(self, directory: Path) -> FeatureState:
+        """Load one feature folder into a running (or booting) kernel."""
+        entry = Path(directory)
+        state = await self._start(entry, entry / "feature.py")
+        self.features[state.name] = state
+        try:
+            self._check_emits()
+        except BaseException:
+            self.features.pop(state.name, None)
+            state.dispose()
+            self.timers.cancel_owner(state.name)
+            self.channels.remove_feature(state.name)
+            raise
+        return state
+
+    def unload_feature(self, name: str) -> bool:
+        """Dispose one feature and everything it registered."""
+        state = self.features.pop(name, None)
+        if state is None:
+            return False
+        state.dispose()
+        self.timers.cancel_owner(name)
+        self.channels.remove_feature(name)
+        return True
+
     async def boot(self, *, features_dir: Path) -> None:
         if self._booted:
             raise RuntimeError("already booted")
@@ -411,6 +436,7 @@ class Kernel:
         self._booted = True
         self.timers.rearm()
         self.bus.open()
+
 
     def _load_module(self, path: Path) -> Any:
         self._module_n += 1

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -62,6 +63,35 @@ async def setup(k):
     return {"panel": {"title": "Scalar", "group": "work",
                       "read": read_panel, "act": act}}
 '''
+
+LATE = '''
+async def setup(k):
+    async def read_panel():
+        return {"state": "ready", "value": "v1"}
+
+    async def act(name, value):
+        return None
+
+    async def hi(call, args):
+        return "hi v1"
+
+    return {
+        "panel": {"title": "Late", "read": read_panel, "act": act},
+        "tools": [{
+            "name": "hi",
+            "about": "Say hi",
+            "params": {"type": "object", "properties": {}},
+            "effect": "local",
+            "run": hi,
+        }],
+    }
+'''
+
+
+def _rewrite_feature(root: Path, name: str, source: str) -> None:
+    folder = root / name
+    header = f"NAME = {name!r}\nABOUT = 'test feature'\nNEEDS = ()\n\n"
+    (folder / "feature.py").write_text(header + source, encoding="utf-8")
 
 
 class FixedClock:
@@ -227,6 +257,113 @@ async def setup(k):
          "params": {"type": "object", "properties": {}}, "run": run},
     ]}
 '''
+
+
+async def test_refresh_loads_a_new_feature_folder_without_reboot(tmp_path):
+    kernel = Kernel(clock=FixedClock(), backend=MemoryBackend(), approver=AllowAll())
+    features, _events = _features()
+    toolbox = Toolbox()
+    host = PluginHost(kernel, features, toolbox)
+    try:
+        await host.boot(features_dir=tmp_path)
+        assert not features.has("late")
+        assert "late__hi" not in toolbox.verbs()
+
+        write_feature(tmp_path, "late", source=LATE)
+        assert await host.refresh() == ["late"]
+
+        listed = await asyncio.to_thread(features.list)
+        assert [item["id"] for item in listed["features"]] == ["late"]
+        assert listed["features"][0]["value"] == "v1"
+        assert "late__hi" in toolbox.verbs()
+        assert await toolbox.call("late__hi", {}) == "hi v1"
+    finally:
+        host.close()
+        await kernel.stop()
+
+
+async def test_refresh_reloads_a_changed_feature_and_removes_stale_entries(tmp_path):
+    write_feature(tmp_path, "late", source=LATE)
+    kernel = Kernel(clock=FixedClock(), backend=MemoryBackend(), approver=AllowAll())
+    features, _events = _features()
+    toolbox = Toolbox()
+    host = PluginHost(kernel, features, toolbox)
+    try:
+        await host.boot(features_dir=tmp_path)
+        assert await toolbox.call("late__hi", {}) == "hi v1"
+
+        _rewrite_feature(tmp_path, "late", LATE.replace("v1", "v2-longer"))
+        assert await host.refresh() == ["late"]
+
+        listed = await asyncio.to_thread(features.list)
+        assert listed["features"][0]["value"] == "v2-longer"
+        assert await toolbox.call("late__hi", {}) == "hi v2-longer"
+        assert "late.hi" in kernel.caps
+    finally:
+        host.close()
+        await kernel.stop()
+
+
+async def test_refresh_drops_a_removed_feature_folder(tmp_path):
+    write_feature(tmp_path, "late", source=LATE)
+    kernel = Kernel(clock=FixedClock(), backend=MemoryBackend(), approver=AllowAll())
+    features, _events = _features()
+    toolbox = Toolbox()
+    host = PluginHost(kernel, features, toolbox)
+    try:
+        await host.boot(features_dir=tmp_path)
+        shutil.rmtree(tmp_path / "late")
+        await host.refresh()
+
+        assert not features.has("late")
+        assert "late__hi" not in toolbox.verbs()
+        assert "late.hi" not in kernel.caps
+        assert (await asyncio.to_thread(features.list))["features"] == []
+    finally:
+        host.close()
+        await kernel.stop()
+
+
+async def test_the_feature_watcher_loads_a_feature_written_after_boot(tmp_path):
+    kernel = Kernel(clock=FixedClock(), backend=MemoryBackend(), approver=AllowAll())
+    features, _events = _features()
+    toolbox = Toolbox()
+    host = PluginHost(
+        kernel, features, toolbox, watch=True, watch_interval=0.01
+    )
+    try:
+        await host.boot(features_dir=tmp_path)
+        write_feature(tmp_path, "late", source=LATE)
+        for _ in range(100):
+            if features.has("late") and "late__hi" in toolbox.verbs():
+                break
+            await asyncio.sleep(0.01)
+        assert features.has("late")
+        assert "late__hi" in toolbox.verbs()
+    finally:
+        await host.aclose()
+        await kernel.stop()
+
+
+async def test_a_broken_new_feature_does_not_break_the_existing_ones(tmp_path):
+    write_feature(tmp_path, "late", source=LATE)
+    kernel = Kernel(clock=FixedClock(), backend=MemoryBackend(), approver=AllowAll())
+    features, _events = _features()
+    toolbox = Toolbox()
+    host = PluginHost(kernel, features, toolbox)
+    try:
+        await host.boot(features_dir=tmp_path)
+        folder = tmp_path / "broken"
+        folder.mkdir()
+        (folder / "feature.py").write_text(
+            "NAME = 'broken'\ndef setup(:\n", encoding="utf-8"
+        )
+        assert await host.refresh() == []
+        assert features.has("late")
+        assert await toolbox.call("late__hi", {}) == "hi v1"
+    finally:
+        host.close()
+        await kernel.stop()
 
 
 async def test_a_plugin_tool_can_keep_its_plain_model_name(tmp_path):

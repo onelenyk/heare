@@ -219,6 +219,14 @@ class ProcessSupervisor:
         if names:
             await asyncio.gather(*(self.stop(name) for name in names))
 
+    async def forget(self, name: str) -> None:
+        """Stop a process and remove its declaration (for a removed feature)."""
+        if name not in self._entries:
+            return
+        await self.stop(name)
+        self._entries.pop(name, None)
+
+
     def _entry(self, name: str) -> _Entry:
         try:
             return self._entries[name]

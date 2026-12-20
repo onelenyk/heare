@@ -174,8 +174,19 @@ class Channels:
     def names(self) -> list[str]:
         return sorted(self._channels)
 
+    def remove_feature(self, feature: str) -> int:
+        """Drop channels declared by *feature* (used when a feature reloads)."""
+        names = [
+            name for name, channel in self._channels.items()
+            if channel.feature == feature
+        ]
+        for name in names:
+            self._channels.pop(name, None)
+        return len(names)
+
     def declarations(self) -> list[dict[str, Any]]:
         return [self._channels[name].declaration() for name in self.names()]
+
 
     def channels(self) -> list[dict[str, Any]]:
         return self.declarations()

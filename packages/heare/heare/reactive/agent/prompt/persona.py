@@ -109,7 +109,8 @@ async def prompt(around: Mapping[str | tuple[str, str], object] | None = None,
                  parts: Mapping[str, dict] | None = None, *,
                  identity: Path | None = None,
                  mood: Callable[[], str] | None = None,
-                 hands: bool = True) -> str:
+                 hands: bool = True,
+                 features_dir: Path | str | None = None) -> str:
     """Read again on every turn: a saved rule counts from the next reply."""
     try:
         rules = RULES.read_text(encoding="utf-8").strip()
@@ -153,6 +154,16 @@ async def prompt(around: Mapping[str | tuple[str, str], object] | None = None,
         "name — that already works. If asked to change how you behave and you "
         "have no action for it, say plainly that you cannot — do not delegate."
     )
+    if features_dir is not None:
+        said.append(
+            "To add or improve a capability of your own, create or edit a feature "
+            f"folder at {Path(features_dir) / '<name>' / 'feature.py'}; read an existing "
+            "feature.py first. A feature exports NAME, ABOUT, NEEDS and async setup(k) "
+            "returning a dict with sections such as tools, panel, on, hooks, channel, "
+            "process and emits. Use your native hands to write it and run tests; the "
+            "running brain reloads new or changed feature.py automatically. Keep "
+            "ordinary capabilities in that folder and do not edit the kernel for them."
+        )
     said.append(DYNAMIC_BOUNDARY)
     # A model does not know the hour unless it is told.
     now = datetime.now()

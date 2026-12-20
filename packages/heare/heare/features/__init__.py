@@ -91,6 +91,16 @@ class Features:
     def has(self, id: str) -> bool:
         return id in self._features
 
+    def remove(self, id: str) -> bool:
+        """Drop a feature panel; the page reloads its catalog on the event."""
+        if id not in self._features:
+            return False
+        self._features.pop(id, None)
+        self._errors.pop(id, None)
+        self._notes.pop(id, None)
+        self._emit("feature", id=id, state="changed")
+        return True
+
     def _view(self, feature: Feature) -> dict[str, object]:
         base: dict[str, object] = {
             "id": feature.id,

@@ -329,6 +329,7 @@ class Brain:
                 hands=bool(
                     self.core.state.tasks or (self.bodies and self.bodies.skilled())
                 ),
+                features_dir=Path(__file__).resolve().parent / "features",
             )
             extras: list[str] = []
             index = render_index(self._skills_dir, max_chars=1500)
@@ -551,6 +552,7 @@ class Brain:
         plugin_host = PluginHost(
             plugin_kernel, self.features, self._toolbox,
             supervisor=supervisor, autostart_processes=True,
+            watch=True,
         )
         self._runner = await serve(
             self.core, self.settings, lambda: model_info(self.settings),

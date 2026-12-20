@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -38,6 +39,8 @@ from typing import Any
 
 from heare.features import Feature, Features
 from heare.plugins import CallContext, CallResult, Failed, Kernel
+
+logger = logging.getLogger("heare.plugin_host")
 
 _PANEL_TOPIC = "page.panel"
 _TOOL_TOPIC = "model.tool"
@@ -71,12 +74,20 @@ class PluginHost:
 
     def __init__(self, kernel: Kernel, features: Features,
                  toolbox: Any | None = None, supervisor: Any | None = None,
-                 autostart_processes: bool = False) -> None:
+                 autostart_processes: bool = False,
+                 watch: bool = False, watch_interval: float = 0.5) -> None:
         self._kernel = kernel
         self._features = features
         self._toolbox = toolbox
         self._supervisor = supervisor
         self._autostart_processes = autostart_processes
+        self._watch = watch
+        self._watch_interval = max(0.01, float(watch_interval))
+        self._features_dir: Path | None = None
+        self._feature_stats: dict[Path, tuple[int, int]] = {}
+        self._registered_panels: set[str] = set()
+        self._refresh_lock = asyncio.Lock()
+        self._watch_task: asyncio.Task[None] | None = None
         self._panels: list[dict[str, Any]] = []
         self._tools: list[dict[str, Any]] = []
         self._channels: list[dict[str, Any]] = []
@@ -92,8 +103,9 @@ class PluginHost:
 
     async def boot(self, *, features_dir: Path) -> None:
         """Boot the kernel, collect its panels and tools, and wire them in."""
+        self._features_dir = Path(features_dir)
         try:
-            await self._kernel.boot(features_dir=features_dir)
+            await self._kernel.boot(features_dir=self._features_dir)
             for _ in range(_DRAIN_TURNS):
                 await asyncio.sleep(0)
             self._register_panels()
@@ -102,11 +114,113 @@ class PluginHost:
             if self._supervisor is not None and self._autostart_processes:
                 for entry in self._processes:
                     await self._supervisor.start(entry["feature"])
+            self._feature_stats = self._scan_feature_stats()
+            if self._watch:
+                self._watch_task = asyncio.create_task(
+                    self._watch_loop(), name="plugin-host-watch"
+                )
         except BaseException:
             if self._supervisor is not None:
                 await self._supervisor.stop_all()
             self.close()
             raise
+
+    def _scan_feature_stats(self) -> dict[Path, tuple[int, int]]:
+        """Fingerprints of feature files; only feature.py triggers a reload."""
+        out: dict[Path, tuple[int, int]] = {}
+        if self._features_dir is None or not self._features_dir.is_dir():
+            return out
+        for entry in sorted(self._features_dir.iterdir()):
+            module = entry / "feature.py"
+            if not entry.is_dir() or not module.is_file():
+                continue
+            try:
+                stat = module.stat()
+            except OSError:
+                continue
+            out[entry] = (stat.st_mtime_ns, stat.st_size)
+        return out
+
+    async def refresh(self) -> list[str]:
+        """Load new feature folders, reload changed ones, drop removed ones."""
+        async with self._refresh_lock:
+            if self._features_dir is None:
+                return []
+            current = self._scan_feature_stats()
+            existing = {
+                state.path: state.name
+                for state in self._kernel.features.values()
+            }
+            for path, name in list(existing.items()):
+                if path not in current:
+                    await self._drop_feature(name)
+                    self._feature_stats.pop(path, None)
+            loaded: list[str] = []
+            for path, stat in sorted(current.items()):
+                if self._feature_stats.get(path) == stat:
+                    continue
+                old = existing.get(path)
+                if old is not None:
+                    await self._drop_feature(old)
+                try:
+                    state = await self._kernel.load_feature(path)
+                except Exception:  # noqa: BLE001 — one bad feature must not stop the rest
+                    logger.exception("plugin feature %s did not load", path.name)
+                    self._feature_stats[path] = stat
+                    continue
+                self._feature_stats[path] = stat
+                loaded.append(state.name)
+            for _ in range(_DRAIN_TURNS):
+                await asyncio.sleep(0)
+            self._register_panels(announce=bool(loaded))
+            if (
+                loaded
+                and self._supervisor is not None
+                and self._autostart_processes
+            ):
+                for entry in self._processes:
+                    if entry.get("feature") in loaded:
+                        await self._supervisor.start(entry["feature"])
+            return loaded
+
+    async def _watch_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self._watch_interval)
+            try:
+                loaded = await self.refresh()
+                if loaded:
+                    logger.info("plugin features loaded: %s", ", ".join(sorted(loaded)))
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 — watcher must stay alive
+                logger.exception("plugin feature refresh failed")
+
+    def _remove_catalog(self, name: str) -> None:
+        self._panels = [
+            panel for panel in self._panels
+            if str(panel.get("id")) != name
+        ]
+        self._registered_panels.discard(name)
+        self._features.remove(name)
+        self._tools = [
+            entry for entry in self._tools
+            if str(entry.get("name", "")).split(".", 1)[0] != name
+        ]
+        self._channels = [
+            entry for entry in self._channels
+            if entry.get("feature") != name
+        ]
+        self._processes = [
+            entry for entry in self._processes
+            if entry.get("feature") != name
+        ]
+
+    async def _drop_feature(self, name: str) -> None:
+        self._remove_catalog(name)
+        self._kernel.unload_feature(name)
+        forget = getattr(self._supervisor, "forget", None)
+        if callable(forget):
+            await forget(name)
 
     async def notify(self, event: str, **payload: Any) -> int:
         """Tell plugin features about an assembly event they subscribed to."""
@@ -114,6 +228,9 @@ class PluginHost:
 
     def close(self) -> None:
         """Stop listening for catalog announcements."""
+        task, self._watch_task = self._watch_task, None
+        if task is not None and not task.done():
+            task.cancel()
         dispose, self._dispose = self._dispose, []
         for one in dispose:
             one()
@@ -205,19 +322,33 @@ class PluginHost:
         return bool(await supervisor.restart(name))
 
     async def aclose(self) -> None:
-        """Stop every process the supervisor knows about."""
+        """Stop the watcher and every process the supervisor knows about."""
+        task, self._watch_task = self._watch_task, None
+        if task is not None:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         if self._supervisor is not None:
             await self._supervisor.stop_all()
 
-    def _register_panels(self) -> None:
-        pending = [self._make_feature(panel) for panel in self._panels]
+    def _register_panels(self, *, announce: bool = False) -> None:
+        pending: list[Feature] = []
         seen: set[str] = set()
-        for feature in pending:
-            if feature.id in seen or self._features.has(feature.id):
-                raise ValueError(f"a feature named {feature.id!r} already exists")
-            seen.add(feature.id)
+        for panel in self._panels:
+            panel_id = str(panel["id"])
+            if panel_id in seen:
+                raise ValueError(f"a feature named {panel_id!r} already exists")
+            seen.add(panel_id)
+            if panel_id in self._registered_panels:
+                continue
+            if self._features.has(panel_id):
+                raise ValueError(f"a feature named {panel_id!r} already exists")
+            pending.append(self._make_feature(panel))
         for feature in pending:
             self._features.add(feature)
+            self._registered_panels.add(feature.id)
+            if announce:
+                self._features.changed(feature.id)
 
     def _make_feature(self, panel: dict[str, Any]) -> Feature:
         panel_id = str(panel["id"])
