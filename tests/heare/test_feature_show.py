@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 from typing import Any
 
-from heare.plugins import Kernel, Ok
-from heare.plugins.adapters import AllowAll, MemoryBackend
+from heare.kernel import Kernel, Ok
+from heare.kernel.adapters import AllowAll, MemoryBackend
 
 SHOW = (Path(__file__).resolve().parents[2] / "packages" / "heare"
-        / "heare" / "features" / "show")
+        / "heare" / "plugins" / "show")
 
 
 class FakeClock:
@@ -32,18 +31,17 @@ class FakeShow:
         return self.answer
 
 
-def features_dir(tmp_path: Path) -> Path:
-    root = tmp_path / "features"
+def plugins_dir(tmp_path: Path) -> Path:
+    root = tmp_path / "plugins"
     root.mkdir()
-    shutil.copytree(SHOW, root / "show",
-                    ignore=shutil.ignore_patterns("__pycache__"))
+    (root / "show").symlink_to(SHOW, target_is_directory=True)
     return root
 
 
 async def boot(tmp_path: Path, show: FakeShow) -> Kernel:
     kernel = Kernel(clock=FakeClock(), backend=MemoryBackend(),
                     approver=AllowAll(), services={"show": show})
-    await kernel.boot(features_dir=features_dir(tmp_path))
+    await kernel.boot(plugins_dir=plugins_dir(tmp_path))
     return kernel
 
 
@@ -51,8 +49,8 @@ async def test_boot_exposes_the_show_tool_schema_and_capability(tmp_path):
     catalog: list[dict[str, Any]] = []
     kernel = Kernel(clock=FakeClock(), backend=MemoryBackend(),
                     approver=AllowAll(), services={"show": FakeShow()})
-    kernel.on("model.tool", lambda ctx, data: catalog.append(data))
-    await kernel.boot(features_dir=features_dir(tmp_path))
+    kernel.on("model.skill", lambda ctx, data: catalog.append(data))
+    await kernel.boot(plugins_dir=plugins_dir(tmp_path))
     try:
         await asyncio.sleep(0)
         assert [entry["name"] for entry in catalog] == ["show.show"]

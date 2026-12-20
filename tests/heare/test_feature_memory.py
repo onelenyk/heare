@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any
 
-from heare.plugins import CallContext, Failed, Kernel, Ok
-from heare.plugins.adapters import AllowAll, MemoryBackend
+from heare.kernel import CallContext, Failed, Kernel, Ok
+from heare.kernel.adapters import AllowAll, MemoryBackend
 
 
 class _MemoryTool:
@@ -23,15 +22,14 @@ class _MemoryTool:
         return self.answer
 
 
-def _features_dir(tmp_path: Path) -> Path:
-    import heare.features as features_pkg
-
-    target = tmp_path / "features"
-    target.mkdir()
-    shutil.copytree(
-        Path(features_pkg.__file__).parent / "memory",
-        target / "memory",
+def _plugins_dir(tmp_path: Path) -> Path:
+    plugins = (
+        Path(__file__).resolve().parents[2]
+        / "packages" / "heare" / "heare" / "plugins"
     )
+    target = tmp_path / "plugins"
+    target.mkdir()
+    (target / "memory").symlink_to(plugins / "memory", target_is_directory=True)
     return target
 
 
@@ -41,7 +39,7 @@ async def _boot(tmp_path: Path, service: _MemoryTool) -> Kernel:
         approver=AllowAll(),
         services={"memory_tool": service},
     )
-    await kernel.boot(features_dir=_features_dir(tmp_path))
+    await kernel.boot(plugins_dir=_plugins_dir(tmp_path))
     return kernel
 
 

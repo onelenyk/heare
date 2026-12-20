@@ -54,8 +54,8 @@ async def _open(tmp_path, *, facts=None, jobs=None, memory_dir=None,
     if plugins:
         from heare.features import Features
         from heare.plugin_host import PluginHost
-        from heare.plugins import Kernel
-        from heare.plugins.adapters import FsBackend
+        from heare.kernel import Kernel
+        from heare.kernel.adapters import FsBackend
 
         features = features if features is not None else Features(room.core.state.emit)
         from tests.heare.plugin_support import ChatStub
@@ -78,8 +78,8 @@ async def _open(tmp_path, *, facts=None, jobs=None, memory_dir=None,
     room.core.add_output(client.app[TIMELINE_KEY])
     await client.start_server()
     if plugin_host is not None:
-        features_dir = Path(__file__).resolve().parents[2] / "packages" / "heare" / "heare" / "features"
-        await plugin_host.boot(features_dir=features_dir)
+        plugins_dir = Path(__file__).resolve().parents[2] / "packages" / "heare" / "heare" / "plugins"
+        await plugin_host.boot(plugins_dir=plugins_dir)
     token = (tmp_path / "token").read_text()
     room._plugin_host, room._plugin_kernel = plugin_host, plugin_kernel
     return room, client, {"X-Heare-Token": token}, settings
@@ -3388,4 +3388,21 @@ async def test_edit_message_without_and_with_resend(tmp_path):
         "друге переслане",
         "Переслана відповідь.",
     ]
+    await _close(room, client)
+
+
+async def test_plugin_and_skill_catalog_endpoints(tmp_path):
+    room, client, auth, _ = await _open(tmp_path, plugins=True)
+    plugins = await (await client.get("/api/plugins", headers=auth)).json()
+    by_id = {row["id"]: row for row in plugins["plugins"]}
+
+    assert {"pins", "voice", "web"} <= set(by_id)
+    assert by_id["voice"]["skills"] == []
+    assert by_id["voice"]["channels"] == ["voice"]
+    assert {"web.web_search", "web.web_fetch"} == set(by_id["web"]["skills"])
+
+    skills = await (await client.get("/api/plugins/skills", headers=auth)).json()
+    models = {row["model"] for row in skills["skills"]}
+    assert {"web_search", "web_fetch", "mcp__native_hands__run"} <= models
+    assert "voice" not in models
     await _close(room, client)

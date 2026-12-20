@@ -6,6 +6,7 @@ import hashlib
 import json
 import sqlite3
 import zipfile
+from contextlib import closing
 
 import pytest
 
@@ -18,7 +19,7 @@ def _home(root):
     for folder in (memory / "journal", memory / "profile", memory / "heard", settings, machine,
                    home / "cache", home / "logs"):
         folder.mkdir(parents=True)
-    with sqlite3.connect(memory / "heare.db") as conn:
+    with closing(sqlite3.connect(memory / "heare.db")) as conn, conn:
         conn.execute("CREATE TABLE facts (value TEXT, status TEXT)")
         conn.executemany("INSERT INTO facts VALUES (?, ?)",
                          [("Груша", "confirmed"), ("Мрійко", "confirmed"), ("Ріко", "rejected")])
@@ -140,7 +141,7 @@ def test_not_a_zip_is_refused(tmp_path):
 
 
 def _facts(home):
-    with sqlite3.connect(home / "memory" / "heare.db") as conn:
+    with closing(sqlite3.connect(home / "memory" / "heare.db")) as conn:
         return sorted(v for (v,) in conn.execute("SELECT value FROM facts"))
 
 
@@ -159,7 +160,7 @@ def test_a_backup_can_be_kept_outside_the_home_and_restored_from_there(tmp_path)
     assert backup.check(copy)["made"] == backup.check(path)["made"]
     # The local archive is still the one the folder lists and a restore takes.
     assert [b["name"] for b in backup.listing(home)] == [path.name]
-    with sqlite3.connect(home / "memory" / "heare.db") as conn:
+    with closing(sqlite3.connect(home / "memory" / "heare.db")) as conn, conn:
         conn.execute("DELETE FROM facts WHERE value = 'Груша'")
     backup.stage(home, copy)
     backup.apply(home)
@@ -234,7 +235,7 @@ def test_a_restore_brings_back_what_was_and_keeps_what_it_replaced(tmp_path):
     home = _home(tmp_path)
     path = backup.make(home)
     # Life goes on after the backup.
-    with sqlite3.connect(home / "memory" / "heare.db") as conn:
+    with closing(sqlite3.connect(home / "memory" / "heare.db")) as conn, conn:
         conn.execute("DELETE FROM facts WHERE value = 'Груша'")
     (home / "memory" / "journal" / "2026-10-26.jsonl").write_text("{}\n", encoding="utf-8")
     (home / "settings" / "config.toml").write_text('llm_provider = "groq"\n', encoding="utf-8")

@@ -113,9 +113,9 @@ def _part(path: Path) -> str:
 
 
 def _is_assembly(path: Path) -> bool:
-    """A body at the top of a distribution (or feature modules) — it wires parts together."""
+    """A body at the top of a distribution (or plugin modules) — it wires parts together."""
     parts = path.relative_to(ROOT).with_suffix("").parts
-    return len(parts) == 3 or (len(parts) >= 4 and parts[2] == "features")
+    return len(parts) == 3 or (len(parts) >= 4 and parts[2] == "plugins")
 
 
 def _files() -> list[Path]:
@@ -156,6 +156,20 @@ def test_a_part_imports_only_the_core_and_itself():
                 continue
             guilty.append(f"{path.relative_to(ROOT)}: {module}")
     assert not guilty, f"a part reaches into another part: {guilty}"
+
+
+def test_plugins_do_not_import_each_other():
+    root = ROOT / "heare" / "heare" / "plugins"
+    guilty = []
+    for path in root.rglob("*.py"):
+        owner = path.relative_to(root).parts[0]
+        for module in _imports(path):
+            if not module.startswith("heare.plugins."):
+                continue
+            target = module.split(".")[2] if len(module.split(".")) > 2 else ""
+            if target != owner:
+                guilty.append(f"{path.relative_to(ROOT)}: {module}")
+    assert not guilty, f"a plugin reaches into another plugin: {guilty}"
 
 
 def test_the_core_stays_small():

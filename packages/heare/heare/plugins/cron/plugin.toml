@@ -1,0 +1,3 @@
+id = "cron"
+about = "Scheduled jobs."
+needs = ["jobs"]

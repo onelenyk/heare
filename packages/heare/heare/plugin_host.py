@@ -1,9 +1,10 @@
-"""Bridge plugin panels into the brain's existing ``Features`` registry.
+"""Bridge plugin contributions into the brain's ``Features`` and ``Toolbox``.
 
-A plugin feature that declares a ``panel`` publishes it on the kernel bus as
-``page.panel``.  ``PluginHost`` subscribes before ``Kernel.boot()``, lets the
-bus deliver those catalog messages after boot, and adds one ``Feature`` per
-panel to the given registry.
+A plugin that registers a ``panel`` publishes it on the kernel bus as
+``page.panel``.  A plugin skill publishes a model-facing projection as
+``model.skill``. ``PluginHost`` subscribes before ``Kernel.boot()``, lets the
+bus deliver those catalog messages after boot, and wires them into the given
+registry and model adapter.
 
 ``Feature.read`` is synchronous while plugin capabilities are asynchronous,
 so the host runs a panel's local ``panel.read`` capability on a fresh event
@@ -38,12 +39,12 @@ from pathlib import Path
 from typing import Any
 
 from heare.features import Feature, Features
-from heare.plugins import CallContext, CallResult, Failed, Kernel
+from heare.kernel import CallContext, CallResult, Failed, Kernel
 
 logger = logging.getLogger("heare.plugin_host")
 
 _PANEL_TOPIC = "page.panel"
-_TOOL_TOPIC = "model.tool"
+_SKILL_TOPIC = "model.skill"
 _CHANNEL_TOPIC = "channel.declared"
 _PROCESS_TOPIC = "process.declared"
 _GROUP_FALLBACK = "system"
@@ -83,29 +84,29 @@ class PluginHost:
         self._autostart_processes = autostart_processes
         self._watch = watch
         self._watch_interval = max(0.01, float(watch_interval))
-        self._features_dir: Path | None = None
-        self._feature_stats: dict[Path, tuple[int, int]] = {}
+        self._plugins_dir: Path | None = None
+        self._plugin_stats: dict[Path, tuple[tuple[str, int, int], ...]] = {}
         self._registered_panels: set[str] = set()
         self._refresh_lock = asyncio.Lock()
         self._watch_task: asyncio.Task[None] | None = None
         self._panels: list[dict[str, Any]] = []
-        self._tools: list[dict[str, Any]] = []
+        self._skills: list[dict[str, Any]] = []
         self._channels: list[dict[str, Any]] = []
         self._channel_listeners: list[Callable[[dict[str, Any]], None]] = []
         self._processes: list[dict[str, Any]] = []
         self._process_listeners: list[Callable[[dict[str, Any]], None]] = []
         self._dispose: list[Callable[[], None]] = [
             kernel.on(_PANEL_TOPIC, self._collect_panel, owner="plugin_host"),
-            kernel.on(_TOOL_TOPIC, self._collect_tool, owner="plugin_host"),
+            kernel.on(_SKILL_TOPIC, self._collect_skill, owner="plugin_host"),
             kernel.on(_CHANNEL_TOPIC, self._collect_channel, owner="plugin_host"),
             kernel.on(_PROCESS_TOPIC, self._collect_process, owner="plugin_host"),
         ]
 
-    async def boot(self, *, features_dir: Path) -> None:
-        """Boot the kernel, collect its panels and tools, and wire them in."""
-        self._features_dir = Path(features_dir)
+    async def boot(self, *, plugins_dir: Path) -> None:
+        """Boot the kernel, collect plugin panels and skills, and wire them in."""
+        self._plugins_dir = Path(plugins_dir)
         try:
-            await self._kernel.boot(features_dir=self._features_dir)
+            await self._kernel.boot(plugins_dir=self._plugins_dir)
             for _ in range(_DRAIN_TURNS):
                 await asyncio.sleep(0)
             self._register_panels()
@@ -114,7 +115,7 @@ class PluginHost:
             if self._supervisor is not None and self._autostart_processes:
                 for entry in self._processes:
                     await self._supervisor.start(entry["feature"])
-            self._feature_stats = self._scan_feature_stats()
+            self._plugin_stats = self._scan_plugin_stats()
             if self._watch:
                 self._watch_task = asyncio.create_task(
                     self._watch_loop(), name="plugin-host-watch"
@@ -125,51 +126,62 @@ class PluginHost:
             self.close()
             raise
 
-    def _scan_feature_stats(self) -> dict[Path, tuple[int, int]]:
-        """Fingerprints of feature files; only feature.py triggers a reload."""
-        out: dict[Path, tuple[int, int]] = {}
-        if self._features_dir is None or not self._features_dir.is_dir():
+    def _scan_plugin_stats(self) -> dict[Path, tuple[tuple[str, int, int], ...]]:
+        """Fingerprints of every plugin's manifest, code and local modules."""
+        out: dict[Path, tuple[tuple[str, int, int], ...]] = {}
+        if self._plugins_dir is None or not self._plugins_dir.is_dir():
             return out
-        for entry in sorted(self._features_dir.iterdir()):
-            module = entry / "feature.py"
-            if not entry.is_dir() or not module.is_file():
+        for entry in sorted(self._plugins_dir.iterdir()):
+            if not entry.is_dir() or entry.name == "__pycache__":
                 continue
+            manifest = entry / "plugin.toml"
+            module = entry / "plugin.py"
+            if not manifest.is_file() or not module.is_file():
+                continue
+            files = {manifest, module}
+            files.update(
+                one for one in entry.rglob("*.py")
+                if "__pycache__" not in one.parts
+            )
+            stats: list[tuple[str, int, int]] = []
             try:
-                stat = module.stat()
+                for path in sorted(files):
+                    stat = path.stat()
+                    stats.append((str(path.relative_to(entry)), stat.st_mtime_ns, stat.st_size))
             except OSError:
                 continue
-            out[entry] = (stat.st_mtime_ns, stat.st_size)
+            out[entry] = tuple(stats)
         return out
 
     async def refresh(self) -> list[str]:
-        """Load new feature folders, reload changed ones, drop removed ones."""
+        """Load new plugin folders, reload changed ones, drop removed ones."""
         async with self._refresh_lock:
-            if self._features_dir is None:
+            if self._plugins_dir is None:
                 return []
-            current = self._scan_feature_stats()
+            current = self._scan_plugin_stats()
             existing = {
-                state.path: state.name
-                for state in self._kernel.features.values()
+                state.path: state.id
+                for state in self._kernel.plugins.values()
             }
             for path, name in list(existing.items()):
                 if path not in current:
-                    await self._drop_feature(name)
-                    self._feature_stats.pop(path, None)
+                    await self._drop_plugin(name)
+                    self._plugin_stats.pop(path, None)
             loaded: list[str] = []
             for path, stat in sorted(current.items()):
-                if self._feature_stats.get(path) == stat:
+                if self._plugin_stats.get(path) == stat:
                     continue
                 old = existing.get(path)
                 if old is not None:
-                    await self._drop_feature(old)
+                    await self._drop_plugin(old)
                 try:
-                    state = await self._kernel.load_feature(path)
-                except Exception:  # noqa: BLE001 — one bad feature must not stop the rest
-                    logger.exception("plugin feature %s did not load", path.name)
-                    self._feature_stats[path] = stat
+                    state = await self._kernel.load_plugin(path)
+                except Exception:  # noqa: BLE001 — one bad plugin must not stop the rest
+                    logger.exception("plugin %s did not load", path.name)
+                    self._plugin_stats[path] = stat
                     continue
-                self._feature_stats[path] = stat
-                loaded.append(state.name)
+                self._plugin_stats[path] = stat
+                loaded.append(state.id)
             for _ in range(_DRAIN_TURNS):
                 await asyncio.sleep(0)
             self._register_panels(announce=bool(loaded))
@@ -189,11 +201,11 @@ class PluginHost:
             try:
                 loaded = await self.refresh()
                 if loaded:
-                    logger.info("plugin features loaded: %s", ", ".join(sorted(loaded)))
+                    logger.info("plugins loaded: %s", ", ".join(sorted(loaded)))
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 — watcher must stay alive
-                logger.exception("plugin feature refresh failed")
+                logger.exception("plugin refresh failed")
 
     def _remove_catalog(self, name: str) -> None:
         self._panels = [
@@ -202,8 +214,8 @@ class PluginHost:
         ]
         self._registered_panels.discard(name)
         self._features.remove(name)
-        self._tools = [
-            entry for entry in self._tools
+        self._skills = [
+            entry for entry in self._skills
             if str(entry.get("name", "")).split(".", 1)[0] != name
         ]
         self._channels = [
@@ -215,9 +227,9 @@ class PluginHost:
             if entry.get("feature") != name
         ]
 
-    async def _drop_feature(self, name: str) -> None:
+    async def _drop_plugin(self, name: str) -> None:
         self._remove_catalog(name)
-        self._kernel.unload_feature(name)
+        self._kernel.unload_plugin(name)
         forget = getattr(self._supervisor, "forget", None)
         if callable(forget):
             await forget(name)
@@ -242,10 +254,10 @@ class PluginHost:
             )
         self._panels.append(data)
 
-    def _collect_tool(self, ctx: CallContext, data: Any) -> None:
+    def _collect_skill(self, ctx: CallContext, data: Any) -> None:
         if not isinstance(data, dict) or not str(data.get("name") or ""):
-            raise ValueError("model.tool payload must be a mapping with a name")
-        self._tools.append(data)
+            raise ValueError("model.skill payload must be a mapping with a name")
+        self._skills.append(data)
 
     def _collect_channel(self, ctx: CallContext, data: Any) -> None:
         if not isinstance(data, dict):
@@ -295,7 +307,7 @@ class PluginHost:
         self._process_listeners.append(callback)
 
     def processes(self) -> list[dict[str, Any]]:
-        """The process declarations collected from plugin features."""
+        """The process declarations collected from plugins."""
         return [dict(entry) for entry in self._processes]
 
     def process_status(self) -> dict[str, Any]:
@@ -352,7 +364,7 @@ class PluginHost:
 
     def _make_feature(self, panel: dict[str, Any]) -> Feature:
         panel_id = str(panel["id"])
-        state = self._kernel.features.get(panel_id)
+        state = self._kernel.plugins.get(panel_id)
         read_name = str(panel["read"])
         act_name = str(panel["act"])
         ui = panel.get("ui")
@@ -369,8 +381,8 @@ class PluginHost:
             css=str(css) if css else None,
         )
 
-    def _reader(self, target: str) -> Callable[[], object]:
-        def read() -> object:
+    def _reader(self, target: str) -> Callable[[], dict[str, object]]:
+        def read() -> dict[str, object]:
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
@@ -395,6 +407,41 @@ class PluginHost:
 
         return write
 
+    def plugin_catalog(self) -> list[dict[str, Any]]:
+        """List active plugins with their owned contributions."""
+        out: list[dict[str, Any]] = []
+        for plugin_id in sorted(self._kernel.plugins):
+            state = self._kernel.plugins[plugin_id]
+            out.append({
+                "id": state.id,
+                "about": state.about,
+                "version": state.version,
+                "needs": list(state.needs),
+                "trouble": state.trouble,
+                "skills": [
+                    str(entry["name"]) for entry in self._skills
+                    if str(entry.get("name", "")).split(".", 1)[0] == plugin_id
+                ],
+                "panels": [
+                    str(panel.get("plugin") or panel.get("id"))
+                    for panel in self._panels
+                    if str(panel.get("plugin") or panel.get("id")) == plugin_id
+                ],
+                "channels": [
+                    str(entry.get("name")) for entry in self._channels
+                    if entry.get("feature") == plugin_id
+                ],
+                "processes": [
+                    str(entry.get("feature")) for entry in self._processes
+                    if entry.get("feature") == plugin_id
+                ],
+            })
+        return out
+
+    def skill_catalog(self) -> list[dict[str, Any]]:
+        """List model-facing skill projections (tool adapters)."""
+        return [dict(entry) for entry in self._skills]
+
     # -- the Toolbox provider interface --------------------------------
 
     @staticmethod
@@ -402,12 +449,12 @@ class PluginHost:
         return str(entry.get("model") or str(entry["name"]).replace(".", "__"))
 
     def plugin_names(self) -> frozenset[str]:
-        return frozenset(self._model_name(entry) for entry in self._tools)
+        return frozenset(self._model_name(entry) for entry in self._skills)
 
     def plugin_acknowledging(self) -> frozenset[str]:
         return frozenset(
             self._model_name(entry)
-            for entry in self._tools
+            for entry in self._skills
             if entry.get("acknowledging")
         )
 
@@ -420,13 +467,13 @@ class PluginHost:
             return toolset == "work" and "research" in sets
         return frozenset(
             self._model_name(entry)
-            for entry in self._tools
+            for entry in self._skills
             if wanted(entry)
         )
 
     def plugin_tiers(self) -> dict[str, str]:
         tiers: dict[str, str] = {}
-        for entry in self._tools:
+        for entry in self._skills:
             tier = str(entry.get("tier") or "").strip().lower()
             if tier == "none":
                 tiers[self._model_name(entry)] = "none"
@@ -440,7 +487,7 @@ class PluginHost:
 
     def plugin_effects(self) -> dict[str, str]:
         out: dict[str, str] = {}
-        for entry in self._tools:
+        for entry in self._skills:
             effect = str(entry.get("effect") or "local")
             out[self._model_name(entry)] = (
                 "exec" if effect == "exec" else
@@ -451,12 +498,12 @@ class PluginHost:
         self,
     ) -> dict[str, tuple[dict[str, Any], Callable[[dict[str, Any]], Awaitable[str]]]]:
         verbs: dict[str, tuple[dict[str, Any], Callable[[dict[str, Any]], Awaitable[str]]]] = {}
-        for entry in self._tools:
+        for entry in self._skills:
             capability = str(entry["name"])
             model_name = self._model_name(entry)
             if model_name in verbs:
                 raise ValueError(
-                    f"plugin tool {model_name!r} is declared twice")
+                    f"plugin skill {model_name!r} is declared twice")
             parameters = entry.get("parameters")
             if not isinstance(parameters, dict):
                 parameters = {"type": "object", "properties": {}}

@@ -27,11 +27,11 @@ HARD RULES:
   `heare.reactive.tools`, `heare.memory`, `prompt/`, or `heare.api`.
   `tests/heare/test_dependencies.py` enforces these edges; run it after
   any import change.
-- **1-file feature isolation (never sprawl features across `Core`, `api/server.py`, or `page.js`):**
-  - **New model tool** → one file in `packages/heare/heare/reactive/tools/<name>.py` exporting `TOOLS: tuple[ToolSpec, ...]` (`spec.py`); `Toolbox` auto-discovers it.
-  - **New machine/host capability** → a skill in `packages/heare-hands` via `part.live(..., skills=[...])` (auto-exposed as `mcp__<part>__<skill>`).
-  - **New proactive drive** → a row in `packages/heare/heare/proactive/attention.py`, not a module. `attention.py` does not speak, does not know the store, and hands the model one sentence; only `proactive/` imports it (`tests/heare/test_engine_attention_shape.py`).
-  - **New UI toggle, service action, or custom feature UI** → one file in `packages/heare/heare/features/<name>.py` exporting `build(brain, features)` (plus optional co-located `<name>.js` / `<name>.css` via `ui=` / `css=` on `Feature`); `build_features` auto-discovers it and `api/ui/features.js` mounts it without touching `Core`, `api/server.py`, or `page.js`.
+- **Plugin-bundle isolation (never sprawl a feature across `Core`, `api/server.py`, or `page.js`):**
+  - **New model skill/tool** → one plugin bundle `packages/heare/heare/plugins/<id>/` with `plugin.toml` and `plugin.py`; `async def setup(plugin): plugin.skill(...)`. Model name is an adapter via `model=` (default `mcp__<id>__<skill>`); there is no `TOOLS`/`ToolSpec` auto-discovery. Read `docs/product/plugin-kernel.md` before changing it.
+  - **New page panel** → same plugin bundle: `plugin.panel(title=..., read=..., act=..., ui=..., css=...)`; assets live beside `plugin.py`. `heare.features` is only the page registry; `PluginHost` bridges plugin contributions.
+  - **New channel or process** → same plugin bundle: `plugin.channel(...)` / `plugin.process(...)`; actual part transport remains `part.py`, and `ProcessSupervisor` allows one process per plugin (`feature == name == plugin.id`).
+  - **New machine/host capability** → a skill in `packages/heare-hands` via `part.live(..., skills=[...])` (auto-exposed as `mcp__<part>__<skill>`); a plugin may expose it to the model (as `hands` does) but parts never import each other.
   - **Page UI modules** → domain ES modules live under `packages/heare/heare/api/ui/*.js` sharing `ui/core.js` (`api`, `tr`, `on`/`emit`) and `ui/controls.js`; keep `page.js` as thin bootstrap.
 - Import style: `from heare.core.conversation import Core` — always
   absolute, always the `heare.` prefix.
@@ -136,14 +136,12 @@ model — and are excluded by default.
 | How a part lives: knock, key, stream, reports, outliving the brain | `packages/heare/heare/part.py` — `part.live(about, work)`; every part uses it |
 | Which parts the brain knows, trust, presence, who hears what | `packages/heare/heare/api/registry.py` |
 | Gateway: external messaging bridges (Telegram, etc.) | `packages/heare-gateway/heare/gateway_cli.py`, `packages/heare-gateway/heare/gateway/` |
-| Intents, reminders, moments, delivery (proactive loop) | `packages/heare/heare/proactive/` |
-| Sleep: consolidation, daily review, reflection | `packages/heare/heare/sleep.py` |
-| What presses, and how much: attention | `packages/heare/heare/proactive/attention.py`; `docs/architecture.md`, `docs/laws.md` |
+| Scheduled jobs, reminders, cron, background review | `packages/heare/heare/jobs.py`, `packages/heare/heare/plugins/cron/plugin.py`, `packages/heare/heare/reactive/agent/background_review.py` |
+| Mind and review signals | `packages/heare/heare/mind.py`, `packages/heare/heare/reactive/agent/review_signals.py` |
 | Machines: pairing and registry | `packages/heare/heare/api/machines.py`; `docs/product/machines.md` |
 | What the agent sees and says: loop, prompt, language (reactive loop) | `packages/heare/heare/reactive/agent/`, `packages/heare/heare/reactive/agent/prompt/`; `docs/product/brain-v2.md` |
-|What the model can call: self-describing `ToolSpec` tools (reactive loop)|`packages/heare/heare/reactive/tools/` (`spec.py`, `toolbox.py`)|
-|Merge gate: a reviewed worker SHA into a branch, with a check and rollback|`packages/heare/heare/reactive/agent/merge_queue.py`; tools `merge`, `merge_rollback`|
-|WorkLoop: a separate orchestrator for one task (plan, children, synthesis)|`packages/heare/heare/reactive/agent/work.py`; tools `work`, `wait_work`, `steer_work`, `stop_work`|
+| Plugins, skills, panels, channels, processes | `packages/heare/heare/kernel/`, `packages/heare/heare/plugins/<id>/`, `packages/heare/heare/plugin_host.py`; `docs/product/plugin-kernel.md` |
+| What the model can call: plugin skills plus part skills (`mcp__<part>__<skill>`) | `packages/heare/heare/plugins/`, `packages/heare/heare/reactive/tools/toolbox.py` |
 | Profile, journal, recall, memory CLI | `packages/heare/heare/memory/` |
 | Delivering: branches, images, Coolify, rollback | `docs/deploy.md`, `.github/workflows/ci.yml`, `docker/server.Dockerfile`, `docker/entrypoint.sh` |
 | A release on this Mac | `make live` (`scripts/live.py`); client releases `scripts/release.py`, `docs/product/delivery.md` |

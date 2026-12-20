@@ -1,0 +1,3 @@
+id = "logs"
+about = "What the parts reported about their own processes."
+needs = []

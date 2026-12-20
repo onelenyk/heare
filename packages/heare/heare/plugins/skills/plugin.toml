@@ -1,0 +1,3 @@
+id = "skills"
+about = "Local procedural Markdown skills."
+needs = ["skills"]

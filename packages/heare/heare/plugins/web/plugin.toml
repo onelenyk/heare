@@ -1,0 +1,3 @@
+id = "web"
+about = "Public web search and page fetch."
+needs = []

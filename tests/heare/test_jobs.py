@@ -443,7 +443,7 @@ async def test_per_job_concurrency_guard_prevents_double_run(tmp_path):
 
 
 def test_features_jobs_serialize_has_script():
-    from heare.features.jobs.feature import _serialize
+    from heare.plugins.jobs.plugin import _serialize
     from heare.jobs import Job
 
     with_script = Job(id="a", name="A", schedule="every 1m", prompt="", script="echo hi")

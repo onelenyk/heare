@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -11,40 +12,45 @@ import pytest
 
 from heare.features import Features
 from heare.plugin_host import PluginHost
-from heare.plugins import Kernel
-from heare.plugins.adapters import AllowAll, MemoryBackend
+from heare.kernel import Kernel
+from heare.kernel.adapters import AllowAll, MemoryBackend
 
 FEATURES = (
     Path(__file__).resolve().parents[2]
     / "packages"
     / "heare"
     / "heare"
-    / "features"
+    / "plugins"
 )
 
 PROCESS = '''
 async def setup(k):
-    return {"process": {
-        "command": ["echo", "hi"],
-        "cwd": "/tmp",
-        "env": {"A": "1"},
-        "restart": "on-failure",
-        "backoff": 2.0,
-        "stop_timeout": 3.0,
-    }}
+    k.process(
+        ["echo", "hi"],
+        cwd="/tmp",
+        env={"A": "1"},
+        restart="on-failure",
+        backoff=2.0,
+        stop_timeout=3.0,
+    )
 '''
 
 PROCESS_DEFAULTS = '''
 async def setup(k):
-    return {"process": {"command": ["echo"]}}
+    k.process(["echo"])
 '''
 
 
 def write_feature(root: Path, name: str, source: str) -> Path:
     folder = root / name
     folder.mkdir(parents=True)
-    header = f"NAME = {name!r}\nABOUT = 'test feature'\nNEEDS = ()\n\n"
-    (folder / "feature.py").write_text(header + source, encoding="utf-8")
+    manifest = (
+        f"id = {json.dumps(name)}\n"
+        "about = \"test plugin\"\n"
+        "needs = []\n"
+    )
+    (folder / "plugin.toml").write_text(manifest, encoding="utf-8")
+    (folder / "plugin.py").write_text(source, encoding="utf-8")
     return folder
 
 
@@ -115,7 +121,7 @@ async def test_process_declaration_collects_registers_and_autostarts(tmp_path):
         "stop_timeout": 3.0,
     }
     try:
-        await host.boot(features_dir=tmp_path)
+        await host.boot(plugins_dir=tmp_path)
         assert host.processes() == [expected]
         assert supervisor.declared == [expected]
         assert heard == [expected]
@@ -140,7 +146,7 @@ async def test_process_defaults_and_autostart_off(tmp_path):
     kernel = make_kernel()
     host = PluginHost(kernel, _features(), supervisor=supervisor)
     try:
-        await host.boot(features_dir=tmp_path)
+        await host.boot(plugins_dir=tmp_path)
         expected = {
             "feature": "worker",
             "command": ["echo"],
@@ -165,7 +171,7 @@ async def test_host_without_supervisor_collects_and_refuses_lifecycle(tmp_path):
     kernel = make_kernel()
     host = PluginHost(kernel, _features())
     try:
-        await host.boot(features_dir=tmp_path)
+        await host.boot(plugins_dir=tmp_path)
         assert host.processes() == [{
             "feature": "worker",
             "command": ["echo"],
@@ -189,19 +195,17 @@ async def test_host_without_supervisor_collects_and_refuses_lifecycle(tmp_path):
 
 
 PROCESS_BAD = [
-    "return {'process': 'not a dict'}",
-    "return {'process': {}}",
-    "return {'process': {'command': []}}",
-    "return {'process': {'command': 'echo'}}",
-    "return {'process': {'command': ['echo', 3]}}",
-    "return {'process': {'command': ['']}}",
-    "return {'process': {'command': ['echo'], 'cwd': 3}}",
-    "return {'process': {'command': ['echo'], 'env': {'A': 3}}}",
-    "return {'process': {'command': ['echo'], 'env': 'A=1'}}",
-    "return {'process': {'command': ['echo'], 'restart': 'sometimes'}}",
-    "return {'process': {'command': ['echo'], 'backoff': 0}}",
-    "return {'process': {'command': ['echo'], 'backoff': 'fast'}}",
-    "return {'process': {'command': ['echo'], 'stop_timeout': -1}}",
+    "k.process('not a list')",
+    "k.process([])",
+    "k.process([''])",
+    "k.process(['echo', 3])",
+    "k.process(['echo'], cwd=3)",
+    "k.process(['echo'], env={'A': 3})",
+    "k.process(['echo'], env='A=1')",
+    "k.process(['echo'], restart='sometimes')",
+    "k.process(['echo'], backoff=0)",
+    "k.process(['echo'], backoff='fast')",
+    "k.process(['echo'], stop_timeout=-1)",
 ]
 
 
@@ -211,7 +215,7 @@ async def test_invalid_process_fails_at_boot(tmp_path, body):
     kernel = make_kernel()
     try:
         with pytest.raises(ValueError):
-            await kernel.boot(features_dir=tmp_path)
+            await kernel.boot(plugins_dir=tmp_path)
     finally:
         await kernel.stop()
 
@@ -229,7 +233,7 @@ async def test_voice_and_telegram_declare_their_processes(tmp_path):
     kernel = make_kernel()
     host = PluginHost(kernel, _features(), supervisor=supervisor)
     try:
-        await host.boot(features_dir=root)
+        await host.boot(plugins_dir=root)
         by_feature = {entry["feature"]: entry for entry in host.processes()}
         assert by_feature["voice"] == {
             "feature": "voice",

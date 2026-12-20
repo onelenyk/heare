@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 from typing import Any
 
-from heare.plugins import CallContext, Failed, Kernel, Ok
-from heare.plugins.adapters import AllowAll, MemoryBackend
+from heare.kernel import CallContext, Failed, Kernel, Ok
+from heare.kernel.adapters import AllowAll, MemoryBackend
 
 PINS = (Path(__file__).resolve().parents[2] / "packages" / "heare" / "heare"
-        / "features" / "pins")
+        / "plugins" / "pins")
 
 
 class FakeClock:
@@ -66,12 +65,11 @@ class FakeSessions:
         return [{"id": session} for session in self._rows]
 
 
-def features_dir(tmp_path: Path) -> Path:
-    root = tmp_path / "features"
+def plugins_dir(tmp_path: Path) -> Path:
+    root = tmp_path / "plugins"
     if not root.exists():
         root.mkdir()
-        shutil.copytree(PINS, root / "pins",
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        (root / "pins").symlink_to(PINS, target_is_directory=True)
     return root
 
 
@@ -84,7 +82,7 @@ async def boot(tmp_path: Path, sessions: FakeSessions, *, backend: Any = None,
         approver=AllowAll(),
         services={"sessions": sessions},
     )
-    await kernel.boot(features_dir=features_dir(tmp_path))
+    await kernel.boot(plugins_dir=plugins_dir(tmp_path))
     return kernel
 
 
@@ -99,7 +97,7 @@ async def test_boot_publishes_pin_tools_panel_and_capabilities(tmp_path):
     panels: list[dict[str, Any]] = []
     kernel = Kernel(clock=FakeClock(1000.0), backend=MemoryBackend(),
                     approver=AllowAll(), services={"sessions": sessions})
-    kernel.on("model.tool", lambda ctx, data: catalog.append(data))
+    kernel.on("model.skill", lambda ctx, data: catalog.append(data))
     kernel.on("page.panel", lambda ctx, data: panels.append(data))
     await boot(tmp_path, sessions, hooks=kernel)
     await settle()
@@ -109,7 +107,8 @@ async def test_boot_publishes_pin_tools_panel_and_capabilities(tmp_path):
     assert catalog[0]["parameters"]["required"] == ["message"]
 
     assert panels == [{
-        "id": "pins", "title": "Pins", "group": "work", "order": 50,
+        "id": "pins", "plugin": "pins", "title": "Pins",
+        "group": "work", "order": 50,
         "ui": None, "css": None,
         "read": "pins.panel.read", "act": "pins.panel.act",
     }]

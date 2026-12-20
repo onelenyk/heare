@@ -1,27 +1,12 @@
-# Фічі: один контракт, багато поверхонь
+# Панелі сторінки
 
-*Доповнює [protocol.md](protocol.md) §5, але не змінює контракт частин.*
+*Доповнює [architecture.md](../architecture.md), [plugin-kernel.md](plugin-kernel.md) і [page.md](page.md).*
 
-Фіча — це не «сторінка» і не «роут». Це невелика здатність мозку, яка має
-**живий стан**, **названі дії** і, якщо треба, **налаштування**. Сторінка не
-знає жодної фічі на імʼя: вона малює те, що їй віддали.
+Сторінка не знає імен плагінів. Вона отримує від мозку реєстр **панелей** (`heare.features.Features`) і малює лише ті панелі, які є в реєстрі. Плагін, скіл, канал і процес — це рівні плагін-ядра; їхній контракт описано в [plugin-kernel.md](plugin-kernel.md).
 
-## Межа
+## Що таке панель
 
-```text
-brain assembly → Features registry → door /api/features → page
-```
-
-- `Feature` живе в пакеті [`heare/features/`](../../packages/heare/heare/features/__init__.py) — це assembly-пакет,
-  тому він може знати памʼять, `Sleep` і `Brain`. Кожен модуль у пакеті
-  реєструє фічу через `build(brain, features)`, а `build_features` підхоплює їх автоматично.
-- Двері ([`server.py`](../../packages/heare/heare/api/server.py)) **не імпортують**
-  `heare.features`. Мозок передає готовий реєстр у `build(..., features=...)`, як уже передає `mind`.
-- Ядро про фічі не знає. `heare.core` лишається мовою розмови.
-- Фіча не малює HTML на сервері і не знає про DOM. За потреби вона може вказати
-  поруч із собою опційні `ui="<name>.js"` і `css="<name>.css"` (віддаються через `/features-ui/*`), які [`ui/features.js`](../../packages/heare/heare/web/ui/features.js) безпечно монтує в картку фічі (`mount` / `update` / `unmount`).
-
-## Контракт
+Панель — внесок плагіна в реєстр `heare.features`:
 
 ```python
 class Feature:
@@ -36,107 +21,51 @@ class Feature:
     css: str | None = None
 ```
 
-`read()` повертає:
+Плагін оголошує її через `plugin.panel(...)`:
 
-```json
-{
-  "state": "ready | off | running | error",
-  "note": "останній: 01.04",
-  "controls": []
-}
+```python
+plugin.panel(
+    title="Pins",
+    group="dock",
+    order=10,
+    read=read_pins,
+    act=act_pins,
+    ui="pins.js",
+    css="pins.css",
+)
 ```
 
-- `state` — стан фічі, не стан сторінки.
-- `note` — один короткий рядок правди; не дублює `about`.
-- `controls` — підмножина контролів частин: `toggle`, `slider`, `choice`,
-  `text`, `button`, `label`, `log`. `slider` може мати `unit`.
+`PluginHost` перетворює оголошення на `Feature`:
 
-`write(name, value)` виконує одну названу дію. Невідома дія або погане
-значення — `ValueError` (двері віддають 400). Фонова дія не тримає HTTP:
-реєстр запускає її через `features.start(...)`, одразу віддає `state: "running"` і
-повідомляє про завершення подією `feature`.
+- `read()` повертає `{"state": "ready | off | running | error", "note": "...", "controls": [...]}`;
+- `write(name, value)` виконує названу дію; невідома дія або погане значення — `ValueError`;
+- опційні `ui` / `css` лежать поруч у теці плагіна й віддаються через `/features-ui/*`;
+- `group` і `order` визначають місце панелі в навігації сторінки.
 
-## API
+`read()` виконується як локальна капабіліті `<plugin>.panel.read`; `act` — як `<plugin>.panel.act`. Читання мусить бути швидким і локальним: воно не має чекати на шину або таймери ядра.
+
+## API сторінки
 
 ```http
-GET /api/features
-```
-
-```json
-{
-  "groups": [{"id": "memory", "title": "Памʼять", "order": 10}],
-  "features": [{
-    "id": "review",
-    "title": "Щоденний огляд",
-    "about": "Читає вчорашню розмову і пропонує факти.",
-    "group": "memory",
-    "order": 10,
-    "state": "ready",
-    "note": "останній: 01.04",
-    "controls": [
-      {"kind": "toggle", "name": "enabled", "label": "увімкнено", "value": true},
-      {"kind": "slider", "name": "hour", "label": "година", "value": 4,
-       "min": 0, "max": 23, "step": 1, "unit": "год"},
-      {"kind": "button", "name": "run", "label": "Оглянути зараз"},
-      {"kind": "label", "name": "last", "label": "останній", "value": "01.04"}
-    ]
-  }]
-}
-```
-
-```http
+GET  /api/features
 POST /api/features/{id}/act
-{"name": "run", "value": true}
-→ {"ok": true, "feature": {…}}
+GET  /features-ui/{path}
 ```
 
-- Невідома фіча → 404; погане значення → 400; несподіваний збій → 500.
-- Успішна дія шле SSE `{kind: "feature", id, state}`.
-- Фонові дії: `running` → `done` / `error`, без job-ресурсу й відсотків.
-- Фічі доступні власнику/вікну (захищено стандартним guard у `server.py`). Частини не можуть
-  викликати `/api/features`.
+- `GET /api/features` повертає панелі з `state`, `note` і `controls`;
+- `POST /api/features/{id}/act` приймає `{"name": "...", "value": ...}`;
+- успішна дія шле SSE-подію `{"kind": "feature", "id": ..., "state": ...}`;
+- `/features-ui/...` віддає лише оголошені `ui`/`css` активи з тек плагінів.
 
-## Вбудований набір
+Окремий `/api/plugins` показує каталог плагінів і їхні внески; він не є джерелом для рендеру сторінки.
 
-| Фіча | Що показує | Дії |
-|---|---|---|
-| `review` | останній огляд, увімкнено/ні, година | `enabled` (toggle), `hour` (slider), `run` |
-| `consolidation` | «Запамʼятовування»: останній прохід (що 5 хв модель читає нове сказане) | `run` |
+## Вбудовані панелі
 
-Обидві належать до групи `memory` і живуть у вже наявній шухляді ⚙ «Налаштування».
-Окремої третьої шухляди немає.
+Панелі постачають плагіни: `jobs`, `logs`, `runs`, `role_models`, `pins`; демонстраційний `evo_demo` також має панель. Повний перелік плагінів і їхніх скілів — у [plugin-kernel.md](plugin-kernel.md).
 
-## Правда перед UI
+## Межі
 
-Перш ніж давати кнопку, перевір, що вона не бреше:
-
-- `run_job()` і `JobStore` у [`jobs.py`](../../packages/heare/heare/jobs.py) — спільні для планувальника й UI-фічі `jobs`.
-  сторінки, під `asyncio.Lock`; інакше два кліки або планувальник і клік
-  роблять одну роботу двічі.
-- Ручний огляд **позначає** день (`mark_reviewed`) лише після успіху.
-  `review_now()` сам маркера не ставить.
-- Планувальник огляду (`run_review`) не вмирає на `review_enabled = false`: він
-  чекає й перечитує налаштування. Зміна години стає помітною протягом хвилини.
-- Пропущений день планувальник доганяє **о годині огляду**, а не одразу після
-  старту: рестарт удень не запускає платний прохід. Хто хоче зараз —
-  «Оглянути зараз».
-- `Engine` нині знімає `quiet_*` і денний ліміт (`unsolicited_per_day`) при старті
-  ([`brain.py`](../../packages/heare/heare/brain.py)), а `context_tokens` використовується
-  лише як ліміт-орієнтир у `/api/context` (компакцією керує LangGraph). Поки `Engine` не
-  читає параметри поведінки живо, UI для них не робимо: це була б кнопка-обманка.
-
-## Поточний стан і відкрите
-
-- **Фічі в налаштуваннях:** `review` і `consolidation` працюють у групі `memory` через `/api/features` і `/api/features/{id}/act`.
-- **Повʼязані поверхні памʼяті (`/api/mind*`):** вкладки **«Журнал»** і **«Пошук»** у шухляді «Памʼять»
-  (`GET /api/mind/journal?limit=` — найновіші першими, без забутого, читання з кінця;
-  `GET /api/mind/search?q=&when=` — `said` + `items` з одного `Book.look_up`), а також
-  кнопка **«Забути»** біля почутого й сказаного (`POST /api/mind/journal/forget {"ids": [...]}` → `Book.forget`,
-  тож запис зникає і з журналу, і з пошуку).
-- **Ще не реалізовано:**
-  1. **Export у текстовий файл** — `Journal.export` є в [`journal.py`](../../packages/heare/heare/memory/journal.py),
-     але маршруту, CLI й кнопки наразі немає (для перенесення діє цілісний zip-бекап `heare-brain backup` / `restore`).
-  2. **Поведінка** — налаштування `quiet_*` і денного ліміту в UI можливі лише після переведення `Engine` на живе перечитування.
-
-Не робимо: плагіни, версіювання схеми фіч, окремий protocol package,
-job queue, автоматичне перенесення `/api/mind` «для однаковості».
+- `heare.features` не сканує `heare/plugins/` і не знає id плагінів; звʼязок робить `PluginHost`.
+- `api/server.py` не імпортує `heare.features` і не знає конкретних панелей; мозок передає готовий реєстр у `build(..., features=...)`.
+- Сторінка не отримує прямих HTML-відповідей від панелей: вона малює `controls` або підключає оголошені `ui`-модулі.
+- Сторінка й далі може мати власні статичні UI-модулі (`api/ui/*.js`, `page.js`), але бізнес-стан панелей живе в плагінах за контрактом `Feature`.

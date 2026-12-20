@@ -13,7 +13,7 @@ from heare.api.server import Screen, build
 from heare.config import Settings
 from heare.features import Features
 from heare.plugin_host import PluginHost
-from heare.plugins import Kernel
+from heare.kernel import Kernel
 from tests.heare.fakes import open_room
 
 FEATURES = (
@@ -21,7 +21,7 @@ FEATURES = (
     / "packages"
     / "heare"
     / "heare"
-    / "features"
+    / "plugins"
 )
 
 
@@ -49,7 +49,7 @@ async def test_plugin_channels_are_declared_into_the_registry(tmp_path):
     host = PluginHost(kernel, Features(lambda *a, **kw: None))
     host.add_channel_listener(registry.declare_channel)
     try:
-        await host.boot(features_dir=root)
+        await host.boot(plugins_dir=root)
 
         channels = registry.channels()
         assert [entry["name"] for entry in channels] == ["telegram", "voice"]
@@ -113,7 +113,7 @@ async def test_api_state_lists_plugin_channels(tmp_path):
     )
     try:
         await client.start_server()
-        await host.boot(features_dir=_copy_channels(tmp_path))
+        await host.boot(plugins_dir=_copy_channels(tmp_path))
         auth = {"X-Heare-Token": (tmp_path / "token").read_text()}
         response = await client.get("/api/state", headers=auth)
         assert response.status == 200

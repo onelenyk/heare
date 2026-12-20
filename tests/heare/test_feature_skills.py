@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any
 
-from heare.plugins import CallContext, Failed, Failure, Kernel, Ok
-from heare.plugins.adapters import AllowAll, MemoryBackend
+from heare.kernel import CallContext, Failed, Failure, Kernel, Ok
+from heare.kernel.adapters import AllowAll, MemoryBackend
 
-FEATURES = Path(__file__).resolve().parents[2] / "packages" / "heare" / "heare" / "features"
+PLUGINS = Path(__file__).resolve().parents[2] / "packages" / "heare" / "heare" / "plugins"
 
 
 class FakeSkills:
@@ -22,13 +21,11 @@ class FakeSkills:
         return self.answer
 
 
-def features_dir(tmp_path: Path) -> Path:
-    root = tmp_path / "features"
+def plugins_dir(tmp_path: Path) -> Path:
+    root = tmp_path / "plugins"
     root.mkdir()
-    shutil.copytree(
-        FEATURES / "skills",
-        root / "skills",
-        ignore=shutil.ignore_patterns("__pycache__"),
+    (root / "skills").symlink_to(
+        PLUGINS / "skills", target_is_directory=True,
     )
     return root
 
@@ -39,7 +36,7 @@ async def boot(tmp_path: Path, skills: FakeSkills) -> Kernel:
         approver=AllowAll(),
         services={"skills": skills},
     )
-    await kernel.boot(features_dir=features_dir(tmp_path))
+    await kernel.boot(plugins_dir=plugins_dir(tmp_path))
     return kernel
 
 
@@ -49,7 +46,7 @@ async def test_boot_exposes_the_skills_capability_and_tool(tmp_path: Path):
     try:
         assert kernel.capability_names() == ["skills.skills"]
         assert kernel.capability_owners()["skills.skills"] == "skills"
-        state = kernel.features["skills"]
+        state = kernel.plugins["skills"]
         assert state.about == "Local procedural Markdown skills."
         assert state.needs == ("skills",)
     finally:

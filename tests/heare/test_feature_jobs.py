@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from heare.core.i18n import _
-from heare.plugins import Failed, Failure, Kernel, Ok
-from heare.plugins.adapters import DenyAll, MemoryBackend
+from heare.kernel import Failed, Failure, Kernel, Ok
+from heare.kernel.adapters import DenyAll, MemoryBackend
 
 
 @dataclass
@@ -66,23 +65,21 @@ class _Jobs:
         return job
 
 
-def _features_dir(tmp_path: Path) -> Path:
-    import heare.features as features_pkg
-
-    target = tmp_path / "features"
-    target.mkdir()
-    shutil.copytree(
-        Path(features_pkg.__file__).parent / "jobs",
-        target / "jobs",
-        ignore=shutil.ignore_patterns("__pycache__"),
+def _plugins_dir(tmp_path: Path) -> Path:
+    plugins = (
+        Path(__file__).resolve().parents[2]
+        / "packages" / "heare" / "heare" / "plugins"
     )
+    target = tmp_path / "plugins"
+    target.mkdir()
+    (target / "jobs").symlink_to(plugins / "jobs", target_is_directory=True)
     return target
 
 
 async def _boot(tmp_path: Path, jobs: _Jobs) -> Kernel:
     kernel = Kernel(backend=MemoryBackend(), approver=DenyAll(),
                     services={"jobs": jobs})
-    await kernel.boot(features_dir=_features_dir(tmp_path))
+    await kernel.boot(plugins_dir=_plugins_dir(tmp_path))
     return kernel
 
 
@@ -98,10 +95,11 @@ async def test_jobs_panel_publishes_metadata_and_capabilities(tmp_path):
                     services={"jobs": jobs})
     kernel.on("page.panel", lambda ctx, data: panels.append(data))
     try:
-        await kernel.boot(features_dir=_features_dir(tmp_path))
+        await kernel.boot(plugins_dir=_plugins_dir(tmp_path))
         await settle()
         assert panels == [{
             "id": "jobs",
+            "plugin": "jobs",
             "title": "Jobs",
             "group": "work",
             "order": 20,

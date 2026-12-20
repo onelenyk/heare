@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from heare.plugins.process import ProcessSupervisor
+from heare.kernel.process import ProcessSupervisor
 
 
 class FakeProcess:

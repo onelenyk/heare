@@ -1,0 +1,3 @@
+id = "delegate"
+about = "Delegate tasks to sub-agents."
+needs = ["delegate"]

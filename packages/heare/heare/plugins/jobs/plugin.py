@@ -1,0 +1,93 @@
+"""Jobs panel: scheduled tasks, reminders, and background automations."""
+
+from __future__ import annotations
+
+import inspect
+from typing import Any
+
+from heare.core.i18n import N_, _
+
+
+def _field(job: object, key: str, default: object = None) -> object:
+    if isinstance(job, dict):
+        return job.get(key, default)
+    return getattr(job, key, default)
+
+
+def _serialize(job: object) -> dict[str, object]:
+    return {
+        "id": str(_field(job, "id", "") or ""),
+        "name": str(_field(job, "name", "") or ""),
+        "schedule": str(_field(job, "schedule", "") or ""),
+        "deliver": _field(job, "deliver", "") or "",
+        "no_agent": bool(_field(job, "no_agent", False)),
+        "has_script": bool(_field(job, "script", "") or _field(job, "has_script", False)),
+        "enabled": bool(_field(job, "enabled", True)),
+        "next_run_at": _field(job, "next_run_at"),
+        "last_run_at": _field(job, "last_run_at"),
+        "last_status": _field(job, "last_status"),
+        "last_error": _field(job, "last_error"),
+    }
+
+
+def _list_jobs(jobs: object) -> list[object]:
+    if jobs is None:
+        return []
+    store = getattr(jobs, "store", None)
+    if store is not None:
+        store_list = getattr(store, "list", None)
+        if callable(store_list):
+            return list(store_list())
+    jobs_list = getattr(jobs, "list", None)
+    if callable(jobs_list):
+        return list(jobs_list())
+    return []
+
+
+async def setup(k: Any) -> None:
+    jobs = k.service("jobs")
+
+    def read() -> dict[str, object]:
+        items = _list_jobs(jobs)
+        return {
+            "state": "ready",
+            "note": _("jobs: {n}").format(n=len(items)) if items else _("no jobs yet"),
+            "empty": _("no jobs yet"),
+            "jobs": [_serialize(job) for job in items],
+        }
+
+    async def act(name: str, value: object) -> None:
+        if jobs is None:
+            raise RuntimeError("jobs are not available")
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("job id is required")
+        job_id = value.strip()
+
+        if name == "run":
+            res = jobs.run_job(job_id)
+            if inspect.isawaitable(res):
+                await res
+            return
+
+        store = getattr(jobs, "store", None)
+        if store is None:
+            raise RuntimeError("job store is not available")
+        if name in ("pause", "resume", "remove"):
+            action = getattr(store, name)
+            res = action(job_id)
+            if inspect.isawaitable(res):
+                await res
+            return
+
+        raise ValueError(f"unknown action: {name}")
+
+    k.panel(
+        title=N_("Jobs"),
+        read=read,
+        act=act,
+        group="work",
+        order=20,
+        effect="local",
+        ui="jobs/jobs.js",
+        css="jobs/jobs.css",
+    )

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
-from heare.plugins import Failed, Failure, Kernel, Ok
+from heare.kernel import Failed, Failure, Kernel, Ok
 
 
 class _Delegate:
@@ -23,21 +22,20 @@ class _Delegate:
         return self.result
 
 
-def _feature_dir(tmp_path: Path) -> Path:
-    import heare.features as features_pkg
-
-    target = tmp_path / "features"
-    target.mkdir()
-    shutil.copytree(
-        Path(features_pkg.__file__).parent / "delegate",
-        target / "delegate",
+def _plugins_dir(tmp_path: Path) -> Path:
+    plugins = (
+        Path(__file__).resolve().parents[2]
+        / "packages" / "heare" / "heare" / "plugins"
     )
+    target = tmp_path / "plugins"
+    target.mkdir()
+    (target / "delegate").symlink_to(plugins / "delegate", target_is_directory=True)
     return target
 
 
 async def _boot(tmp_path: Path, delegate: _Delegate) -> Kernel:
     kernel = Kernel(services={"delegate": delegate})
-    await kernel.boot(features_dir=_feature_dir(tmp_path))
+    await kernel.boot(plugins_dir=_plugins_dir(tmp_path))
     return kernel
 
 

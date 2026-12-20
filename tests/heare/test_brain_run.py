@@ -184,10 +184,9 @@ async def test_brain_prompt_renders_skills_index_up_to_1500_chars(tmp_path):
 async def test_daily_review_job_runs_with_review_context_and_skills_visible(tmp_path, monkeypatch):
     from pathlib import Path
 
-    import heare.features as features_pkg
     from heare.plugin_host import PluginHost
-    from heare.plugins import Kernel
-    from heare.plugins.adapters import AllowAll, MemoryBackend
+    from heare.kernel import Kernel
+    from heare.kernel.adapters import AllowAll, MemoryBackend
     from heare.reactive.tools import skills as skills_tool
     from tests.heare.test_plugin_host import _PartsStub, _SessionsStub
 
@@ -222,7 +221,11 @@ async def test_daily_review_job_runs_with_review_context_and_skills_visible(tmp_
     )
     host = PluginHost(kernel, subject.features, subject._toolbox)
     try:
-        await host.boot(features_dir=Path(features_pkg.__file__).parent)
+        plugins_dir = (
+            Path(__file__).resolve().parents[2]
+            / "packages" / "heare" / "heare" / "plugins"
+        )
+        await host.boot(plugins_dir=plugins_dir)
         ran = await subject.review_now()
         assert ran is not None
         assert ran.last_status == "ok"
@@ -267,5 +270,36 @@ async def test_non_review_job_wires_child_approval_gate(tmp_path, monkeypatch):
         assert ran is not None
         assert ran.last_status == "ok"
         assert captured_gates[-1] == subject._child_gate
+    finally:
+        subject.memory.close()
+
+
+async def test_plugin_approver_follows_executor_mode_and_asks_when_needed(tmp_path):
+    from types import SimpleNamespace
+
+    settings = _settings(tmp_path)
+    settings.set("executor_mode", "auto")
+    subject = brain.Brain(settings)
+    request = SimpleNamespace(
+        capability="hands.write_file",
+        owner="hands",
+        effect="change",
+        args={"path": "/tmp/example.py"},
+    )
+    try:
+        assert await subject._allow_plugin(request) is True
+
+        settings.set("executor_mode", "normal")
+        asked: list[tuple[str, str, str]] = []
+
+        async def fake_ask(what: str, detail: str, tier: str) -> tuple[bool, str]:
+            asked.append((what, detail, tier))
+            return True, ""
+
+        subject.core.ask_action = fake_ask
+        assert await subject._allow_plugin(request) is True
+        assert asked == [
+            ("hands.write_file", "/tmp/example.py", "write")
+        ]
     finally:
         subject.memory.close()

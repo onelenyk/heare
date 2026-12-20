@@ -1,0 +1,3 @@
+id = "voice"
+about = "The microphone and speaker voice channel."
+needs = []

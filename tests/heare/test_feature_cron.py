@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from heare.plugins import Failed, Kernel, Ok
-from heare.plugins.adapters import DenyAll, MemoryBackend
+from heare.kernel import Failed, Kernel, Ok
+from heare.kernel.adapters import DenyAll, MemoryBackend
 
 
 @dataclass
@@ -86,22 +85,21 @@ class _Jobs:
         return job
 
 
-def _features_dir(tmp_path: Path) -> Path:
-    import heare.features as features_pkg
-
-    target = tmp_path / "features"
-    target.mkdir()
-    shutil.copytree(
-        Path(features_pkg.__file__).parent / "cron",
-        target / "cron",
+def _plugins_dir(tmp_path: Path) -> Path:
+    plugins = (
+        Path(__file__).resolve().parents[2]
+        / "packages" / "heare" / "heare" / "plugins"
     )
+    target = tmp_path / "plugins"
+    target.mkdir()
+    (target / "cron").symlink_to(plugins / "cron", target_is_directory=True)
     return target
 
 
 async def _boot(tmp_path: Path, jobs: _Jobs) -> Kernel:
     kernel = Kernel(backend=MemoryBackend(), approver=DenyAll(),
                     services={"jobs": jobs})
-    await kernel.boot(features_dir=_features_dir(tmp_path))
+    await kernel.boot(plugins_dir=_plugins_dir(tmp_path))
     return kernel
 
 

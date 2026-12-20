@@ -3,21 +3,20 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 from typing import Any
 
 from heare.features import Features
+from heare.kernel import Kernel
+from heare.kernel.adapters import AllowAll, MemoryBackend
 from heare.plugin_host import PluginHost
-from heare.plugins import Kernel
-from heare.plugins.adapters import AllowAll, MemoryBackend
 
 TELEGRAM = (
     Path(__file__).resolve().parents[2]
     / "packages"
     / "heare"
     / "heare"
-    / "features"
+    / "plugins"
     / "telegram"
 )
 
@@ -36,12 +35,10 @@ async def _settle(turns: int = 16) -> None:
 
 
 async def test_telegram_declares_channel_with_input_and_output(tmp_path):
-    root = tmp_path / "features"
+    root = tmp_path / "plugins"
     root.mkdir()
-    shutil.copytree(
-        TELEGRAM,
-        root / "telegram",
-        ignore=shutil.ignore_patterns("__pycache__"),
+    (root / "telegram").symlink_to(
+        TELEGRAM, target_is_directory=True,
     )
     kernel = Kernel(
         clock=FixedClock(),
@@ -57,7 +54,7 @@ async def test_telegram_declares_channel_with_input_and_output(tmp_path):
     )
     host = PluginHost(kernel, Features(lambda *a, **kw: None))
     try:
-        await host.boot(features_dir=root)
+        await host.boot(plugins_dir=root)
         await _settle()
         entries: list[dict[str, Any]] = list(declared)
         channels = getattr(host, "channels", None)

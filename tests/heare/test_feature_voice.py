@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 from typing import Any
 
-from heare.plugins import Kernel
-from heare.plugins.adapters import MemoryBackend
+from heare.kernel import Kernel
+from heare.kernel.adapters import MemoryBackend
 
 VOICE = (Path(__file__).resolve().parents[2] / "packages" / "heare"
-         / "heare" / "features" / "voice")
+         / "heare" / "plugins" / "voice")
 
 EXPECTED_CONTROLS = [
     {"name": "mic", "kind": "toggle", "label": "Microphone", "value": False},
@@ -29,14 +28,13 @@ EXPECTED_CONTROLS = [
 
 
 async def boot(tmp_path: Path) -> tuple[Kernel, list[dict[str, Any]]]:
-    root = tmp_path / "features"
+    root = tmp_path / "plugins"
     root.mkdir()
-    shutil.copytree(VOICE, root / "voice",
-                    ignore=shutil.ignore_patterns("__pycache__"))
+    (root / "voice").symlink_to(VOICE, target_is_directory=True)
     declared: list[dict[str, Any]] = []
     kernel = Kernel(backend=MemoryBackend())
     kernel.on("channel.declared", lambda ctx, data: declared.append(data))
-    await kernel.boot(features_dir=root)
+    await kernel.boot(plugins_dir=root)
     for _ in range(16):
         await asyncio.sleep(0)
     return kernel, declared

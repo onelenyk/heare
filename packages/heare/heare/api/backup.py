@@ -29,6 +29,7 @@ import sqlite3
 import tempfile
 import time
 import zipfile
+from contextlib import closing
 from heare.core.i18n import _
 from datetime import datetime
 from pathlib import Path
@@ -79,7 +80,7 @@ def _counts(home: Path, database: Path | None, files: list[str]) -> dict:
     facts = 0
     if database is not None:
         try:
-            with sqlite3.connect(database) as conn:
+            with closing(sqlite3.connect(database)) as conn:
                 facts = conn.execute(
                     "SELECT count(*) FROM facts WHERE status = 'confirmed'").fetchone()[0]
         except sqlite3.Error:
@@ -117,7 +118,8 @@ def make(home: Path, *, sound: bool = True, version: str | None = None) -> Path:
         database = None
         if (home / DATABASE).is_file():
             database = Path(work) / "heare.db"
-            with sqlite3.connect(home / DATABASE) as source, sqlite3.connect(database) as copy:
+            with closing(sqlite3.connect(home / DATABASE)) as source, closing(
+                    sqlite3.connect(database)) as copy:
                 source.backup(copy)
         files = _files(home, sound)
         entries = ([(DATABASE, database)] if database else []) + files

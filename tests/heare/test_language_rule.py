@@ -96,7 +96,7 @@ PAGES = [
     PACKAGES / "heare/heare/web/page.html",
     PACKAGES / "heare/heare/web/page.js",
     *sorted((PACKAGES / "heare/heare/web/ui").glob("*.js")),
-    *sorted((PACKAGES / "heare/heare/features").glob("*.js")),
+    *sorted((PACKAGES / "heare/heare/plugins").rglob("*.js")),
     *sorted((ROOT / "apps/mac/Sources").rglob("*.swift")),
     *sorted(p for p in (ROOT / "apps/mobile").rglob("*.kt")
             if ("/src/main" in str(p) or "/src/commonMain" in str(p))
@@ -211,9 +211,10 @@ def test_the_tools_the_voice_is_offered_are_english():
     class _Service:
         pass
 
-    class _Kernel:
+    class _Plugin:
         def __init__(self):
             self._store = _Store()
+            self.skills: list[dict[str, object]] = []
 
         def service(self, name):
             return _Sessions() if name == "sessions" else _Service()
@@ -224,10 +225,31 @@ def test_the_tools_the_voice_is_offered_are_english():
         def now(self):
             return 0.0
 
+        def skill(self, name, **kwargs):
+            self.skills.append({"name": name, **kwargs})
+
+        def panel(self, *args, **kwargs):
+            return None
+
+        def channel(self, *args, **kwargs):
+            return None
+
+        def process(self, *args, **kwargs):
+            return None
+
+        def hook(self, *args, **kwargs):
+            return None
+
+        def on(self, *args, **kwargs):
+            return None
+
+        def emits(self, *args, **kwargs):
+            return None
+
     offered = []
-    for path in sorted((PACKAGES / "heare/heare/features").glob("*/feature.py")):
+    for path in sorted((PACKAGES / "heare/heare/plugins").glob("*/plugin.py")):
         spec = importlib.util.spec_from_file_location(
-            f"heare_feature_{path.parent.name}", path
+            f"heare_plugin_{path.parent.name}", path
         )
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
@@ -235,20 +257,18 @@ def test_the_tools_the_voice_is_offered_are_english():
         setup = getattr(module, "setup", None)
         if setup is None:
             continue
-        result = setup(_Kernel())
+        plugin = _Plugin()
+        result = setup(plugin)
         if hasattr(result, "__await__"):
-            result = asyncio.run(result)
-        for tool in (result or {}).get("tools") or []:
+            asyncio.run(result)
+        for skill in plugin.skills:
             offered.append({
-                "type": "function",
-                "function": {
-                    "name": str(tool.get("model") or tool["name"]),
-                    "description": str(tool.get("about") or ""),
-                    "parameters": tool.get("params") or {"type": "object", "properties": {}},
-                },
+                "name": str(skill.get("model") or skill["name"]),
+                "description": str(skill.get("about") or ""),
+                "parameters": skill.get("params") or {"type": "object", "properties": {}},
             })
     assert offered
-    assert not [s["function"]["name"] for s in offered if _speaks(str(s))]
+    assert not [s["name"] for s in offered if _speaks(str(s))]
 
 
 def test_the_mac_gets_the_same_catalog_as_strings(tmp_path):

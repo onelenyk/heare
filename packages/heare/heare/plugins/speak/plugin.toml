@@ -1,0 +1,3 @@
+id = "speak"
+about = "Speak a message aloud through the voice output."
+needs = ["chat"]

@@ -10,15 +10,15 @@ from pathlib import Path
 from heare.api.registry import Registry
 from heare.features import Features
 from heare.plugin_host import PluginHost
-from heare.plugins import Kernel
-from heare.plugins.process import ProcessSupervisor
+from heare.kernel import Kernel
+from heare.kernel.process import ProcessSupervisor
 
 FEATURES = (
     Path(__file__).resolve().parents[2]
     / "packages"
     / "heare"
     / "heare"
-    / "features"
+    / "plugins"
 )
 VOICE_COMMAND = [sys.executable, "-m", "heare.voice"]
 TELEGRAM_COMMAND = [sys.executable, "-m", "heare.gateway_cli"]
@@ -117,7 +117,7 @@ async def test_channel_features_declare_processes_and_channels(tmp_path):
     )
     host.add_channel_listener(registry.declare_channel)
     try:
-        await host.boot(features_dir=root)
+        await host.boot(plugins_dir=root)
         await _settle()
 
         declared = {entry["feature"]: entry for entry in host.processes()}
@@ -158,7 +158,7 @@ async def test_autostarted_processes_stop_restart_and_close(tmp_path):
         autostart_processes=True,
     )
     try:
-        await host.boot(features_dir=root)
+        await host.boot(plugins_dir=root)
         await _settle()
 
         status = host.process_status()

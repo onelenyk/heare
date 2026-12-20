@@ -1,0 +1,3 @@
+id = "send_message"
+about = "Send a chat message during the current turn."
+needs = ["chat"]

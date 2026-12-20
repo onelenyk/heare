@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-from heare.features.session_search import feature as session_search
+from heare.plugins.session_search import plugin as session_search
 from heare.memory.book import Book
 from heare.memory.facts import SQLiteFacts
 from heare.memory.journal import Journal
@@ -236,7 +236,7 @@ def test_nudge_tracker_cooldown_session_cap_and_suppression():
 
 @pytest.mark.asyncio
 async def test_web_tools_ddg_parse_ssrf_block_and_toolsets(tmp_path: Path):
-    from heare.features.web import feature as web
+    from heare.plugins.web import plugin as web
     from heare.reactive.tools.toolbox import Toolbox
 
     from tests.heare.plugin_support import ChatStub, boot_plugin_features

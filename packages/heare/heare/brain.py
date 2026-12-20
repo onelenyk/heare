@@ -192,6 +192,16 @@ def _read_skill_body(root: Path, cmd: str) -> tuple[str, str] | None:
     return None
 
 
+class _PluginApprover:
+    """Route plugin kernel effects through the same policy as model tools."""
+
+    def __init__(self, brain: "Brain") -> None:
+        self._brain = brain
+
+    async def allow(self, request: Any) -> bool:
+        return await self._brain._allow_plugin(request)
+
+
 class Brain:
     """Everything that thinks, and runs on its own."""
 
@@ -329,7 +339,7 @@ class Brain:
                 hands=bool(
                     self.core.state.tasks or (self.bodies and self.bodies.skilled())
                 ),
-                features_dir=Path(__file__).resolve().parent / "features",
+                plugins_dir=Path(__file__).resolve().parent / "plugins",
             )
             extras: list[str] = []
             index = render_index(self._skills_dir, max_chars=1500)
@@ -522,6 +532,21 @@ class Brain:
             tier = _gate_tier(name, args)
         return await self.core.ask_child(name.rsplit("__", 1)[-1], detail, tier)
 
+    async def _allow_plugin(self, request: Any) -> bool:
+        """Let plugin capabilities through the same gate as model tools."""
+        if str(getattr(self.settings, "executor_mode", "") or "").strip() == "auto":
+            return True
+        if request.effect == "local":
+            return True
+        core = getattr(self, "core", None)
+        if core is None:
+            return False
+        args = request.args if isinstance(request.args, dict) else {}
+        detail = _gate_detail(request.capability, args).removeprefix(" · ") or _("(no arguments)")
+        tier = "exec" if request.effect == "exec" else "write"
+        allowed, _why = await core.ask_action(request.capability, detail, tier)
+        return bool(allowed)
+
     async def review_now(self) -> Job | None:
         return await self.jobs.run_job("daily-review")
 
@@ -529,9 +554,9 @@ class Brain:
         """Live until cancelled: open the door, answer, hold intents."""
         from heare.api.server import serve
         from heare.plugin_host import PluginHost
-        from heare.plugins import Kernel
-        from heare.plugins.adapters import FsBackend
-        from heare.plugins.process import ProcessSupervisor
+        from heare.kernel import Kernel
+        from heare.kernel.adapters import FsBackend
+        from heare.kernel.process import ProcessSupervisor
 
         self.core.hydrate(self.journal.tail_messages())
         plugin_services: dict[str, Any] = {
@@ -547,6 +572,7 @@ class Brain:
         }
         plugin_kernel = Kernel(
             backend=FsBackend(Path(self.settings.memory_dir) / "plugins"),
+            approver=_PluginApprover(self),
             services=plugin_services)
         supervisor = ProcessSupervisor()
         plugin_host = PluginHost(

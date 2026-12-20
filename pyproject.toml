@@ -53,6 +53,10 @@ filterwarnings = [
 python_version = "3.11"
 files = [
     "packages/heare/heare/memory",
+    "packages/heare/heare/kernel",
+    "packages/heare/heare/plugins",
+    "packages/heare/heare/plugin_host.py",
+    "packages/heare/heare/features.py",
     "packages/heare/heare/reactive/tools",
     "packages/heare/heare/reactive/agent/loop.py",
     "packages/heare-hands/heare/hands.py",
@@ -62,11 +66,15 @@ check_untyped_defs = true
 
 [tool.coverage.run]
 source = ["heare"]
+# Plugin tests load plugin folders from tmp_path under dynamic module names;
+# keep the real plugin tree in source so coverage traces those files.
+source_dirs = ["packages/heare/heare/plugins"]
 # The voice body is a hardware/live surface: its routing tests stay here,
 # while microphone, speaker and edge-tts paths are exercised by live probes.
-omit = ["*/test_*", "tests/*", ".venv/*", "packages/heare-voice/*"]
+omit = ["*/test_*", "tests/*", ".venv/*", "*/packages/heare-voice/*"]
 
 [tool.coverage.report]
+omit = ["*/packages/heare-voice/*"]
 show_missing = true
 skip_covered = false
 precision = 1

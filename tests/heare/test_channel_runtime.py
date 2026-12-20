@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -14,8 +15,8 @@ from heare.api.server import Screen, build
 from heare.config import Settings
 from heare.features import Features
 from heare.plugin_host import PluginHost
-from heare.plugins import Kernel
-from heare.plugins.adapters import AllowAll, MemoryBackend
+from heare.kernel import Kernel
+from heare.kernel.adapters import AllowAll, MemoryBackend
 from tests.heare.fakes import open_room
 
 RADIO = '''
@@ -31,22 +32,18 @@ async def setup(k):
     async def controlled(call, data):
         await store.put("control", dict(data))
 
-    return {
-        "channel": {
-            "name": "radio",
-            "forms": ["input", "output"],
-            "about": "A radio channel",
-            "controls": [
-                {"name": "volume", "kind": "slider", "value": 1.0},
-                {"name": "mute", "kind": "toggle", "value": False},
-            ],
-        },
-        "on": {
-            "received.radio": received,
-            "say.radio": said,
-            "control.radio": controlled,
-        },
-    }
+    k.channel(
+        "radio",
+        forms=["input", "output"],
+        about="A radio channel",
+        controls=[
+            {"name": "volume", "kind": "slider", "value": 1.0},
+            {"name": "mute", "kind": "toggle", "value": False},
+        ],
+    )
+    k.on("received.radio", received)
+    k.on("say.radio", said)
+    k.on("control.radio", controlled)
 '''
 
 PROBE = '''
@@ -57,13 +54,13 @@ async def setup(k):
         await channels.channel("radio").say("pong")
         return "sent"
 
-    return {"tools": [{
-        "name": "ping",
-        "about": "Say pong on the radio",
-        "params": {"type": "object", "properties": {}},
-        "effect": "local",
-        "run": ping,
-    }]}
+    k.skill(
+        "ping",
+        about="Say pong on the radio",
+        params={"type": "object", "properties": {}},
+        effect="local",
+        run=ping,
+    )
 '''
 
 
@@ -79,8 +76,13 @@ def write_feature(root: Path, name: str, source: str,
                   *, needs: tuple[str, ...] = ()) -> None:
     folder = root / name
     folder.mkdir(parents=True)
-    header = f"NAME = {name!r}\nABOUT = 'test feature'\nNEEDS = {needs!r}\n\n"
-    (folder / "feature.py").write_text(header + source, encoding="utf-8")
+    manifest = (
+        f"id = {json.dumps(name)}\n"
+        "about = \"test plugin\"\n"
+        f"needs = {json.dumps(list(needs))}\n"
+    )
+    (folder / "plugin.toml").write_text(manifest, encoding="utf-8")
+    (folder / "plugin.py").write_text(source, encoding="utf-8")
 
 
 async def settle(turns: int = 40) -> None:
@@ -89,13 +91,13 @@ async def settle(turns: int = 40) -> None:
 
 
 async def test_declared_channel_exposes_say_control_state_and_callbacks(tmp_path):
-    write_feature(tmp_path, "radio", RADIO, needs=("store",))
+    write_feature(tmp_path, "radio", RADIO, needs=("store", "events"))
     write_feature(tmp_path, "probe", PROBE, needs=("events", "channels"))
     kernel = Kernel(
         clock=FixedClock(), backend=MemoryBackend(), approver=AllowAll()
     )
     try:
-        await kernel.boot(features_dir=tmp_path)
+        await kernel.boot(plugins_dir=tmp_path)
         await settle()
 
         runtime = kernel.channels
@@ -149,12 +151,12 @@ async def store_value(kernel: Kernel, key: str, field: str) -> Any:
 
 
 async def test_channel_runtime_validates_forms_and_controls(tmp_path):
-    write_feature(tmp_path, "radio", RADIO, needs=("store",))
+    write_feature(tmp_path, "radio", RADIO, needs=("store", "events"))
     kernel = Kernel(
         clock=FixedClock(), backend=MemoryBackend(), approver=AllowAll()
     )
     try:
-        await kernel.boot(features_dir=tmp_path)
+        await kernel.boot(plugins_dir=tmp_path)
         with pytest.raises(KeyError):
             kernel.channels.channel("missing")
         with pytest.raises(KeyError):
@@ -233,7 +235,7 @@ def _settings(tmp_path: Path) -> Settings:
 
 
 async def test_api_routes_channel_events_and_keeps_state_metadata(tmp_path):
-    write_feature(tmp_path, "radio", RADIO, needs=("store",))
+    write_feature(tmp_path, "radio", RADIO, needs=("store", "events"))
     room = await open_room()
     room.core.add_output(Screen(room.core))
     kernel = Kernel(
@@ -247,7 +249,7 @@ async def test_api_routes_channel_events_and_keeps_state_metadata(tmp_path):
     )))
     try:
         await client.start_server()
-        await host.boot(features_dir=tmp_path)
+        await host.boot(plugins_dir=tmp_path)
         await settle()
         auth = {"X-Heare-Token": (tmp_path / "token").read_text()}
         events = room.core.state.subscribe()

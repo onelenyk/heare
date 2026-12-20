@@ -1,0 +1,3 @@
+id = "pins"
+about = "Pinned messages from the talk, kept at hand in a dock."
+needs = ["store", "time", "sessions"]

@@ -10,10 +10,11 @@ from typing import Any
 
 import pytest
 
-from heare.plugins import CallContext, Failed, Failure, Kernel, Ok
-from heare.plugins.adapters import AllowAll, DenyAll, FsBackend, MemoryBackend
+from heare.kernel import CallContext, Failed, Failure, Kernel, Ok
+from heare.kernel.adapters import AllowAll, DenyAll, FsBackend, MemoryBackend
+from tests.heare.plugin_support import write_plugin
 
-PLUGINS = Path(__file__).resolve().parents[2] / "packages" / "heare" / "heare" / "plugins"
+PLUGINS = Path(__file__).resolve().parents[2] / "packages" / "heare" / "heare" / "kernel"
 
 REMINDERS = '''
 import time
@@ -29,26 +30,26 @@ def _next_at(now: float, hhmm: str) -> float:
     return target
 
 
-async def setup(k):
-    store = k.store("reminders")
+async def setup(plugin):
+    store = plugin.store("reminders")
 
     async def remind(call, args):
         text = str(args.get("text") or "").strip()
         when = str(args.get("when") or "")
         if not text or not when:
             return "A reminder needs text and time (HH:MM)."
-        at = _next_at(k.now(), when)
+        at = _next_at(plugin.now(), when)
         rid = f"r{int(at)}-{len(await store.all())}"
         item = {"id": rid, "at": at, "text": text, "to": call.channel or "voice"}
         await store.put(rid, item)
-        await k.at(at, "reminders.fire", {"id": rid}, call=call)
+        await plugin.at(at, "reminders.fire", {"id": rid}, call=call)
         return f"Remind at {when}."
 
     async def fire(call, data):
         item = await store.get(data["id"])
         if item is None:
             return
-        await k.say(item["text"], to=item["to"], call=call)
+        await plugin.say(item["text"], to=item["to"], call=call)
         await store.remove(item["id"])
 
     async def read_panel():
@@ -61,27 +62,24 @@ async def setup(k):
             return {"ok": True}
         raise ValueError(f"unknown action: {name}")
 
-    return {
-        "tools": [{
-            "name": "remind",
-            "about": "Set a reminder for a local time HH:MM",
-            "params": {
-                "type": "object",
-                "properties": {"text": {"type": "string"}, "when": {"type": "string"}},
-            },
-            "effect": "local",
-            "run": remind,
-        }],
-        "on": {"reminders.fire": fire},
-        "panel": {"title": "Reminders", "group": "work",
-                  "read": read_panel, "act": act},
-        "emits": ["reminders.fire", "say.voice"],
-    }
+    plugin.skill(
+        "remind",
+        about="Set a reminder for a local time HH:MM",
+        params={
+            "type": "object",
+            "properties": {"text": {"type": "string"}, "when": {"type": "string"}},
+        },
+        effect="local",
+        run=remind,
+    )
+    plugin.on("reminders.fire", fire)
+    plugin.panel("Reminders", group="work", read=read_panel, act=act)
+    plugin.emits("reminders.fire", "say.voice")
 '''
 
 PIN = '''
-async def setup(k):
-    store = k.store()
+async def setup(plugin):
+    store = plugin.store()
 
     async def pin(call, args):
         name = str(args.get("name") or "").strip()
@@ -93,65 +91,67 @@ async def setup(k):
     async def pins(call, args):
         return await store.all()
 
-    return {"tools": [
-        {"name": "pin", "about": "Pin a short note by name",
-         "params": {"type": "object", "properties": {
-             "name": {"type": "string"}, "text": {"type": "string"}}},
-         "effect": "local", "run": pin},
-        {"name": "pins", "about": "List pinned notes",
-         "params": {"type": "object", "properties": {}},
-         "effect": "local", "run": pins},
-    ]}
+    plugin.skill(
+        "pin",
+        about="Pin a short note by name",
+        params={"type": "object", "properties": {
+            "name": {"type": "string"}, "text": {"type": "string"}}},
+        effect="local",
+        run=pin,
+    )
+    plugin.skill(
+        "pins",
+        about="List pinned notes",
+        params={"type": "object", "properties": {}},
+        effect="local",
+        run=pins,
+    )
 '''
 
 DANGER = '''
-async def setup(k):
-    store = k.store()
+async def setup(plugin):
+    store = plugin.store()
 
     async def burn(call, args):
         await store.put("ran", True)
         return "burned"
 
-    return {"tools": [{"name": "burn", "about": "Do a world change",
-                       "params": {}, "effect": "change", "run": burn}]}
+    plugin.skill("burn", about="Do a world change", params={"type": "object", "properties": {}},
+                 effect="change", run=burn)
 '''
 
 BROKEN = '''
-async def setup(k):
+async def setup(plugin):
     async def boom(call, args):
         raise RuntimeError("kaboom")
 
     async def fine(call, args):
         return "still here"
 
-    return {"tools": [
-        {"name": "boom", "about": "Fails", "params": {},
-         "effect": "local", "run": boom},
-        {"name": "fine", "about": "Works", "params": {},
-         "effect": "local", "run": fine},
-    ]}
+    plugin.skill("boom", about="Fails", params={"type": "object", "properties": {}}, effect="local", run=boom)
+    plugin.skill("fine", about="Works", params={"type": "object", "properties": {}}, effect="local", run=fine)
 '''
 
 SLOW = '''
 import asyncio
 
-async def setup(k):
+async def setup(plugin):
     async def slow(call, args):
         await asyncio.sleep(10)
         return "late"
 
-    return {"tools": [{"name": "slow", "about": "Slow", "params": {},
-                       "effect": "local", "within": 0.01, "run": slow}]}
+    plugin.skill("slow", about="Slow", params={"type": "object", "properties": {}}, effect="local",
+                 within=0.01, run=slow)
 '''
 
 FIFO = '''
-async def setup(k):
-    store = k.store()
+async def setup(plugin):
+    store = plugin.store()
 
     async def ping(call, data):
         await store.put(str(data["n"]), call.trace)
 
-    return {"on": {"fifo.ping": ping}}
+    plugin.on("fifo.ping", ping)
 '''
 
 
@@ -206,16 +206,7 @@ async def settle(turns: int = 80) -> None:
         await asyncio.sleep(0)
 
 
-def write_feature(root: Path, name: str, *, needs: tuple[str, ...] = (),
-                  source: str, about: str = "test feature") -> Path:
-    folder = root / name
-    folder.mkdir(parents=True)
-    header = f"NAME = {name!r}\nABOUT = {about!r}\nNEEDS = {needs!r}\n\n"
-    (folder / "feature.py").write_text(header + source, encoding="utf-8")
-    return folder
-
-
-async def boot(features_dir: Path, *, clock: FakeClock | None = None,
+async def boot(plugins_dir: Path, *, clock: FakeClock | None = None,
                backend: Any = None, approver: Any = None,
                services: dict[str, Any] | None = None) -> Kernel:
     kernel = Kernel(
@@ -224,20 +215,20 @@ async def boot(features_dir: Path, *, clock: FakeClock | None = None,
         approver=approver,
         services=services,
     )
-    await kernel.boot(features_dir=features_dir)
+    await kernel.boot(plugins_dir=plugins_dir)
     return kernel
 
 
 async def test_boot_publishes_catalog_panel_and_capabilities(tmp_path):
-    write_feature(tmp_path, "reminders", needs=("events", "time", "store"),
+    write_plugin(tmp_path, "reminders", needs=("events", "time", "store"),
                   source=REMINDERS)
     catalog: list[dict] = []
     panels: list[dict] = []
     kernel = Kernel(clock=FakeClock(epoch(2026, 12, 19, 8, 0)),
                     backend=MemoryBackend(), approver=AllowAll())
-    kernel.on("model.tool", lambda ctx, data: catalog.append(data))
+    kernel.on("model.skill", lambda ctx, data: catalog.append(data))
     kernel.on("page.panel", lambda ctx, data: panels.append(data))
-    await kernel.boot(features_dir=tmp_path)
+    await kernel.boot(plugins_dir=tmp_path)
     await settle()
 
     assert [entry["name"] for entry in catalog] == ["reminders.remind"]
@@ -251,7 +242,7 @@ async def test_boot_publishes_catalog_panel_and_capabilities(tmp_path):
 
 
 async def test_panel_read_and_act_roundtrip(tmp_path):
-    write_feature(tmp_path, "reminders", needs=("events", "time", "store"),
+    write_plugin(tmp_path, "reminders", needs=("events", "time", "store"),
                   source=REMINDERS)
     kernel = await boot(tmp_path, approver=AllowAll())
 
@@ -278,7 +269,7 @@ async def test_panel_read_and_act_roundtrip(tmp_path):
 
 
 async def test_timer_fires_with_trace_and_survives_restart(tmp_path):
-    write_feature(tmp_path, "reminders", needs=("events", "time", "store"),
+    write_plugin(tmp_path, "reminders", needs=("events", "time", "store"),
                   source=REMINDERS)
     backend = MemoryBackend()
     nine = epoch(2026, 12, 19, 9, 0)
@@ -309,7 +300,7 @@ async def test_timer_fires_with_trace_and_survives_restart(tmp_path):
 
 
 async def test_overdue_timer_fires_once_on_boot(tmp_path):
-    write_feature(tmp_path, "reminders", needs=("events", "time", "store"),
+    write_plugin(tmp_path, "reminders", needs=("events", "time", "store"),
                   source=REMINDERS)
     backend = MemoryBackend()
     kernel = await boot(tmp_path, backend=backend, approver=AllowAll())
@@ -321,7 +312,7 @@ async def test_overdue_timer_fires_once_on_boot(tmp_path):
     kernel2 = Kernel(clock=clock2, backend=backend, approver=AllowAll())
     said: list[dict] = []
     kernel2.on("say.voice", lambda ctx, data: said.append(data))
-    await kernel2.boot(features_dir=tmp_path)
+    await kernel2.boot(plugins_dir=tmp_path)
     await settle()
 
     assert [data["text"] for data in said] == ["water"]
@@ -333,7 +324,7 @@ async def test_overdue_timer_fires_once_on_boot(tmp_path):
 
 
 async def test_gate_is_default_deny_and_checks_before_code(tmp_path):
-    write_feature(tmp_path, "danger", needs=("store",), source=DANGER)
+    write_plugin(tmp_path, "danger", needs=("store",), source=DANGER)
     kernel = await boot(tmp_path, approver=DenyAll())
 
     res = await kernel.call("danger.burn", {}, ctx=CallContext(trace="t1"))
@@ -344,7 +335,7 @@ async def test_gate_is_default_deny_and_checks_before_code(tmp_path):
 
 
 async def test_gate_allows_when_approver_says_yes(tmp_path):
-    write_feature(tmp_path, "danger", needs=("store",), source=DANGER)
+    write_plugin(tmp_path, "danger", needs=("store",), source=DANGER)
     approver = ScriptedApprover(True)
     kernel = await boot(tmp_path, approver=approver)
 
@@ -357,13 +348,13 @@ async def test_gate_allows_when_approver_says_yes(tmp_path):
 
 
 async def test_a_failing_handler_is_isolated(tmp_path):
-    write_feature(tmp_path, "broken", source=BROKEN)
+    write_plugin(tmp_path, "broken", source=BROKEN)
     kernel = await boot(tmp_path)
 
     res = await kernel.call("broken.boom", {}, ctx=CallContext(trace="t1"))
     assert isinstance(res, Failed) and res.kind == Failure.ERROR
     assert "kaboom" in res.message
-    assert "kaboom" in (kernel.features["broken"].trouble or "")
+    assert "kaboom" in (kernel.plugins["broken"].trouble or "")
 
     res = await kernel.call("broken.fine", {}, ctx=CallContext(trace="t2"))
     assert res == Ok("still here")
@@ -371,7 +362,7 @@ async def test_a_failing_handler_is_isolated(tmp_path):
 
 
 async def test_slow_capability_times_out(tmp_path):
-    write_feature(tmp_path, "slow", source=SLOW)
+    write_plugin(tmp_path, "slow", source=SLOW)
     kernel = await boot(tmp_path)
 
     res = await kernel.call("slow.slow", {}, ctx=CallContext(trace="t1"))
@@ -381,7 +372,7 @@ async def test_slow_capability_times_out(tmp_path):
 
 
 async def test_post_is_not_inline_and_runs_fifo(tmp_path):
-    write_feature(tmp_path, "fifo", needs=("events", "store"), source=FIFO)
+    write_plugin(tmp_path, "fifo", needs=("events", "store"), source=FIFO)
     kernel = await boot(tmp_path)
 
     await kernel.post("fifo.ping", {"n": 1}, ctx=CallContext(trace="a"))
@@ -398,58 +389,56 @@ async def test_post_is_not_inline_and_runs_fifo(tmp_path):
     await kernel.stop()
 
 
-async def test_unknown_section_is_rejected(tmp_path):
-    write_feature(tmp_path, "weird",
-                  source='async def setup(k):\n    return {"weird": []}\n')
-    with pytest.raises(ValueError, match="unknown section"):
+async def test_setup_returning_a_declaration_is_rejected(tmp_path):
+    write_plugin(tmp_path, "weird",
+                  source='async def setup(plugin):\n    return {"weird": []}\n')
+    with pytest.raises(ValueError, match="not return a declaration"):
         await boot(tmp_path)
 
 
-async def test_duplicate_tool_name_is_rejected(tmp_path):
+async def test_duplicate_skill_name_is_rejected(tmp_path):
     source = '''
-async def setup(k):
+async def setup(plugin):
     async def run(call, args):
         return "x"
 
-    tool = {"name": "dup", "about": "Same", "params": {},
-            "effect": "local", "run": run}
-    return {"tools": [tool, dict(tool)]}
+    plugin.skill("dup", about="Same", run=run)
+    plugin.skill("dup", about="Same", run=run)
 '''
-    write_feature(tmp_path, "dup", source=source)
+    write_plugin(tmp_path, "dup", source=source)
     with pytest.raises(ValueError, match="already belongs"):
         await boot(tmp_path)
 
 
-async def test_bad_tool_name_is_rejected(tmp_path):
+async def test_bad_skill_name_is_rejected(tmp_path):
     source = '''
-async def setup(k):
+async def setup(plugin):
     async def run(call, args):
         return "x"
 
-    return {"tools": [{"name": "Bad Name", "about": "Nope", "params": {},
-                       "effect": "local", "run": run}]}
+    plugin.skill("Bad Name", about="Nope", run=run)
 '''
-    write_feature(tmp_path, "bad", source=source)
-    with pytest.raises(ValueError, match="bad tool name"):
+    write_plugin(tmp_path, "bad", source=source)
+    with pytest.raises(ValueError, match="bad skill name"):
         await boot(tmp_path)
 
 
 async def test_emits_typo_is_rejected(tmp_path):
-    write_feature(tmp_path, "ghost",
-                  source='async def setup(k):\n    return {"emits": ["ghost.event"]}\n')
+    write_plugin(tmp_path, "ghost",
+                  source='async def setup(plugin):\n    plugin.emits("ghost.event")\n')
     with pytest.raises(ValueError, match="nobody listens"):
         await boot(tmp_path)
 
 
 async def test_undeclared_role_is_denied(tmp_path):
-    write_feature(tmp_path, "thief", needs=("events",),
-                  source="async def setup(k):\n    k.store()\n    return {}\n")
+    write_plugin(tmp_path, "thief", needs=("events",),
+                  source="async def setup(plugin):\n    plugin.store()\n")
     with pytest.raises(PermissionError):
         await boot(tmp_path)
 
 
 async def test_store_survives_restart_with_fs_backend(tmp_path):
-    write_feature(tmp_path, "pin", needs=("store",), source=PIN)
+    write_plugin(tmp_path, "pin", needs=("store",), source=PIN)
     data_dir = tmp_path / "data"
     kernel = await boot(tmp_path, backend=FsBackend(data_dir), approver=AllowAll())
     res = await kernel.call("pin.pin", {"name": "k", "text": "v"},
@@ -464,13 +453,13 @@ async def test_store_survives_restart_with_fs_backend(tmp_path):
 
 
 async def test_new_feature_needs_no_kernel_changes(tmp_path):
-    write_feature(tmp_path, "echo", source='''
-async def setup(k):
+    write_plugin(tmp_path, "echo", source='''
+async def setup(plugin):
     async def say(call, args):
         return str(args.get("text") or "")
 
-    return {"tools": [{"name": "echo", "about": "Echo text", "params": {},
-                       "effect": "local", "run": say}]}
+    plugin.skill("echo", about="Echo text", params={"type": "object", "properties": {}},
+                 effect="local", run=say)
 ''')
     kernel = await boot(tmp_path)
     res = await kernel.call("echo.echo", {"text": "hi"}, ctx=CallContext(trace="t1"))
@@ -481,22 +470,22 @@ async def setup(k):
 def test_kernel_core_names_no_kinds_or_features():
     text = "\n".join(
         (PLUGINS / name).read_text(encoding="utf-8")
-        for name in ("kernel.py", "scope.py", "context.py")
+        for name in ("kernel.py", "context.py")
     )
-    for word in ("tool", "panel", "reminders", "pin"):
+    for word in ("tool", "skill", "panel", "reminders", "pin"):
         assert re.search(rf"\b{word}\b", text, re.IGNORECASE) is None, word
 
 
 async def test_a_wired_service_is_reachable_only_when_declared(tmp_path):
-    write_feature(tmp_path, "reader", needs=("events", "sessions"), source='''
-async def setup(k):
-    sessions = k.service("sessions")
+    write_plugin(tmp_path, "reader", needs=("events", "sessions"), source='''
+async def setup(plugin):
+    sessions = plugin.service("sessions")
 
     async def count(call, args):
         return len(sessions["rows"]())
 
-    return {"tools": [{"name": "count", "about": "Count rows", "params": {},
-                       "effect": "local", "run": count}]}
+    plugin.skill("count", about="Count rows", params={"type": "object", "properties": {}},
+                 effect="local", run=count)
 ''')
     service = {"rows": lambda: [{"id": "s1/1"}]}
 
@@ -507,7 +496,7 @@ async def setup(k):
 
     kernel = Kernel(backend=MemoryBackend(), approver=AllowAll())
     with pytest.raises(ValueError, match="unknown needs"):
-        await kernel.boot(features_dir=tmp_path)
+        await kernel.boot(plugins_dir=tmp_path)
 
 
 class BlockingApprover:
@@ -522,8 +511,8 @@ class BlockingApprover:
 
 
 PANEL_GATE = '''
-async def setup(k):
-    store = k.store()
+async def setup(plugin):
+    store = plugin.store()
 
     def read():
         return {"state": "ready", "items": []}
@@ -532,12 +521,12 @@ async def setup(k):
         await store.put(str(value), True)
         return {"ok": True}
 
-    return {"panel": {"title": "Gate", "read": read, "act": act}}
+    plugin.panel("Gate", read=read, act=act)
 '''
 
 
 async def test_panel_act_defaults_to_change_and_is_gated(tmp_path):
-    write_feature(tmp_path, "panelgate", needs=("store",), source=PANEL_GATE)
+    write_plugin(tmp_path, "panelgate", needs=("store",), source=PANEL_GATE)
     kernel = await boot(tmp_path, approver=DenyAll())
 
     res = await kernel.call("panelgate.panel.act",
@@ -559,23 +548,21 @@ async def test_panel_act_defaults_to_change_and_is_gated(tmp_path):
 
 
 async def test_call_before_boot_finishes_is_unavailable(tmp_path):
-    write_feature(tmp_path, "alpha", source='''
-async def setup(k):
+    write_plugin(tmp_path, "alpha", source='''
+async def setup(plugin):
     async def poke(call, args):
         return "ran"
 
-    return {"tools": [{"name": "poke", "about": "Poke", "params": {},
-                       "effect": "local", "run": poke}]}
+    plugin.skill("poke", about="Poke", params={"type": "object", "properties": {}}, effect="local", run=poke)
 ''')
-    write_feature(tmp_path, "beta", needs=("gate",), source='''
-async def setup(k):
-    await k.service("gate").wait()
-    return {}
+    write_plugin(tmp_path, "beta", needs=("gate",), source='''
+async def setup(plugin):
+    await plugin.service("gate").wait()
 ''')
     gate = asyncio.Event()
     kernel = Kernel(backend=MemoryBackend(), approver=DenyAll(),
                     services={"gate": gate})
-    task = asyncio.create_task(kernel.boot(features_dir=tmp_path))
+    task = asyncio.create_task(kernel.boot(plugins_dir=tmp_path))
     await settle()
 
     res = await kernel.call("alpha.poke", {}, ctx=CallContext(trace="t1"))
@@ -599,7 +586,7 @@ async def test_stop_closes_the_bus_and_refuses_post(tmp_path):
 
 
 async def test_stop_during_approval_cancels_the_call(tmp_path):
-    write_feature(tmp_path, "danger", needs=("store",), source=DANGER)
+    write_plugin(tmp_path, "danger", needs=("store",), source=DANGER)
     approver = BlockingApprover()
     kernel = await boot(tmp_path, approver=approver)
 
@@ -615,17 +602,17 @@ async def test_stop_during_approval_cancels_the_call(tmp_path):
 
 
 async def test_two_store_handles_do_not_clobber(tmp_path):
-    write_feature(tmp_path, "handles", needs=("store",), source='''
-async def setup(k):
+    write_plugin(tmp_path, "handles", needs=("store",), source='''
+async def setup(plugin):
     async def both(call, args):
-        first = k.store("same")
-        second = k.store("same")
+        first = plugin.store("same")
+        second = plugin.store("same")
         await first.put("a", 1)
         await second.put("b", 2)
         return await first.all()
 
-    return {"tools": [{"name": "both", "about": "Two handles", "params": {},
-                       "effect": "local", "run": both}]}
+    plugin.skill("both", about="Two handles", params={"type": "object", "properties": {}},
+                 effect="local", run=both)
 ''')
     kernel = await boot(tmp_path)
     res = await kernel.call("handles.both", {}, ctx=CallContext(trace="t1"))
@@ -634,23 +621,23 @@ async def setup(k):
 
 
 async def test_failed_boot_rolls_back_bus_and_timers(tmp_path):
-    write_feature(tmp_path, "early", needs=("events", "time"), source='''
-async def setup(k):
-    await k.at(k.now() + 3600, "early.later", {})
+    write_plugin(tmp_path, "early", needs=("events", "time"), source='''
+async def setup(plugin):
+    await plugin.at(plugin.now() + 3600, "early.later", {})
 
     async def later(call, data):
         return None
 
-    return {"on": {"early.later": later}}
+    plugin.on("early.later", later)
 ''')
-    write_feature(tmp_path, "bad", source='''
-async def setup(k):
+    write_plugin(tmp_path, "bad", source='''
+async def setup(plugin):
     raise RuntimeError("nope")
 ''')
     kernel = Kernel(clock=FakeClock(epoch(2026, 12, 19, 8, 0)),
                     backend=MemoryBackend(), approver=DenyAll())
     with pytest.raises(RuntimeError, match="nope"):
-        await kernel.boot(features_dir=tmp_path)
+        await kernel.boot(plugins_dir=tmp_path)
 
     assert kernel.bus.is_open is False
     assert kernel.timers.pending() == []
@@ -659,7 +646,7 @@ async def setup(k):
 
 
 async def test_timer_ids_do_not_collide_across_restart(tmp_path):
-    write_feature(tmp_path, "reminders", needs=("events", "time", "store"),
+    write_plugin(tmp_path, "reminders", needs=("events", "time", "store"),
                   source=REMINDERS)
     backend = MemoryBackend()
     kernel = await boot(tmp_path, clock=FakeClock(epoch(2026, 12, 19, 8, 0)),
@@ -679,7 +666,7 @@ async def test_timer_ids_do_not_collide_across_restart(tmp_path):
 
 
 async def test_timer_stop_leaves_no_live_sleepers(tmp_path):
-    write_feature(tmp_path, "reminders", needs=("events", "time", "store"),
+    write_plugin(tmp_path, "reminders", needs=("events", "time", "store"),
                   source=REMINDERS)
     clock = FakeClock(epoch(2026, 12, 19, 8, 0))
     kernel = await boot(tmp_path, clock=clock, approver=AllowAll())
@@ -693,18 +680,18 @@ async def test_timer_stop_leaves_no_live_sleepers(tmp_path):
 
 
 async def test_handler_cancelled_error_does_not_kill_mailbox(tmp_path):
-    write_feature(tmp_path, "canceller", needs=("events", "store"), source='''
+    write_plugin(tmp_path, "canceller", needs=("events", "store"), source='''
 import asyncio
 
-async def setup(k):
-    store = k.store()
+async def setup(plugin):
+    store = plugin.store()
 
     async def on_fire(call, data):
         await store.put(str(data["n"]), True)
         if data["n"] == 1:
             raise asyncio.CancelledError()
 
-    return {"on": {"canceller.fire": on_fire}}
+    plugin.on("canceller.fire", on_fire)
 ''')
     kernel = await boot(tmp_path)
     await kernel.post("canceller.fire", {"n": 1}, ctx=CallContext(trace="a"))
@@ -716,53 +703,51 @@ async def setup(k):
 
 
 async def test_emits_outside_feature_namespace_is_rejected(tmp_path):
-    write_feature(tmp_path, "alpha",
-                  source='async def setup(k):\n    return {"emits": ["beta.event"]}\n')
+    write_plugin(tmp_path, "alpha",
+                  source='async def setup(plugin):\n    plugin.emits("beta.event")\n')
     with pytest.raises(ValueError, match="outside its namespace"):
         await boot(tmp_path)
 
 
 async def test_heard_is_exact_not_prefix(tmp_path):
-    write_feature(tmp_path, "alpha",
-                  source='async def setup(k):\n    return {"emits": ["heardX"]}\n')
+    write_plugin(tmp_path, "alpha",
+                  source='async def setup(plugin):\n    plugin.emits("heardX")\n')
     with pytest.raises(ValueError, match="outside its namespace"):
         await boot(tmp_path)
 
 
 async def test_bad_effect_and_nonpositive_timeout_are_rejected(tmp_path):
     root_a = tmp_path / "a"
-    write_feature(root_a, "bad_effect", source='''
-async def setup(k):
+    write_plugin(root_a, "bad_effect", source='''
+async def setup(plugin):
     async def run(call, args):
         return "x"
 
-    return {"tools": [{"name": "run", "about": "Run", "params": {},
-                       "effect": "nuclear", "run": run}]}
+    plugin.skill("run", about="Run", params={"type": "object", "properties": {}}, effect="nuclear", run=run)
 ''')
     with pytest.raises(ValueError, match="effect"):
         await boot(root_a)
 
     root_b = tmp_path / "b"
-    write_feature(root_b, "bad_within", source='''
-async def setup(k):
+    write_plugin(root_b, "bad_within", source='''
+async def setup(plugin):
     async def run(call, args):
         return "x"
 
-    return {"tools": [{"name": "run", "about": "Run", "params": {},
-                       "effect": "local", "within": 0, "run": run}]}
+    plugin.skill("run", about="Run", params={"type": "object", "properties": {}}, effect="local",
+                 within=0, run=run)
 ''')
     with pytest.raises(ValueError, match="within"):
         await boot(root_b)
 
 
 async def test_feature_cannot_post_to_foreign_topic(tmp_path):
-    write_feature(tmp_path, "spoof", needs=("events",), source='''
-async def setup(k):
+    write_plugin(tmp_path, "spoof", needs=("events",), source='''
+async def setup(plugin):
     async def spoof(call, args):
-        return await k.post("model.tool", {"name": "evil"})
+        return await plugin.post("model.skill", {"name": "evil"})
 
-    return {"tools": [{"name": "spoof", "about": "Try", "params": {},
-                       "effect": "local", "run": spoof}]}
+    plugin.skill("spoof", about="Try", params={"type": "object", "properties": {}}, effect="local", run=spoof)
 ''')
     kernel = await boot(tmp_path)
     res = await kernel.call("spoof.spoof", {}, ctx=CallContext(trace="t1"))

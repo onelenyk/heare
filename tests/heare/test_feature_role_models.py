@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 from heare.core.i18n import _
-from heare.plugins import CallContext, Failed, Kernel, Ok
-from heare.plugins.adapters import AllowAll, MemoryBackend
+from heare.kernel import CallContext, Failed, Kernel, Ok
+from heare.kernel.adapters import AllowAll, MemoryBackend
 
 ROLE_MODELS = (
     Path(__file__).resolve().parents[2]
-    / "packages" / "heare" / "heare" / "features" / "role_models"
+    / "packages" / "heare" / "heare" / "plugins" / "role_models"
 )
 
 
@@ -32,12 +31,11 @@ class FakeSettings:
         setattr(self, key, value)
 
 
-def features_dir(tmp_path: Path) -> Path:
-    root = tmp_path / "features"
+def plugins_dir(tmp_path: Path) -> Path:
+    root = tmp_path / "plugins"
     root.mkdir()
-    shutil.copytree(
-        ROLE_MODELS, root / "role_models",
-        ignore=shutil.ignore_patterns("__pycache__"),
+    (root / "role_models").symlink_to(
+        ROLE_MODELS, target_is_directory=True,
     )
     return root
 
@@ -48,7 +46,7 @@ async def boot(tmp_path: Path, settings: FakeSettings) -> Kernel:
         approver=AllowAll(),
         services={"settings": settings},
     )
-    await kernel.boot(features_dir=features_dir(tmp_path))
+    await kernel.boot(plugins_dir=plugins_dir(tmp_path))
     return kernel
 
 
@@ -56,7 +54,7 @@ async def test_panel_declaration_and_read_shape(tmp_path):
     settings = FakeSettings()
     kernel = await boot(tmp_path, settings)
     try:
-        panel = kernel.features["role_models"]
+        panel = kernel.plugins["role_models"]
         assert panel.about
         res = await kernel.call("role_models.panel.read", {}, ctx=CallContext(trace="r"))
         assert isinstance(res, Ok)

@@ -158,17 +158,20 @@ class _Brain:
 
 @asynccontextmanager
 async def _plugin_features(tmp_path, brain, names=("runs",)):
-    import heare.features as features_pkg
     from heare.jobs import JobScheduler, JobStore
     from heare.plugin_host import PluginHost
-    from heare.plugins import Kernel
-    from heare.plugins.adapters import AllowAll, MemoryBackend
+    from heare.kernel import Kernel
+    from heare.kernel.adapters import AllowAll, MemoryBackend
 
+    plugins = (
+        Path(__file__).resolve().parents[2]
+        / "packages" / "heare" / "heare" / "plugins"
+    )
     root = tmp_path / "plugin-features"
     root.mkdir(exist_ok=True)
     for name in names:
         shutil.copytree(
-            Path(features_pkg.__file__).parent / name,
+            plugins / name,
             root / name,
             dirs_exist_ok=True,
             ignore=shutil.ignore_patterns("__pycache__"),
@@ -183,7 +186,7 @@ async def _plugin_features(tmp_path, brain, names=("runs",)):
     features = Features(brain.core.state.emit)
     host = PluginHost(kernel, features)
     try:
-        await host.boot(features_dir=root)
+        await host.boot(plugins_dir=root)
         yield features
     finally:
         host.close()
@@ -280,23 +283,25 @@ async def test_an_empty_run_tree_says_so(tmp_path):
 
 async def test_the_logs_feature_shows_what_the_parts_reported(tmp_path):
     from heare import logs
-    import heare.features as features_pkg
     from heare.plugin_host import PluginHost
-    from heare.plugins import Kernel
-    from heare.plugins.adapters import MemoryBackend
+    from heare.kernel import Kernel
+    from heare.kernel.adapters import MemoryBackend
 
     logs.RECENT.clear()
     logs.RECENT.add("stream", "eyes@mac", "warning", "the stream broke")
     logs.RECENT.add("skill", "eyes@mac", "error", "the camera is gone")
     plugin_dir = tmp_path / "plugins-logs"
     plugin_dir.mkdir()
-    shutil.copytree(Path(features_pkg.__file__).parent / "logs",
-                    plugin_dir / "logs")
+    plugins = (
+        Path(__file__).resolve().parents[2]
+        / "packages" / "heare" / "heare" / "plugins"
+    )
+    shutil.copytree(plugins / "logs", plugin_dir / "logs")
     kernel = Kernel(backend=MemoryBackend())
     features = Features(lambda *a, **k: None)
     host = PluginHost(kernel, features)
     try:
-        await host.boot(features_dir=plugin_dir)
+        await host.boot(plugins_dir=plugin_dir)
         listed = await asyncio.to_thread(features.list)
         view = next(item for item in listed["features"] if item["id"] == "logs")
 

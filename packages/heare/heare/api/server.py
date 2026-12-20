@@ -63,7 +63,7 @@ PAGE = WEB_DIR / "page.html"
 PAGE_CSS = WEB_DIR / "page.css"
 PAGE_JS = WEB_DIR / "page.js"
 UI_DIR = (WEB_DIR / "ui").resolve()
-FEATURES_DIR = Path(__file__).resolve().parent.parent / "features"
+FEATURES_DIR = Path(__file__).resolve().parent.parent / "plugins"
 FONTS = WEB_DIR / "fonts"
 
 # How often a quiet stream is written to. A closed page is only noticed when
@@ -125,6 +125,8 @@ REMOTE_WINDOW_ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/tasks$")),
     ("GET", re.compile(r"^/api/processes$")),
     ("POST", re.compile(r"^/api/processes/[^/]+/[^/]+$")),
+    ("GET", re.compile(r"^/api/plugins$")),
+    ("GET", re.compile(r"^/api/plugins/skills$")),
     ("GET", re.compile(r"^/api/controls$")),
     ("GET", re.compile(r"^/api/settings$")),
     ("GET", re.compile(r"^/api/models$")),
@@ -1068,6 +1070,22 @@ def build(core: Core, settings: Any, vitals: Any = None,
             "status": process_status(),
         })
 
+    async def list_plugins(request: web.Request) -> web.Response:
+        if plugin_host is None:
+            return web.json_response({"plugins": []})
+        catalog = getattr(plugin_host, "plugin_catalog", None)
+        if not callable(catalog):
+            return web.json_response({"plugins": []})
+        return web.json_response({"plugins": catalog()})
+
+    async def list_skills(request: web.Request) -> web.Response:
+        if plugin_host is None:
+            return web.json_response({"skills": []})
+        catalog = getattr(plugin_host, "skill_catalog", None)
+        if not callable(catalog):
+            return web.json_response({"skills": []})
+        return web.json_response({"skills": catalog()})
+
     async def process_action(request: web.Request) -> web.Response:
         name = request.match_info["name"]
         action = request.match_info["action"]
@@ -1279,6 +1297,8 @@ def build(core: Core, settings: Any, vitals: Any = None,
         web.get("/api/state", state),
         web.get("/api/processes", processes),
         web.post("/api/processes/{name}/{action}", process_action),
+        web.get("/api/plugins", list_plugins),
+        web.get("/api/plugins/skills", list_skills),
         web.get("/api/history", history),
         web.get("/api/controls", controls),
         web.post("/api/controls", control),
@@ -1343,8 +1363,8 @@ async def serve(core: Core, settings: Any, vitals: Any = None,
                 plugin_services=plugin_services)
     if plugin_host is not None:
         try:
-            features_dir = Path(__file__).resolve().parent.parent / "features"
-            await plugin_host.boot(features_dir=features_dir)
+            plugins_dir = Path(__file__).resolve().parent.parent / "plugins"
+            await plugin_host.boot(plugins_dir=plugins_dir)
         except Exception:
             logger.exception("plugin features did not start")
     core.add_output(app[TIMELINE_KEY])

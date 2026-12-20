@@ -1,0 +1,3 @@
+id = "hands"
+about = "Native hands: files, git and shell on this machine as a separate part."
+needs = ["parts"]

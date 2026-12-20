@@ -75,7 +75,8 @@
 - [voice-context.md](voice-context.md) — що голос знає про тіло та обстановку
 - [page.md](page.md) — сторінка пульта: показ, дозволи, межі
 - [panel-screen.md](panel-screen.md) — екран плати як фреймворк
-- [features.md](features.md) — каталог фіч і перемикачі
+- [plugin-kernel.md](plugin-kernel.md) — плагін-ядро: контракт плагінів, скілів, каналів, процесів і саморозширення
+- [features.md](features.md) — панелі сторінки та їхній контракт
 - [mac.md](mac.md) — мак як тіло: голос, руки, обстановка
 - [sources.md](sources.md) — зовнішні read-only джерела
 - [machines.md](machines.md) — підключення машин, стани й перемикання частин

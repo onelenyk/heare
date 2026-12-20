@@ -245,22 +245,29 @@ def test_skills_tool_schema_documents_actions_and_params():
     import importlib.util
     from pathlib import Path
 
-    feature_path = (
+    plugin_path = (
         Path(__file__).resolve().parents[2]
-        / "packages/heare/heare/features/skills/feature.py"
+        / "packages/heare/heare/plugins/skills/plugin.py"
     )
-    spec = importlib.util.spec_from_file_location("heare_skills_feature", feature_path)
+    spec = importlib.util.spec_from_file_location("heare_skills_plugin", plugin_path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    class _Kernel:
+    class _Plugin:
+        def __init__(self):
+            self.skills = []
+
         def service(self, name):
             assert name == "skills"
             return object()
 
-    declaration = asyncio.run(module.setup(_Kernel()))
-    props = declaration["tools"][0]["params"]["properties"]
+        def skill(self, name, **kwargs):
+            self.skills.append({"name": name, **kwargs})
+
+    plugin = _Plugin()
+    asyncio.run(module.setup(plugin))
+    props = plugin.skills[0]["params"]["properties"]
     assert set(props["action"]["enum"]) == {
         "list",
         "read",

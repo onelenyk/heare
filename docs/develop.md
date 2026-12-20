@@ -9,7 +9,7 @@ make brain        # мозок і його пульт на 127.0.0.1:9790
 make chat         # розмова в терміналі
 make voice        # мова туди й назад
 
-make check        # лінт, 1949 тестів tests/heare (2 deselected), 659 тестів прошивки, каталог мов
+make check        # лінт, активний набір tests/heare (понад 1400 тестів), каталог мов; firmware deprecated
 make live         # check, зібрати й поставити застосунок, запустити, дочекатися частин
 make rollback     # назад до попереднього релізу
 make e2e-dist     # встановлення, оновлення й видалення в пісочниці поруч із живим
@@ -35,9 +35,9 @@ docker build -f docker/server.Dockerfile -t heare-server .
 docker run -p 127.0.0.1:8095:9790 -v heare:/home/heare/.heare heare-server
 ```
 
-Станом на 19 грудня: `tests/heare` (2 deselected) — активний набір; `tests/firmware`
-лишається в дереві як deprecated і більше не входить у `make check` чи CI.
-`make check` додає лінт і перевірку каталогу мов.
+Станом на 20 грудня: `tests/heare` — активний набір (понад 1400 тестів);
+`tests/firmware` лишається в дереві як deprecated і більше не входить у
+`make check` чи CI. `make check` додає лінт і перевірку каталогу мов.
 
 Застосунок для мака — у `apps/mac` (Swift); `make app` збирає його,
 `make live` ставить. Це єдиний шлях на Mac: `install.sh` там відмовляється
@@ -46,6 +46,7 @@ docker run -p 127.0.0.1:8095:9790 -v heare:/home/heare/.heare heare-server
 ## Де що
 
 - [AGENTS.md](../AGENTS.md) — форма коду і його правила;
+- [product/plugin-kernel.md](product/plugin-kernel.md) — контракт плагін-ядра й саморозширення;
 - [product/README.md](product/README.md) — план;
 - [laws.md](laws.md) — закони, за якими heare працює;
 - [README.md](README.md) — як влаштована документація.

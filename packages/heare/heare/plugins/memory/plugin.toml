@@ -1,0 +1,3 @@
+id = "memory"
+about = "Durable memory."
+needs = ["memory_tool"]

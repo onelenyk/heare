@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 from typing import Any
 
-from heare.plugins import CallContext, Failed, Failure, Kernel, Ok
-from heare.plugins.adapters import AllowAll, DenyAll, MemoryBackend
+from heare.kernel import CallContext, Failed, Failure, Kernel, Ok
+from heare.kernel.adapters import AllowAll, DenyAll, MemoryBackend
 
 
 class _Parts:
@@ -29,15 +28,14 @@ class _Clock:
         await asyncio.sleep(0)
 
 
-def _hands_dir(tmp_path: Path) -> Path:
-    import heare.features as features_pkg
-
-    target = tmp_path / "features"
-    target.mkdir()
-    shutil.copytree(
-        Path(features_pkg.__file__).parent / "hands",
-        target / "hands",
+def _plugins_dir(tmp_path: Path) -> Path:
+    plugins = (
+        Path(__file__).resolve().parents[2]
+        / "packages" / "heare" / "heare" / "plugins"
     )
+    target = tmp_path / "plugins"
+    target.mkdir()
+    (target / "hands").symlink_to(plugins / "hands", target_is_directory=True)
     return target
 
 
@@ -45,7 +43,7 @@ async def _boot(tmp_path: Path, parts: _Parts, approver: Any = None) -> Kernel:
     kernel = Kernel(clock=_Clock(), backend=MemoryBackend(),
                     approver=approver or AllowAll(),
                     services={"parts": parts})
-    await kernel.boot(features_dir=_hands_dir(tmp_path))
+    await kernel.boot(plugins_dir=_plugins_dir(tmp_path))
     return kernel
 
 
@@ -55,10 +53,10 @@ async def test_hands_skills_are_declared_under_the_part_names(tmp_path):
     try:
         names = set(kernel.capability_names())
         assert {
-            "mcp__native_hands.run",
-            "mcp__native_hands.read_file",
-            "mcp__native_hands.write_file",
-            "mcp__native_hands.review",
+            "hands.run",
+            "hands.read_file",
+            "hands.write_file",
+            "hands.review",
         } <= names
     finally:
         await kernel.stop()
@@ -70,7 +68,7 @@ async def test_a_local_read_skill_calls_the_part_by_channel(tmp_path):
     kernel = await _boot(tmp_path, parts, approver=DenyAll())
     try:
         result = await kernel.call(
-            "mcp__native_hands.read_file", {"path": "a.txt"},
+            "hands.read_file", {"path": "a.txt"},
             ctx=CallContext(trace="t-read"),
         )
         assert result == Ok("file text")
@@ -84,7 +82,7 @@ async def test_an_exec_skill_is_gated_before_the_part_is_called(tmp_path):
     kernel = await _boot(tmp_path, parts, approver=DenyAll())
     try:
         result = await kernel.call(
-            "mcp__native_hands.run", {"command": "echo hi"},
+            "hands.run", {"command": "echo hi"},
             ctx=CallContext(trace="t-run"),
         )
         assert isinstance(result, Failed)
@@ -100,7 +98,7 @@ async def test_a_failed_part_answer_is_reported_as_failed_text(tmp_path):
     kernel = await _boot(tmp_path, parts)
     try:
         result = await kernel.call(
-            "mcp__native_hands.run", {"command": "false"},
+            "hands.run", {"command": "false"},
             ctx=CallContext(trace="t-fail"),
         )
         assert result == Ok("Failed: the command failed")

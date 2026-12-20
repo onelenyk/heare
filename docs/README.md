@@ -22,7 +22,8 @@
 - **огляд** — [product/README.md](product/README.md) (загальний план системи й карта кроків), [product/naming.md](product/naming.md) (словник heare);
 - **мозок і протокол** — [product/protocol.md](product/protocol.md), [product/brain.md](product/brain.md), [product/memory.md](product/memory.md), [product/language.md](product/language.md);
 - **тіла, машини і руки** — [product/mac.md](product/mac.md), [product/machines.md](product/machines.md), [product/hands.md](product/hands.md);
-- **поверхні та сприйняття** — [product/page.md](product/page.md), [product/panel-screen.md](product/panel-screen.md), [product/features.md](product/features.md), [product/sources.md](product/sources.md), [product/voice-context.md](product/voice-context.md).
+- **поверхні та сприйняття** — [product/page.md](product/page.md), [product/panel-screen.md](product/panel-screen.md), [product/features.md](product/features.md), [product/sources.md](product/sources.md), [product/voice-context.md](product/voice-context.md);
+- **плагіни й розширення** — [product/plugin-kernel.md](product/plugin-kernel.md) (ядро, плагіни, скіли, канали, процеси, саморозширення агента).
 
 ## У процесі: активні плани та треки
 

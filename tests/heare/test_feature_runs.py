@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 from typing import Any
 
-from heare.plugins import CallContext, Failed, Kernel, Ok
-from heare.plugins.adapters import AllowAll, MemoryBackend
+from heare.kernel import CallContext, Failed, Kernel, Ok
+from heare.kernel.adapters import AllowAll, MemoryBackend
 from heare.reactive.agent.run_store import Run
 
 RUNS = (Path(__file__).resolve().parents[2] / "packages" / "heare"
-        / "heare" / "features" / "runs")
+        / "heare" / "plugins" / "runs")
 
 
 class FakeRuns:
@@ -27,15 +26,14 @@ class FakeRuns:
 
 async def boot(tmp_path: Path, runs: FakeRuns, *,
                panels: list[dict[str, Any]] | None = None) -> Kernel:
-    root = tmp_path / "features"
+    root = tmp_path / "plugins"
     root.mkdir()
-    shutil.copytree(RUNS, root / "runs",
-                    ignore=shutil.ignore_patterns("__pycache__"))
+    (root / "runs").symlink_to(RUNS, target_is_directory=True)
     kernel = Kernel(backend=MemoryBackend(), approver=AllowAll(),
                     services={"runs": runs})
     if panels is not None:
         kernel.on("page.panel", lambda ctx, data: panels.append(data))
-    await kernel.boot(features_dir=root)
+    await kernel.boot(plugins_dir=root)
     return kernel
 
 
@@ -45,7 +43,8 @@ async def test_boot_publishes_the_runs_panel(tmp_path):
     try:
         await asyncio.sleep(0)
         assert panels == [{
-            "id": "runs", "title": "Runs", "group": "work", "order": 10,
+            "id": "runs", "plugin": "runs", "title": "Runs",
+            "group": "work", "order": 10,
             "ui": "runs/runs.js", "css": "runs/runs.css",
             "read": "runs.panel.read", "act": "runs.panel.act",
         }]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -12,29 +13,34 @@ from heare.api.server import Screen, build
 from heare.config import Settings
 from heare.features import Features
 from heare.plugin_host import PluginHost
-from heare.plugins import Kernel
-from heare.plugins.adapters import AllowAll, MemoryBackend
-from heare.plugins.process import ProcessSupervisor
+from heare.kernel import Kernel
+from heare.kernel.adapters import AllowAll, MemoryBackend
+from heare.kernel.process import ProcessSupervisor
 from tests.heare.fakes import open_room
 
 PROCESS = '''
 async def setup(k):
-    return {"process": {
-        "command": ["worker", "--once"],
-        "cwd": "/tmp",
-        "env": {"A": "1"},
-        "restart": "never",
-        "backoff": 0.05,
-        "stop_timeout": 0.5,
-    }}
+    k.process(
+        ["worker", "--once"],
+        cwd="/tmp",
+        env={"A": "1"},
+        restart="never",
+        backoff=0.05,
+        stop_timeout=0.5,
+    )
 '''
 
 
 def write_feature(root: Path, name: str, source: str) -> Path:
     folder = root / name
     folder.mkdir(parents=True)
-    header = f"NAME = {name!r}\nABOUT = 'test feature'\nNEEDS = ()\n\n"
-    (folder / "feature.py").write_text(header + source, encoding="utf-8")
+    manifest = (
+        f"id = {json.dumps(name)}\n"
+        "about = \"test plugin\"\n"
+        "needs = []\n"
+    )
+    (folder / "plugin.toml").write_text(manifest, encoding="utf-8")
+    (folder / "plugin.py").write_text(source, encoding="utf-8")
     return folder
 
 
@@ -100,7 +106,7 @@ async def _make_host(
         Features(lambda *a, **kw: None),
         supervisor=supervisor,
     )
-    await host.boot(features_dir=root)
+    await host.boot(plugins_dir=root)
     return host, kernel, spawner
 
 
