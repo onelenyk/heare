@@ -273,7 +273,15 @@ jobs:
   deploy:
     name: Deploy (${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }})
     needs: [image]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    # Девелоп деплоїться на кожен пуш у develop. Прод — лише коли в
+    # налаштуваннях репозиторію (Settings → Variables) стоїть
+    # HEARE_PROD_DEPLOY=true. Без цієї змінної пуш у main лише збирає образ
+    # і тестує: жоден пуш не підіймає прод сам. Щоб задеплоїти прод —
+    # постав змінну й пушни main.
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/develop' ||
+       (github.ref == 'refs/heads/main' && vars.HEARE_PROD_DEPLOY == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
